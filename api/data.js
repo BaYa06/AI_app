@@ -88,6 +88,8 @@ const lazyPhotos =
 
 const ACTIONS = {
   photoUploadUrl: lazyPhotos('photoUploadUrl'),
+  reportPhoto: lazyPhotos('reportPhoto'),
+  adminRemovePhoto: lazyPhotos('adminRemovePhoto'),
   ensureUserExists,
   getProfile,
   updateDisplayName,

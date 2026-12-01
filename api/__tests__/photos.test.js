@@ -206,3 +206,57 @@ describe('уборщик (Photo 5)', () => {
     expect(calls.some((c) => /DELETE FROM photo_uploads/.test(c.text))).toBe(true);
   });
 });
+
+describe('жалоба на фото и удаление админом (Photo 17)', () => {
+  const CARD = '44444444-4444-4444-8444-444444444444';
+  const KEY = 'p/0f0e8a3c-1b2d-4e5f-8a9b-0c1d2e3f4a5b.jpg';
+
+  function sqlFor({ image = KEY, admin = false, updated = 2 } = {}) {
+    const calls = [];
+    const sql = (strings, ...values) => {
+      const text = strings.join('?');
+      calls.push({ text, values });
+      if (/SELECT front, image_url FROM cards/.test(text))
+        return Promise.resolve(image === undefined ? [] : [{ front: 'cat', image_url: image }]);
+      if (/AS n/.test(text)) return Promise.resolve([{ n: 0 }]);
+      if (/SELECT teacher FROM users/.test(text)) return Promise.resolve([{ teacher: false }]);
+      if (/INSERT INTO app_feedback/.test(text)) return Promise.resolve([{ id: 'f1' }]);
+      if (/SELECT is_admin/.test(text)) return Promise.resolve([{ is_admin: admin }]);
+      if (/UPDATE cards SET image_url = NULL/.test(text))
+        return Promise.resolve(Array.from({ length: updated }, (_, i) => ({ id: i })));
+      return Promise.resolve([]);
+    };
+    return { sql, calls };
+  }
+
+  it('reportPhoto пишет обращение с ключом и адресом фото', async () => {
+    const { reportPhoto } = await import('../_handlers/data/photos.js');
+    const { sql, calls } = sqlFor();
+    expect(await reportPhoto(sql, ME, { cardId: CARD }, null, ENV)).toBe(true);
+    const ins = calls.find((c) => /INSERT INTO app_feedback/.test(c.text));
+    const message = ins.values.find((v) => typeof v === 'string' && v.includes('Ключ:'));
+    expect(message).toContain(`Ключ: ${KEY}`);
+    expect(message).toContain(`https://pub-test.r2.dev/${KEY}`);
+  });
+
+  it('reportPhoto: у карточки нет нашего фото → 404', async () => {
+    const { reportPhoto } = await import('../_handlers/data/photos.js');
+    await expect(
+      reportPhoto(sqlFor({ image: null }).sql, ME, { cardId: CARD }, null, ENV)
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('adminRemovePhoto: только админ, только наш ключ', async () => {
+    const { adminRemovePhoto } = await import('../_handlers/data/photos.js');
+    await expect(adminRemovePhoto(sqlFor().sql, ME, { key: KEY })).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      adminRemovePhoto(sqlFor({ admin: true }).sql, ME, { key: 'https://x/y.jpg' })
+    ).rejects.toMatchObject({ status: 400 });
+    expect(await adminRemovePhoto(sqlFor({ admin: true }).sql, ME, { key: KEY })).toEqual({
+      cards: 2,
+      library: 0,
+    });
+  });
+});

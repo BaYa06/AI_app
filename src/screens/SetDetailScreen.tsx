@@ -33,8 +33,10 @@ import {
   EmptyState,
   ProgressBar,
   hasCardPhoto,
+  confirmDialog,
   toast,
 } from '@/components/ui';
+import { reportCardPhoto } from '@/services/photos';
 import type { RootStackScreenProps } from '@/types/navigation';
 import type { Card } from '@/types';
 import { DatabaseService, LibraryService, Analytics, NeonService, BookService } from '@/services';
@@ -387,6 +389,22 @@ export function SetDetailScreen({ navigation, route }: Props) {
     setNewFront('');
     setNewBack('');
     setShowAddCard(true);
+  }, []);
+
+  // Жалоба на фото в чужом наборе: поделились, из библиотеки, курс учителя (card_photos, Photo 17)
+  const canReportPhoto = isReadOnly || set?.origin === 'share' || set?.origin === 'library';
+  const handleReportPhoto = useCallback(async (card: Card) => {
+    const ok = await confirmDialog({
+      title: 'Пожаловаться на фото?',
+      message: 'Мы проверим фото и уберём его, если оно нарушает правила',
+      confirmText: 'Пожаловаться',
+    });
+    if (!ok) return;
+    const result = await reportCardPhoto(card.id);
+    if (result === true) toast.success('Спасибо! Мы проверим фото');
+    else if (result === 'limit') toast.error('Сегодня уже много обращений. Попробуй завтра');
+    else toast.error('Не удалось отправить. Проверь интернет');
+    setPreviewCard(null);
   }, []);
 
   const handleEditCard = useCallback(
@@ -1020,6 +1038,8 @@ export function SetDetailScreen({ navigation, route }: Props) {
         setPreviewCard={setPreviewCard}
         colors={colors}
         theme={theme}
+        canReportPhoto={canReportPhoto}
+        onReportPhoto={handleReportPhoto}
       />
     </Container>
   );

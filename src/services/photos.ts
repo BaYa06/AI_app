@@ -83,6 +83,19 @@ export class PhotoUploadError extends Error {
   }
 }
 
+/**
+ * Пожаловаться на фото чужой карточки (Photo 17) → обращение в поддержку.
+ * true — отправлено; 'limit' — дневной лимит обращений; null — ошибка сети.
+ */
+export async function reportCardPhoto(cardId: string): Promise<true | 'limit' | null> {
+  try {
+    const ok = await callDataApi<boolean>('reportPhoto', { cardId }, 'POST', true);
+    return ok === true ? true : null;
+  } catch (e) {
+    return (e as { status?: number } | null)?.status === 429 ? 'limit' : null;
+  }
+}
+
 interface UploadTicket {
   key: string;
   uploadUrl: string;

@@ -6,7 +6,9 @@
  * Модуль грузится лениво (api/data.js) — aws4fetch не тянется в остальные действия.
  */
 import { randomUUID } from 'node:crypto';
-import { HttpError } from '../../_access.js';
+import { HttpError, uuid } from '../../_access.js';
+import { submitFeedback } from './feedback.js';
+import { assertAdmin } from './admin.js';
 import { r2Config, presignPut, listObjects, deleteObject, isPhotoKey } from '../../_r2.js';
 
 /** Сжатое на телефоне фото (800 px, JPEG 0.6) весит ~50–80 КБ; больше 300 КБ не принимаем. */
@@ -116,4 +118,44 @@ export async function photoGc(sql, { env = process.env, now = Date.now(), r2 } =
   await sql`DELETE FROM photo_uploads WHERE created_at < NOW() - INTERVAL '2 days'`;
 
   return { dryRun, listed, old: old.length, orphans: orphans.length, deleted };
+}
+
+// ─── Чужой контент (Photo 17, App Review 1.2) ─────────────────────────────
+
+/**
+ * Жалоба на фото карточки → обычное обращение в поддержку (дашборд, «Мои обращения»).
+ * В тексте — ключ: по нему админ удаляет фото у всех копий (adminRemovePhoto).
+ */
+export async function reportPhoto(sql, me, p, _user, env = process.env) {
+  const cardId = uuid(p?.cardId, 'cardId');
+  const rows = await sql`SELECT front, image_url FROM cards WHERE id = ${cardId}::uuid`;
+  const key = rows[0]?.image_url;
+  if (!isPhotoKey(key)) throw new HttpError(404, 'no_photo');
+  const base = (env.R2_PUBLIC_URL || '').replace(/\/+$/, '');
+  const message = [
+    `Жалоба на фото карточки «${String(rows[0].front).slice(0, 100)}»`,
+    base ? `Фото: ${base}/${key}` : null,
+    `Ключ: ${key}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return submitFeedback(sql, me, {
+    kind: 'message',
+    category: 'problem',
+    message,
+    appVersion: p?.appVersion,
+    platform: p?.platform,
+    osVersion: p?.osVersion,
+  });
+}
+
+/** Админ: убрать фото у всех карточек и наборов библиотеки; файл потом удалит уборщик */
+export async function adminRemovePhoto(sql, me, p) {
+  await assertAdmin(sql, me);
+  const key = p?.key;
+  if (!isPhotoKey(key)) throw new HttpError(400, 'Invalid key');
+  const cards = await sql`UPDATE cards SET image_url = NULL WHERE image_url = ${key} RETURNING id`;
+  const library =
+    await sql`UPDATE library_cards SET image_url = NULL WHERE image_url = ${key} RETURNING id`;
+  return { cards: cards.length, library: library.length };
 }

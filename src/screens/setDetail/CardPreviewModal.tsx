@@ -7,7 +7,8 @@ import { View, Pressable, Platform, Modal } from 'react-native';
 import { BlurView } from '@/utils/BlurView';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
-import { alpha } from '@/constants';
+import { alpha, spacing } from '@/constants';
+import { CardPhoto, hasCardPhoto } from '@/components/ui';
 import type { Card, ThemeMode } from '@/types';
 import { styles } from './styles';
 
@@ -16,9 +17,41 @@ type Props = {
   setPreviewCard: React.Dispatch<React.SetStateAction<Card | null>>;
   colors: ReturnType<typeof useThemeColors>;
   theme: ThemeMode;
+  /** Набор не свой (поделились, библиотека, курс учителя) — можно пожаловаться на фото (Photo 17) */
+  canReportPhoto?: boolean;
+  onReportPhoto?: (card: Card) => void;
 };
 
-export function CardPreviewModal({ previewCard, setPreviewCard, colors, theme }: Props) {
+export function CardPreviewModal({
+  previewCard,
+  setPreviewCard,
+  colors,
+  theme,
+  canReportPhoto = false,
+  onReportPhoto,
+}: Props) {
+  const withPhoto = !!previewCard && hasCardPhoto(previewCard.frontImage);
+  const photo = withPhoto ? (
+    <CardPhoto
+      value={previewCard?.frontImage}
+      height={160}
+      accessibilityLabel={`Фото: ${previewCard?.frontText ?? ''}`}
+      style={{ marginBottom: spacing.m }}
+    />
+  ) : null;
+  const report =
+    withPhoto && canReportPhoto && onReportPhoto ? (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => previewCard && onReportPhoto(previewCard)}
+        hitSlop={8}
+        style={{ alignSelf: 'center', marginTop: spacing.m, padding: spacing.xs }}
+      >
+        <Text variant="label" style={{ color: colors.onPrimary }}>
+          Пожаловаться на фото
+        </Text>
+      </Pressable>
+    ) : null;
   return (
     <Modal
       visible={previewCard !== null}
@@ -42,6 +75,7 @@ export function CardPreviewModal({ previewCard, setPreviewCard, colors, theme }:
               },
             ]}
           >
+            {photo}
             <View style={styles.previewFrontSection}>
               <Text
                 style={[styles.previewFrontText, { color: colors.textPrimary }]}
@@ -77,6 +111,7 @@ export function CardPreviewModal({ previewCard, setPreviewCard, colors, theme }:
             blurAmount={24}
             style={[styles.previewCard, { borderColor: colors.border }]}
           >
+            {photo}
             <View style={styles.previewFrontSection}>
               <Text
                 style={[styles.previewFrontText, { color: colors.textPrimary }]}
@@ -107,6 +142,7 @@ export function CardPreviewModal({ previewCard, setPreviewCard, colors, theme }:
             </View>
           </BlurView>
         )}
+        {report}
       </Pressable>
     </Modal>
   );
