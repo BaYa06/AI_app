@@ -8,7 +8,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_057';
+const SCHEMA_VERSION = 'schema_058';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1370,6 +1370,26 @@ async function applyMigrations(sql) {
     await sql`ALTER TABLE test_sessions ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ`;
   } catch (e) {
     log.error('db-init', 'Migration 057_test_opened_at failed', e);
+  }
+
+  // Migration 058: фото на карточках (plan/new/card_photos.md, Photo 1). Ключ R2 в image_url,
+  // журнал загрузок для лимита, индексы для уборщика.
+  // Тексты — как в database/migrations/058_card_photos.sql
+  try {
+    await sql`ALTER TABLE library_cards ADD COLUMN IF NOT EXISTS image_url TEXT`;
+    await sql`
+      CREATE TABLE IF NOT EXISTS photo_uploads (
+        id BIGSERIAL PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        key TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_photo_uploads_user_time ON photo_uploads (user_id, created_at)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_cards_image_url ON cards (image_url) WHERE image_url IS NOT NULL`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_library_cards_image_url ON library_cards (image_url) WHERE image_url IS NOT NULL`;
+  } catch (e) {
+    log.error('db-init', 'Migration 058_card_photos failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)
