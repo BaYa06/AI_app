@@ -1,0 +1,109 @@
+/**
+ * Фото карточек (plan/new/card_photos.md): ссылка на загрузку, ключи, разбор списка R2.
+ */
+import { describe, expect, it } from '@jest/globals';
+import {
+  photoUploadUrl,
+  validatePhotoRequest,
+  PHOTO_DAILY_LIMIT,
+  PHOTO_MAX_BYTES,
+} from '../_handlers/data/photos.js';
+import { isPhotoKey, parseListXml, presignPut, r2Config } from '../_r2.js';
+
+const ME = '11111111-1111-4111-8111-111111111111';
+const ENV = {
+  R2_ACCOUNT_ID: 'acc',
+  R2_ACCESS_KEY_ID: 'AKID',
+  R2_SECRET_ACCESS_KEY: 'SECRET',
+  R2_BUCKET: 'flashly-photos-staging',
+  R2_PUBLIC_URL: 'https://pub-test.r2.dev/',
+};
+
+function fakeSql(uploadsToday = 0) {
+  const calls = [];
+  const sql = (strings, ...values) => {
+    const text = strings.join('?');
+    calls.push({ text, values });
+    if (/COUNT\(\*\)/.test(text)) return Promise.resolve([{ n: uploadsToday }]);
+    return Promise.resolve([]);
+  };
+  return { sql, calls };
+}
+
+describe('validatePhotoRequest', () => {
+  it('принимает JPEG до лимита', () => {
+    expect(validatePhotoRequest({ size: 70000 })).toEqual({
+      size: 70000,
+      contentType: 'image/jpeg',
+    });
+  });
+  it('отклоняет без размера, слишком большой и не JPEG', () => {
+    expect(() => validatePhotoRequest({})).toThrow('size required');
+    expect(() => validatePhotoRequest({ size: 1.5 })).toThrow('size required');
+    expect(() => validatePhotoRequest({ size: PHOTO_MAX_BYTES + 1 })).toThrow('photo_too_large');
+    expect(() => validatePhotoRequest({ size: 10, contentType: 'image/png' })).toThrow('jpeg_only');
+  });
+});
+
+describe('photoUploadUrl', () => {
+  it('выдаёт ключ p/<uuid>.jpg, подписанную ссылку и публичный адрес', async () => {
+    const { sql, calls } = fakeSql(0);
+    const r = await photoUploadUrl(sql, ME, { size: 1234 }, null, ENV);
+    expect(isPhotoKey(r.key)).toBe(true);
+    expect(r.publicUrl).toBe(`https://pub-test.r2.dev/${r.key}`);
+    const u = new URL(r.uploadUrl);
+    expect(u.host).toBe('acc.r2.cloudflarestorage.com');
+    expect(u.pathname).toBe(`/flashly-photos-staging/${r.key}`);
+    expect(u.searchParams.get('X-Amz-Expires')).toBe('300');
+    expect(u.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
+    // Ключ записан в журнал загрузок
+    expect(
+      calls.some((c) => /INSERT INTO photo_uploads/.test(c.text) && c.values[1] === r.key)
+    ).toBe(true);
+  });
+
+  it('лимит в сутки → 429, журнал не пишется', async () => {
+    const { sql, calls } = fakeSql(PHOTO_DAILY_LIMIT);
+    await expect(photoUploadUrl(sql, ME, { size: 10 }, null, ENV)).rejects.toMatchObject({
+      status: 429,
+    });
+    expect(calls.some((c) => /INSERT/.test(c.text))).toBe(false);
+  });
+
+  it('без настроек R2 → 503', async () => {
+    const { sql } = fakeSql(0);
+    await expect(photoUploadUrl(sql, ME, { size: 10 }, null, {})).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+});
+
+describe('ключи и R2', () => {
+  it('isPhotoKey пропускает только p/<uuid>.jpg', () => {
+    expect(isPhotoKey('p/0f0e8a3c-1b2d-4e5f-8a9b-0c1d2e3f4a5b.jpg')).toBe(true);
+    expect(isPhotoKey('https://evil.example/x.jpg')).toBe(false);
+    expect(isPhotoKey('p/../x.jpg')).toBe(false);
+    expect(isPhotoKey('p/0F0E8A3C-1B2D-4E5F-8A9B-0C1D2E3F4A5B.jpg')).toBe(false);
+    expect(isPhotoKey(null)).toBe(false);
+  });
+
+  it('presignPut подписывает размер и тип', async () => {
+    const url = await presignPut(r2Config(ENV), 'p/x.jpg', {
+      contentType: 'image/jpeg',
+      contentLength: 99,
+    });
+    expect(new URL(url).searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('parseListXml достаёт ключи, даты и токен продолжения', () => {
+    const xml = `<ListBucketResult><IsTruncated>true</IsTruncated>
+      <Contents><Key>p/a.jpg</Key><LastModified>2026-12-01T10:00:00.000Z</LastModified></Contents>
+      <Contents><Key>p/b.jpg</Key><LastModified>2026-12-02T10:00:00.000Z</LastModified></Contents>
+      <NextContinuationToken>tok</NextContinuationToken></ListBucketResult>`;
+    const r = parseListXml(xml);
+    expect(r.items.map((i) => i.key)).toEqual(['p/a.jpg', 'p/b.jpg']);
+    expect(r.items[0].lastModified).toBe(Date.parse('2026-12-01T10:00:00.000Z'));
+    expect(r.nextToken).toBe('tok');
+    expect(parseListXml('<IsTruncated>false</IsTruncated>').nextToken).toBeNull();
+  });
+});

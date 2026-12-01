@@ -44,6 +44,7 @@
     "@sayem314/react-native-keep-awake": "1.4.0",
     "@supabase/supabase-js": "^2.93.2",
     "@vercel/functions": "3.1.4",
+    "aws4fetch": "^1.0.20",
     "base-64": "^1.0.0",
     "dotenv": "^17.2.3",
     "firebase": "^12.9.0",

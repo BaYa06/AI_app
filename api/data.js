@@ -62,6 +62,12 @@ import {
 } from './_handlers/data/admin.js';
 import { deleteAccount } from './_handlers/data/account.js';
 
+/** Фото карточек (plan/new/card_photos.md) — модуль с aws4fetch грузим только по запросу. */
+const lazyPhotos =
+  (name) =>
+  async (...args) =>
+    (await import('./_handlers/data/photos.js'))[name](...args);
+
 /**
  * API данных пользователя: профиль, наборы, карточки, курсы, прогресс, серия.
  *
@@ -81,6 +87,7 @@ import { deleteAccount } from './_handlers/data/account.js';
  */
 
 const ACTIONS = {
+  photoUploadUrl: lazyPhotos('photoUploadUrl'),
   ensureUserExists,
   getProfile,
   updateDisplayName,

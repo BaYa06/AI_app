@@ -96,7 +96,7 @@
   таблица `photo_uploads (user_id, key, created_at)` для лимита 300/сутки;
   индекс `cards(image_url) WHERE image_url IS NOT NULL` для уборщика.
   Применить на staging.
-- [ ] **Photo 2. Ссылка на загрузку.** `api/data.js` → `action=photo-upload-url`
+- [x] ✅ **Photo 2. Ссылка на загрузку.** `api/data.js` → `action=photoUploadUrl`
   (без новой функции Vercel). Проверка входа, лимит, `Content-Length ≤ 300 КБ` →
   `{ key, uploadUrl, publicUrl }`. Пакеты `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`
   — ленивый импорт (CPU N). Переменные `R2_*` в Vercel Preview. Тесты в `api/__tests__`.
