@@ -125,7 +125,7 @@
   ([AddCardSheet](../../src/screens/setDetail/AddCardSheet.tsx); SetEditorScreen правит только
   свойства набора): «Снять», «Из галереи», «Заменить» (галерея), «Убрать». Обновить тексты разрешений в `Info.plist` (фото для карточек,
   а не только «снимок со словами»). Веб — через существующий polyfill image-picker.
-- [ ] **Photo 9. Список карточек.** Миниатюра 40 px в [SetDetailScreen](../../src/screens/SetDetailScreen.tsx).
+- [x] ✅ **Photo 9. Список карточек.** Миниатюра 40 px в [SetDetailScreen](../../src/screens/SetDetailScreen.tsx).
 
 ### Этап 3. Режимы
 

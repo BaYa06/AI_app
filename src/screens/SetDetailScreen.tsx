@@ -27,7 +27,14 @@ import { currentSetSessionPlan, startSetSession } from '@/components/study/setSe
 import { afterManualCard } from '@/services/photoHint';
 import { isModeAllowedForSets } from '@/utils/setKind';
 import { spacing, iconSize, alpha } from '@/constants';
-import { BottomBar, EmptyState, ProgressBar, toast } from '@/components/ui';
+import {
+  BottomBar,
+  CardPhoto,
+  EmptyState,
+  ProgressBar,
+  hasCardPhoto,
+  toast,
+} from '@/components/ui';
 import type { RootStackScreenProps } from '@/types/navigation';
 import type { Card } from '@/types';
 import { DatabaseService, LibraryService, Analytics, NeonService, BookService } from '@/services';
@@ -617,16 +624,30 @@ export function SetDetailScreen({ navigation, route }: Props) {
           )}
         </View>
 
-        <Text
-          variant="h3"
-          style={[styles.cardFront, { color: colors.textPrimary }]}
-          numberOfLines={2}
-        >
-          {item.frontText ?? (item as LegacyCard).front}
-        </Text>
-        <Text variant="bodySmall" color="secondary" numberOfLines={2} style={styles.cardBack}>
-          {item.backText ?? (item as LegacyCard).back}
-        </Text>
+        {/* Миниатюра фото 40 px слева от слова (plan/new/card_photos.md, Photo 9) */}
+        <View style={styles.cardTextRow}>
+          {hasCardPhoto(item.frontImage) && (
+            <CardPhoto
+              value={item.frontImage}
+              size={40}
+              radius="m"
+              accessibilityLabel={null}
+              style={styles.cardThumb}
+            />
+          )}
+          <View style={styles.cardTexts}>
+            <Text
+              variant="h3"
+              style={[styles.cardFront, { color: colors.textPrimary }]}
+              numberOfLines={2}
+            >
+              {item.frontText ?? (item as LegacyCard).front}
+            </Text>
+            <Text variant="bodySmall" color="secondary" numberOfLines={2} style={styles.cardBack}>
+              {item.backText ?? (item as LegacyCard).back}
+            </Text>
+          </View>
+        </View>
 
         {!isReadOnly && (
           <Pressable
