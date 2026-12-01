@@ -7,7 +7,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../../_access.js';
-import { r2Config, presignPut } from '../../_r2.js';
+import { r2Config, presignPut, listObjects, deleteObject, isPhotoKey } from '../../_r2.js';
 
 /** Сжатое на телефоне фото (800 px, JPEG 0.6) весит ~50–80 КБ; больше 300 КБ не принимаем. */
 export const PHOTO_MAX_BYTES = 300 * 1024;
@@ -49,4 +49,71 @@ export async function photoUploadUrl(sql, me, p, _user, env = process.env) {
     publicUrl: cfg.publicUrl ? `${cfg.publicUrl}/${key}` : null,
     contentType,
   };
+}
+
+// ─── Уборщик (Photo 5) ─────────────────────────────────────────────────────
+
+/** Не трогаем файлы моложе 48 ч: фото могли загрузить, а карточку ещё не сохранили (офлайн-очередь). */
+export const PHOTO_GC_MIN_AGE_MS = 48 * 60 * 60 * 1000;
+/** За один запуск — не больше стольких удалений (время функции ограничено). */
+export const PHOTO_GC_MAX_DELETES = 1000;
+const LIST_PAGES_MAX = 50;
+
+/** Какие из ключей ещё нужны: на них ссылается карточка пользователя или библиотеки. */
+export async function referencedKeys(sql, keys) {
+  const used = new Set();
+  for (let i = 0; i < keys.length; i += 1000) {
+    const chunk = keys.slice(i, i + 1000);
+    const rows = await sql`
+      SELECT k FROM unnest(${chunk}::text[]) AS k
+      WHERE EXISTS (SELECT 1 FROM cards c WHERE c.image_url = k)
+         OR EXISTS (SELECT 1 FROM library_cards lc WHERE lc.image_url = k)
+    `;
+    for (const r of rows) used.add(r.k);
+  }
+  return used;
+}
+
+/**
+ * Удаляет из R2 фото, на которые не ссылается ни одна карточка. Удалять файл при удалении карточки
+ * нельзя: тот же ключ живёт в копиях («Поделиться», библиотека, книги).
+ * dryRun — только посчитать (первую неделю на staging), удаление включает PHOTO_GC_DELETE=1.
+ */
+export async function photoGc(sql, { env = process.env, now = Date.now(), r2 } = {}) {
+  const cfg = r2Config(env);
+  if (!cfg) throw new HttpError(503, 'photos_unavailable');
+  const ops = r2 || { listObjects, deleteObject };
+  const dryRun = env.PHOTO_GC_DELETE !== '1';
+
+  const old = [];
+  let listed = 0;
+  let token = null;
+  for (let page = 0; page < LIST_PAGES_MAX; page += 1) {
+    const { items, nextToken } = await ops.listObjects(cfg, { continuationToken: token });
+    listed += items.length;
+    for (const it of items) {
+      // Только наши ключи p/<uuid>.jpg — посторонние файлы в бакете не трогаем
+      const isOld =
+        Number.isFinite(it.lastModified) && now - it.lastModified >= PHOTO_GC_MIN_AGE_MS;
+      if (isPhotoKey(it.key) && isOld) {
+        old.push(it.key);
+      }
+    }
+    token = nextToken;
+    if (!token) break;
+  }
+
+  const used = await referencedKeys(sql, old);
+  const orphans = old.filter((k) => !used.has(k));
+  let deleted = 0;
+  if (!dryRun) {
+    for (const key of orphans.slice(0, PHOTO_GC_MAX_DELETES)) {
+      await ops.deleteObject(cfg, key);
+      deleted += 1;
+    }
+  }
+  // Журнал загрузок нужен только для суточного лимита
+  await sql`DELETE FROM photo_uploads WHERE created_at < NOW() - INTERVAL '2 days'`;
+
+  return { dryRun, listed, old: old.length, orphans: orphans.length, deleted };
 }

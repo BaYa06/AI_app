@@ -7,6 +7,7 @@ import {
   validatePhotoRequest,
   PHOTO_DAILY_LIMIT,
   PHOTO_MAX_BYTES,
+  photoGc,
 } from '../_handlers/data/photos.js';
 import { isPhotoKey, parseListXml, presignPut, r2Config } from '../_r2.js';
 
@@ -153,5 +154,55 @@ describe('фото в карточке (Photo 3)', () => {
     const rows = JSON.parse(ins.values[0]);
     expect(rows[0].image_url).toBe(KEY);
     expect(rows[1].image_url).toBeNull();
+  });
+});
+
+describe('уборщик (Photo 5)', () => {
+  const NOW = Date.parse('2026-12-10T00:00:00Z');
+  const DAY = 24 * 60 * 60 * 1000;
+  const k = (n) => `p/00000000-0000-4000-8000-${String(n).padStart(12, '0')}.jpg`;
+
+  function setup({ objects, used = [] }) {
+    const deleted = [];
+    const r2 = {
+      listObjects: async (_cfg, { continuationToken }) =>
+        continuationToken
+          ? { items: objects.slice(2), nextToken: null }
+          : { items: objects.slice(0, 2), nextToken: objects.length > 2 ? 'next' : null },
+      deleteObject: async (_cfg, key) => {
+        deleted.push(key);
+      },
+    };
+    const calls = [];
+    const sql = (strings, ...values) => {
+      const text = strings.join('?');
+      calls.push({ text, values });
+      if (/unnest/.test(text))
+        return Promise.resolve(values[0].filter((x) => used.includes(x)).map((x) => ({ k: x })));
+      return Promise.resolve([]);
+    };
+    return { r2, sql, deleted, calls };
+  }
+
+  const objects = [
+    { key: k(1), lastModified: NOW - 3 * DAY }, // старый, без ссылок → удалить
+    { key: k(2), lastModified: NOW - 3 * DAY }, // старый, есть ссылка → оставить
+    { key: k(3), lastModified: NOW - 1 * DAY }, // свежий → оставить
+    { key: 'test.png', lastModified: NOW - 9 * DAY }, // не наш ключ → не трогать
+  ];
+
+  it('без PHOTO_GC_DELETE — только считает', async () => {
+    const { r2, sql, deleted } = setup({ objects, used: [k(2)] });
+    const r = await photoGc(sql, { env: ENV, now: NOW, r2 });
+    expect(r).toEqual({ dryRun: true, listed: 4, old: 2, orphans: 1, deleted: 0 });
+    expect(deleted).toEqual([]);
+  });
+
+  it('с PHOTO_GC_DELETE=1 удаляет только старые ключи без ссылок', async () => {
+    const { r2, sql, deleted, calls } = setup({ objects, used: [k(2)] });
+    const r = await photoGc(sql, { env: { ...ENV, PHOTO_GC_DELETE: '1' }, now: NOW, r2 });
+    expect(r.deleted).toBe(1);
+    expect(deleted).toEqual([k(1)]);
+    expect(calls.some((c) => /DELETE FROM photo_uploads/.test(c.text))).toBe(true);
   });
 });

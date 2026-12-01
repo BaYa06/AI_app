@@ -5,7 +5,8 @@
   "installCommand": "npm install",
   "framework": null,
   "crons": [
-    { "path": "/api/progress?action=close-week", "schedule": "30 20 * * *" }
+    { "path": "/api/progress?action=close-week", "schedule": "30 20 * * *" },
+    { "path": "/api/data?action=photo-gc", "schedule": "15 3 * * *" }
   ],
   "functions": {
     "api/ai.js": {
