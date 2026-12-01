@@ -140,7 +140,7 @@
 - [x] ✅ **Photo 13. Пары** ([MatchScreen](../../src/screens/MatchScreen.tsx)): плитка-фото вместо перевода.
 - [x] ✅ **Photo 14. Собери слово** ([WordBuilderScreen](../../src/screens/WordBuilderScreen.tsx)):
   фото-подсказка.
-- [ ] **Photo 15. Слово в контексте** ([ContextFillScreen](../../src/screens/ContextFillScreen.tsx)):
+- [x] ✅ **Photo 15. Слово в контексте** ([ContextFillScreen](../../src/screens/ContextFillScreen.tsx)):
   размытое фото + «Показать».
 - [ ] **Photo 16. Аудио** ([AudioLearningScreen](../../src/screens/AudioLearningScreen.tsx)): фото над словом.
 
