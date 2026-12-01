@@ -10,13 +10,7 @@
  */
 import { AwsClient, AwsV4Signer } from 'aws4fetch';
 
-/** Ключ фото: p/<uuid>.jpg. Только такие ключи сервер пишет в карточки и удаляет уборщиком. */
-export const PHOTO_KEY_RE =
-  /^p\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
-
-export function isPhotoKey(value) {
-  return typeof value === 'string' && PHOTO_KEY_RE.test(value);
-}
+export { PHOTO_KEY_RE, isPhotoKey } from './_photoKey.js';
 
 export function r2Config(env = process.env) {
   const accountId = env.R2_ACCOUNT_ID;

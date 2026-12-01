@@ -3,6 +3,7 @@
  */
 import { HttpError, uuid, assertReadableSet } from '../../_access.js';
 import { optString, isoOrNull } from './_shared.js';
+import { optPhotoKey } from '../../_photoKey.js';
 
 /** Тип набора (plan/new/set_kind.md): нет поля → null (не менять), неизвестное значение → 400. */
 /** Откуда набор (Teacher 31). Старый клиент поле не шлёт — NULL. */
@@ -92,7 +93,8 @@ export async function updateCard(sql, me, p) {
         example = COALESCE(${optString(d.example, 4000)}, c.example),
         word_form = COALESCE(${optString(d.wordForm, 100)}, c.word_form),
         word_type = COALESCE(${optString(d.wordType, 20)}, c.word_type),
-        image_url = COALESCE(${optString(d.frontImage, 2000)}, c.image_url),
+        image_url = CASE WHEN ${d.removeImage === true}::boolean THEN NULL
+                         ELSE COALESCE(${optPhotoKey(d.frontImage)}, c.image_url) END,
         audio_url = COALESCE(${optString(d.frontAudio, 2000)}, c.audio_url)
     FROM card_sets s
     WHERE c.id = ${cardId}::uuid AND s.id = c.set_id AND s.user_id = ${me}::uuid
@@ -135,7 +137,7 @@ export async function insertCards(sql, me, cards) {
     example: optString(c.example, 4000),
     word_form: optString(c.wordForm, 100),
     word_type: optString(c.wordType, 20),
-    image_url: optString(c.frontImage, 2000),
+    image_url: optPhotoKey(c.frontImage),
     audio_url: optString(c.frontAudio, 2000),
     created_at: isoOrNull(c.createdAt) || new Date().toISOString(),
     next_review: isoOrNull(c.nextReviewDate) || new Date().toISOString(),

@@ -100,7 +100,7 @@
   (без новой функции Vercel). Проверка входа, лимит, `Content-Length ≤ 300 КБ` →
   `{ key, uploadUrl, publicUrl }`. Пакеты `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`
   — ленивый импорт (CPU N). Переменные `R2_*` в Vercel Preview. Тесты в `api/__tests__`.
-- [ ] **Photo 3. Убрать фото.** `updateCard`: новый флаг `removeImage: true` → `image_url = NULL`
+- [x] ✅ **Photo 3. Убрать фото.** `updateCard`: новый флаг `removeImage: true` → `image_url = NULL`
   (аддитивно; `COALESCE` для старых клиентов не меняем). Проверка: ключ должен иметь вид
   `p/<uuid>.jpg` — чужие адреса клиент записать не может.
 - [ ] **Photo 4. Копии берут фото.** `share.js` — копировать `image_url` (обновить комментарий

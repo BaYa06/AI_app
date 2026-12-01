@@ -107,3 +107,51 @@ describe('ключи и R2', () => {
     expect(parseListXml('<IsTruncated>false</IsTruncated>').nextToken).toBeNull();
   });
 });
+
+describe('фото в карточке (Photo 3)', () => {
+  const SET = '33333333-3333-4333-8333-333333333333';
+  const CARD = '44444444-4444-4444-8444-444444444444';
+  const KEY = 'p/0f0e8a3c-1b2d-4e5f-8a9b-0c1d2e3f4a5b.jpg';
+
+  function recorder(rowsFor = () => []) {
+    const calls = [];
+    const sql = (strings, ...values) => {
+      const text = strings.join('?');
+      calls.push({ text, values });
+      return Promise.resolve(rowsFor(text));
+    };
+    return { sql, calls };
+  }
+
+  it('updateCard: ключ записывается, removeImage обнуляет, чужой адрес — игнор', async () => {
+    const { updateCard } = await import('../_handlers/data/sets.js');
+    const { sql, calls } = recorder((t) => (/UPDATE cards/.test(t) ? [{ id: CARD }] : []));
+    await updateCard(sql, ME, { cardId: CARD, data: { frontImage: KEY } });
+    await updateCard(sql, ME, { cardId: CARD, data: { removeImage: true } });
+    await updateCard(sql, ME, { cardId: CARD, data: { frontImage: 'https://evil.example/a.jpg' } });
+    const ups = calls.filter((c) => /UPDATE cards/.test(c.text));
+    expect(ups[0].values).toContain(KEY);
+    expect(ups[0].values).toContain(false);
+    expect(ups[1].values).toContain(true);
+    expect(ups[2].values).not.toContain('https://evil.example/a.jpg');
+  });
+
+  it('insertCards: в базу уходит только наш ключ', async () => {
+    const { insertCards } = await import('../_handlers/data/sets.js');
+    const { sql, calls } = recorder((t) => (/FROM card_sets/.test(t) ? [{ id: SET }] : []));
+    await insertCards(sql, ME, [
+      { id: CARD, setId: SET, frontText: 'cat', backText: 'кошка', frontImage: KEY },
+      {
+        id: '55555555-5555-4555-8555-555555555555',
+        setId: SET,
+        frontText: 'dog',
+        backText: 'собака',
+        frontImage: 'http://x/y.png',
+      },
+    ]);
+    const ins = calls.find((c) => /INSERT INTO cards/.test(c.text));
+    const rows = JSON.parse(ins.values[0]);
+    expect(rows[0].image_url).toBe(KEY);
+    expect(rows[1].image_url).toBeNull();
+  });
+});
