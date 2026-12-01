@@ -20,6 +20,8 @@ export interface CardPhotoProps {
   height?: number;
   /** Квадрат size×size (миниатюры) */
   size?: number;
+  /** Заполнить родителя (плитки-варианты в сетке) */
+  fill?: boolean;
   radius?: 'm' | 'l' | 'xl';
   /** Размыть (подсказка, которую открывают по кнопке) */
   blurred?: boolean;
@@ -37,6 +39,7 @@ export const CardPhoto = memo(function CardPhoto({
   value,
   height,
   size,
+  fill = false,
   radius = 'l',
   blurred = false,
   accessibilityLabel,
@@ -47,7 +50,11 @@ export const CardPhoto = memo(function CardPhoto({
   const uri = CARD_PHOTOS_ENABLED ? photoUrl(value) : null;
   if (!uri || uri === failedUri) return null;
 
-  const box: ViewStyle = size ? { width: size, height: size } : { height: height ?? 200 };
+  const box: ViewStyle = size
+    ? { width: size, height: size }
+    : fill
+      ? { flex: 1 }
+      : { height: height ?? 200 };
   return (
     <View
       style={[

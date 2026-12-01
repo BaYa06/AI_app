@@ -133,9 +133,9 @@
 
 - [x] ✅ **Photo 10. Карточки** ([FlashcardFace.tsx](../../src/screens/study/FlashcardFace.tsx)):
   лицо — фото над словом, `fitText` учитывает меньшую высоту; оборот — миниатюра.
-- [ ] **Photo 11. Тест** ([MultipleChoiceScreen](../../src/screens/MultipleChoiceScreen.tsx)):
+- [x] ✅ **Photo 11. Тест** ([MultipleChoiceScreen](../../src/screens/MultipleChoiceScreen.tsx)):
   фото над словом.
-- [ ] **Photo 12. «Выбери картинку» и «На слух» с картинками** (там же): новый вид вопроса
+- [x] ✅ **Photo 12. «Выбери картинку» и «На слух» с картинками** (там же): новый вид вопроса
   по правилу 8; доля таких вопросов — не больше 1 из 3, чтобы не вытеснять перевод.
 - [ ] **Photo 13. Пары** ([MatchScreen](../../src/screens/MatchScreen.tsx)): плитка-фото вместо перевода.
 - [ ] **Photo 14. Собери слово** ([WordBuilderScreen](../../src/screens/WordBuilderScreen.tsx)):

@@ -13,6 +13,7 @@ import {
   EmptyState,
   ProgressBar,
   ScreenHeader,
+  prefetchCardPhotos,
   type CelebrationKind,
 } from '@/components/ui';
 import {
@@ -35,6 +36,7 @@ import {
 } from '@/utils/speech';
 import { playCorrectSound, playSessionSfx, preloadSessionSfx, preloadSound } from '@/utils/sound';
 import { buildDistractorPool, pickSimilarDistractors } from '@/utils/choiceDistractors';
+import { pictureDistractors } from '@/utils/photoChoice';
 import { Analytics } from '@/services/analytics';
 import { useChallengeStore } from '@/store';
 import {
@@ -331,7 +333,12 @@ export function MultipleChoiceScreen({ navigation, route }: Props) {
       cardsMap,
       useSetsStore.getState().sets
     );
-    const distractors = pickSimilarDistractors(currentCard, pool, 3);
+    // Каждый третий вопрос — картинками, если фото есть у всех 4 вариантов (Photo 12).
+    // В челленджах (на время, снайпер) — только словами: там важна скорость чтения.
+    const pictures = isPlainTest
+      ? pictureDistractors(currentIndex, currentCard, pool, pickSimilarDistractors)
+      : null;
+    const distractors = pictures ?? pickSimilarDistractors(currentCard, pool, 3);
     const baseOptions = shuffle([currentCard, ...distractors]).slice(0, 4);
     const labels = ['A', 'B', 'C', 'D'];
 
@@ -340,8 +347,14 @@ export function MultipleChoiceScreen({ navigation, route }: Props) {
       label: labels[idx] || '?',
       text: isListen ? getFront(card) : getBack(card),
       isCorrect: card.id === currentCard.id,
+      photo: pictures ? card.frontImage : undefined,
     }));
-  }, [currentCard, questions, isListen]);
+  }, [currentCard, questions, isListen, isPlainTest, currentIndex]);
+  const pictureQuestion = options.length > 0 && options.every((o) => !!o.photo);
+  // Фото порции и вариантов — заранее, чтобы не было пустых рамок (card_photos, Photo 11)
+  useEffect(() => {
+    prefetchCardPhotos(questions.map((c) => c.frontImage));
+  }, [questions]);
 
   const optionState = (option: Option): OptionState => {
     if (!showResult) return 'neutral';
@@ -863,6 +876,7 @@ export function MultipleChoiceScreen({ navigation, route }: Props) {
       isListen={isListen}
       isPlainTest={isPlainTest}
       showResult={showResult}
+      pictureQuestion={pictureQuestion}
     />
   );
 
@@ -901,7 +915,15 @@ export function MultipleChoiceScreen({ navigation, route }: Props) {
             : { done: currentIndex + (showResult ? 1 : 0), total: totalQuestions }
         }
         task={
-          isListen ? 'Что вы слышите?' : isSubjectSet(set) ? 'Выберите ответ' : 'Как переводится?'
+          pictureQuestion
+            ? isListen
+              ? 'Послушай и выбери картинку'
+              : 'Выбери картинку'
+            : isListen
+              ? 'Что вы слышите?'
+              : isSubjectSet(set)
+                ? 'Выберите ответ'
+                : 'Как переводится?'
         }
         taskAction={
           isListen && session && !showResult ? (
