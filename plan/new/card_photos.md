@@ -138,7 +138,7 @@
 - [x] ✅ **Photo 12. «Выбери картинку» и «На слух» с картинками** (там же): новый вид вопроса
   по правилу 8; доля таких вопросов — не больше 1 из 3, чтобы не вытеснять перевод.
 - [x] ✅ **Photo 13. Пары** ([MatchScreen](../../src/screens/MatchScreen.tsx)): плитка-фото вместо перевода.
-- [ ] **Photo 14. Собери слово** ([WordBuilderScreen](../../src/screens/WordBuilderScreen.tsx)):
+- [x] ✅ **Photo 14. Собери слово** ([WordBuilderScreen](../../src/screens/WordBuilderScreen.tsx)):
   фото-подсказка.
 - [ ] **Photo 15. Слово в контексте** ([ContextFillScreen](../../src/screens/ContextFillScreen.tsx)):
   размытое фото + «Показать».
