@@ -8,7 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { triggerHaptic } from '@/utils/haptic';
 import { Layers, Settings } from 'lucide-react-native';
 import { Text, Loading } from '@/components/common';
-import { Button, EmptyState, Switch } from '@/components/ui';
+import {
+  Button,
+  CardPhoto,
+  EmptyState,
+  Switch,
+  hasCardPhoto,
+  prefetchCardPhotos,
+} from '@/components/ui';
 import { StageLayout } from '@/components/study/StageLayout';
 import { useCardsStore, useSetsStore, useThemeColors, useSettingsStore } from '@/store';
 import { spacing, borderRadius, heights, iconSize, screenPadding, alpha } from '@/constants';
@@ -102,6 +109,7 @@ export function MatchScreen({ navigation, route }: Props) {
     const shuffled = [...limited].sort(() => Math.random() - 0.5);
     fadeValues.current = {};
 
+    prefetchCardPhotos(limited.map((c) => c.frontImage));
     setLeftCards(limited);
     setRightCards(shuffled);
     setTotalPairs(limited.length);
@@ -430,6 +438,8 @@ export function MatchScreen({ navigation, route }: Props) {
                 const isMatched = matchedIds.has(card.id);
                 const isSelected = selectedRight === card.id;
                 const fade = getFadeValue(card.id);
+                // Фото вместо перевода (plan/new/card_photos.md, Photo 13); нет фото — текст
+                const withPhoto = hasCardPhoto(card.frontImage);
 
                 return (
                   <Animated.View key={`${card.id}-back`} style={{ opacity: fade }}>
@@ -441,8 +451,10 @@ export function MatchScreen({ navigation, route }: Props) {
                         disabled: isMatched || isComplete,
                       }}
                       onPress={() => handleSelectRight(card.id)}
+                      accessibilityLabel={withPhoto ? `Фото: ${getBack(card)}` : undefined}
                       style={({ pressed }) => [
                         styles.card,
+                        withPhoto && styles.photoCard,
                         {
                           backgroundColor: isMatched
                             ? session
@@ -462,27 +474,37 @@ export function MatchScreen({ navigation, route }: Props) {
                         },
                       ]}
                     >
-                      <Text
-                        variant="body"
-                        style={[
-                          styles.cardText,
-                          {
-                            color: isMatched
-                              ? session
-                                ? colors.textTertiary
-                                : colors.successText
-                              : isSelected
-                                ? colors.primary
-                                : colors.textPrimary,
-                          },
-                        ]}
-                        numberOfLines={2}
-                        // Две строки фиксированы: длинное слово — шрифт до 14 pt, дальше многоточие
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.875}
-                      >
-                        {getBack(card)}
-                      </Text>
+                      {withPhoto ? (
+                        <CardPhoto
+                          value={card.frontImage}
+                          height={PHOTO_TILE_HEIGHT}
+                          radius="m"
+                          accessibilityLabel={null}
+                          style={isMatched && session ? styles.photoMatched : undefined}
+                        />
+                      ) : (
+                        <Text
+                          variant="body"
+                          style={[
+                            styles.cardText,
+                            {
+                              color: isMatched
+                                ? session
+                                  ? colors.textTertiary
+                                  : colors.successText
+                                : isSelected
+                                  ? colors.primary
+                                  : colors.textPrimary,
+                            },
+                          ]}
+                          numberOfLines={2}
+                          // Две строки фиксированы: длинное слово — шрифт до 14 pt, дальше многоточие
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.875}
+                        >
+                          {getBack(card)}
+                        </Text>
+                      )}
                     </Pressable>
                   </Animated.View>
                 );
@@ -543,6 +565,9 @@ export function MatchScreen({ navigation, route }: Props) {
   );
 }
 
+/** Высота фото в плитке «Пар» — примерно как плитка с двумя строками текста */
+const PHOTO_TILE_HEIGHT = 88;
+
 const styles = StyleSheet.create({
   semibold: {
     fontWeight: '600',
@@ -582,6 +607,14 @@ const styles = StyleSheet.create({
   },
   cardText: {
     fontWeight: '600',
+  },
+  // Плитка-фото (Photo 13): узкая рамка вокруг снимка
+  photoCard: {
+    paddingHorizontal: spacing.xxs,
+    paddingVertical: spacing.xxs,
+  },
+  photoMatched: {
+    opacity: 0.5,
   },
   modalRoot: {
     flex: 1,
