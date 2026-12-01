@@ -87,6 +87,8 @@ export interface UpdateCardInput {
   mnemonic?: string;
   wordType?: 'noun' | 'verb' | 'adjective' | 'adverb' | 'other';
   frontImage?: string;
+  /** Убрать фото с карточки (plan/new/card_photos.md, Photo 3) */
+  removeImage?: boolean;
   backImage?: string;
   frontAudio?: string;
   backAudio?: string;

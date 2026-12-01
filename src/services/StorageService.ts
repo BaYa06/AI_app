@@ -145,6 +145,10 @@ export const STORAGE_KEYS = {
 
   // Кеш
   IMAGE_CACHE: 'image_cache',
+  // Публичный адрес фото карточек (R2) — приходит с сервера (plan/new/card_photos.md)
+  PHOTO_BASE_URL: 'photo_base_url',
+  // Последняя выбранная, но ещё не загруженная фото-версия карточки: cardId → token
+  PHOTO_PENDING: 'photo_pending',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

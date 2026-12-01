@@ -113,7 +113,7 @@
 
 ### Этап 2. Добавление фото
 
-- [ ] **Photo 6. Сервис.** `src/services/PhotoService.ts`: выбрать/снять (800 px, 0.6,
+- [x] ✅ **Photo 6. Сервис.** `src/services/PhotoService.ts`: выбрать/снять (800 px, 0.6,
   без base64) → получить ссылку → `PUT` в R2 → ключ. Повтор при ошибке сети, очередь
   офлайн-загрузок (правило 10). `src/constants/photos.ts`: `PHOTO_BASE_URL` из env,
   `photoUrl(key)`.
