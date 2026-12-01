@@ -117,7 +117,7 @@
   без base64) → получить ссылку → `PUT` в R2 → ключ. Повтор при ошибке сети, очередь
   офлайн-загрузок (правило 10). `src/constants/photos.ts`: `PHOTO_BASE_URL` из env,
   `photoUrl(key)`.
-- [ ] **Photo 7. Компонент `CardPhoto`.** `src/components/ui/CardPhoto.tsx`: размеры
+- [x] ✅ **Photo 7. Компонент `CardPhoto`.** `src/components/ui/CardPhoto.tsx`: размеры
   из макета, заглушка, ошибка загрузки → скрыть блок. На RN `Image` +
   `Image.prefetch` (FastImage не берём — не дружит с новой архитектурой, plan/new/rn_upgrade.md).
 - [ ] **Photo 8. Редактор карточки.** Поле «Фото» по макету в

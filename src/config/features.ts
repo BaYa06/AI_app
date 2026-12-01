@@ -48,3 +48,11 @@ export const TEACHER_INSIGHTS_ENABLED = true;
  * false, пока в Apple Developer и Supabase не настроен веб-вход Apple (Services ID, ключ, Return URL).
  */
 export const TEACH_APPLE_SIGNIN = false;
+
+/**
+ * Фото на карточках (plan/new/card_photos.md). true — поле «Фото» в редакторе и фото в режимах.
+ * true — только для TestFlight/staging (Photo 19): в прод-сборку с true не выпускать, пока сервер
+ * (миграция 058, R2_* в Production) не выкатан на прод (Photo 21).
+ * false — фото нигде не показываются и не добавляются, всё как раньше.
+ */
+export const CARD_PHOTOS_ENABLED = true;
