@@ -46,6 +46,10 @@ export const studyEvents = {
     timeSpentMs: number;
     mode: StudyMode;
     input?: 'button' | 'swipe'; // только для flashcard-режима: кнопка или свайп
+    /** У карточки было фото (plan/new/card_photos.md, Photo 18): точность с фото vs без */
+    hasPhoto?: boolean;
+    /** Вопрос с ответом-картинкой (Тест, «На слух») */
+    pictureOptions?: boolean;
   }) =>
     log('card_answered', {
       correct: params.correct,
@@ -53,6 +57,8 @@ export const studyEvents = {
       time_spent_ms: params.timeSpentMs,
       mode: params.mode,
       input: params.input ?? '',
+      has_photo: params.hasPhoto === true,
+      picture_options: params.pictureOptions === true,
     }),
 
   /**

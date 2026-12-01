@@ -13,6 +13,7 @@ import {
   EmptyState,
   ProgressBar,
   ScreenHeader,
+  hasCardPhoto,
   prefetchCardPhotos,
   type CelebrationKind,
 } from '@/components/ui';
@@ -527,6 +528,8 @@ export function MultipleChoiceScreen({ navigation, route }: Props) {
       correct: isCorrect,
       timeSpentMs: Date.now() - cardShownAtRef.current,
       mode: 'quiz',
+      hasPhoto: hasCardPhoto(currentCard.frontImage),
+      pictureOptions: pictureQuestion,
     });
     const nextErrors = errors + (isCorrect ? 0 : 1);
     const updatedErrorCards = isCorrect

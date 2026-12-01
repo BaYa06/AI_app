@@ -149,7 +149,7 @@
 - [x] ✅ **Photo 17. Пожаловаться на фото** (правило 9): пункт в меню карточки чужого набора
   → обращение в Support с ключом; в админке — «Удалить фото у всех копий»
   (`UPDATE cards SET image_url = NULL WHERE image_url = $key`).
-- [ ] **Photo 18. Аналитика.** События каталога Analytics: `card_photo_added`
+- [x] ✅ **Photo 18. Аналитика.** События каталога Analytics: `card_photo_added`
   (source: camera/gallery), `card_photo_removed`, `photo_upload_failed` (причина),
   свойство `has_photo` у ответов в режимах.
 - [ ] **Photo 19. Флаг.** `cardPhotos` — `true` только для TestFlight/staging, пока не пройдена

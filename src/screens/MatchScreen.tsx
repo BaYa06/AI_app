@@ -207,6 +207,7 @@ export function MatchScreen({ navigation, route }: Props) {
       correct: isCorrect,
       timeSpentMs: 0,
       mode: 'match',
+      hasPhoto: hasCardPhoto(rightCards.find((c) => c.id === selectedRight)?.frontImage),
     });
 
     if (isCorrect) {

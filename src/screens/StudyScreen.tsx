@@ -21,7 +21,7 @@ import {
   selectSetStats,
 } from '@/store';
 import { Text, Loading } from '@/components/common';
-import { Button, prefetchCardPhotos } from '@/components/ui';
+import { Button, hasCardPhoto, prefetchCardPhotos } from '@/components/ui';
 import { StageLayout, sessionStageProgress } from '@/components/study/StageLayout';
 import { buildStudyQueue, getCardStatus } from '@/services/SRSService';
 import { StatusBadge } from '@/components/cards';
@@ -444,6 +444,7 @@ export function StudyScreen({ navigation, route }: Props) {
           timeSpentMs: Date.now() - cardShownAtRef.current,
           mode: 'flashcard',
           input,
+          hasPhoto: hasCardPhoto(currentCard.frontImage),
         });
       }
 
