@@ -57,13 +57,13 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Камера нужна, чтобы сфотографировать слова для карточек</string>
+	<string>Камера нужна, чтобы сфотографировать слова или добавить фото к карточке</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Локальная сеть нужна только для отладки приложения</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Микрофон нужен, чтобы проверять твоё произношение в тренировках</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Доступ к фото нужен, чтобы выбрать снимок со словами для карточек</string>
+	<string>Доступ к фото нужен, чтобы выбрать снимок со словами или фото к карточке</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Распознавание речи нужно, чтобы проверять твоё произношение</string>
 	<key>UIAppFonts</key>

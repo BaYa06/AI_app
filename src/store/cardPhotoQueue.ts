@@ -16,6 +16,7 @@ import { NeonService } from '@/services/NeonService';
 import { PhotoUploadError, uploadPhoto } from '@/services/photos';
 import { discardLocalPhoto } from '@/utils/photoPicker';
 import { log } from '@/utils/logger';
+import { Analytics } from '@/services/analytics';
 
 export interface UploadCardPhotoPayload {
   cardId: string;
@@ -84,7 +85,9 @@ export async function runUploadCardPhoto(p: UploadCardPhotoPayload): Promise<boo
     if (!p.key) p.key = await uploadPhoto(p.uri);
   } catch (e) {
     if (e instanceof PhotoUploadError && e.reason === 'network') return false;
-    log.warn('CardPhoto', 'upload dropped', e instanceof PhotoUploadError ? e.reason : e);
+    const reason = e instanceof PhotoUploadError ? e.reason : 'error';
+    log.warn('CardPhoto', 'upload dropped', reason);
+    Analytics.photoUploadFailed(reason);
     supersede(p.cardId, null);
     return true;
   }

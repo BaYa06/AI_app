@@ -33,6 +33,7 @@ jest.mock('../SyncQueueService', () => ({
   SyncQueueService: { registerExecutor: () => {}, enqueue: (...a: unknown[]) => mockEnqueue(...a) },
 }));
 jest.mock('@/utils/photoPicker', () => ({ discardLocalPhoto: async () => {} }));
+jest.mock('@/services/analytics', () => ({ Analytics: { photoUploadFailed: () => {} } }));
 
 const mockUpload = jest.fn<(uri: string) => Promise<string>>();
 jest.mock('../photos', () => {

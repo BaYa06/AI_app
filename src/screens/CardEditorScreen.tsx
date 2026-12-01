@@ -17,6 +17,7 @@ import { Button, ScreenHeader, TextField, confirmDialog, toast } from '@/compone
 import type { RootStackScreenProps } from '@/types/navigation';
 import { cardFront, cardBack } from '@/utils/cardText';
 import { afterManualCard } from '@/services/photoHint';
+import { CardPhotoField } from '@/components/cards/CardPhotoField';
 
 type Props = RootStackScreenProps<'CardEditor'>;
 
@@ -37,6 +38,9 @@ export function CardEditorScreen({ navigation, route }: Props) {
   // Состояние формы
   const [frontText, setFrontText] = useState('');
   const [backText, setBackText] = useState('');
+  // Фото (Photo 8): ключ R2 или локальный адрес нового фото; null — нет
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [initialPhoto, setInitialPhoto] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const cardSet = getSet(setId);
 
@@ -55,6 +59,8 @@ export function CardEditorScreen({ navigation, route }: Props) {
       if (card) {
         setFrontText(cardFront(card));
         setBackText(cardBack(card));
+        setPhoto(card.frontImage || null);
+        setInitialPhoto(card.frontImage || null);
       }
     }
   }, [cardId, getCard]);
@@ -91,12 +97,18 @@ export function CardEditorScreen({ navigation, route }: Props) {
         updateCard(cardId, {
           frontText: frontText.trim(),
           backText: backText.trim(),
+          ...(photo !== initialPhoto
+            ? photo
+              ? { frontImage: photo }
+              : { removeImage: true }
+            : {}),
         });
       } else {
         addCard({
           setId,
           frontText: frontText.trim(),
           backText: backText.trim(),
+          frontImage: photo || undefined,
         });
         incrementCardCount(setId);
         afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
@@ -111,6 +123,8 @@ export function CardEditorScreen({ navigation, route }: Props) {
   }, [
     frontText,
     backText,
+    photo,
+    initialPhoto,
     isEditing,
     cardId,
     setId,
@@ -149,6 +163,7 @@ export function CardEditorScreen({ navigation, route }: Props) {
         setId,
         frontText: frontText.trim(),
         backText: backText.trim(),
+        frontImage: photo || undefined,
       });
       incrementCardCount(setId);
       afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
@@ -156,12 +171,13 @@ export function CardEditorScreen({ navigation, route }: Props) {
       // Очистка формы
       setFrontText('');
       setBackText('');
+      setPhoto(null);
     } catch (error) {
       toast.error('Не удалось сохранить карточку');
     } finally {
       setIsSaving(false);
     }
-  }, [frontText, backText, setId, addCard, incrementCardCount, handleSave, navigation]);
+  }, [frontText, backText, photo, setId, addCard, incrementCardCount, handleSave, navigation]);
 
   return (
     <Container>
@@ -209,6 +225,10 @@ export function CardEditorScreen({ navigation, route }: Props) {
           inputStyle={styles.textArea}
           style={styles.field}
         />
+
+        <View style={styles.field}>
+          <CardPhotoField value={photo} onChange={setPhoto} word={frontText.trim()} />
+        </View>
 
         {/* Кнопки */}
         <View style={styles.buttons}>

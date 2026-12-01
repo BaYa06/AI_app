@@ -120,10 +120,10 @@
 - [x] ✅ **Photo 7. Компонент `CardPhoto`.** `src/components/ui/CardPhoto.tsx`: размеры
   из макета, заглушка, ошибка загрузки → скрыть блок. На RN `Image` +
   `Image.prefetch` (FastImage не берём — не дружит с новой архитектурой, plan/new/rn_upgrade.md).
-- [ ] **Photo 8. Редактор карточки.** Поле «Фото» по макету в
-  [CardEditorScreen](../../src/screens/CardEditorScreen.tsx) и редакторе набора
-  ([SetEditorScreen](../../src/screens/SetEditorScreen.tsx)): «Снять», «Из галереи»,
-  «Заменить», «Убрать». Обновить тексты разрешений в `Info.plist` (фото для карточек,
+- [x] ✅ **Photo 8. Редактор карточки.** Поле «Фото» по макету в
+  [CardEditorScreen](../../src/screens/CardEditorScreen.tsx) и быстром добавлении карточки
+  ([AddCardSheet](../../src/screens/setDetail/AddCardSheet.tsx); SetEditorScreen правит только
+  свойства набора): «Снять», «Из галереи», «Заменить» (галерея), «Убрать». Обновить тексты разрешений в `Info.plist` (фото для карточек,
   а не только «снимок со словами»). Веб — через существующий polyfill image-picker.
 - [ ] **Photo 9. Список карточек.** Миниатюра 40 px в [SetDetailScreen](../../src/screens/SetDetailScreen.tsx).
 

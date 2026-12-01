@@ -84,6 +84,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
   const [newFront, setNewFront] = useState('');
   const [newBack, setNewBack] = useState('');
   const [newExample, setNewExample] = useState('');
+  const [newPhoto, setNewPhoto] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [showStudySheet, setShowStudySheet] = useState(false);
   const [onlyHard, setOnlyHard] = useState(false);
@@ -417,6 +418,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
         frontText: front,
         backText: back,
         example: example || undefined,
+        frontImage: newPhoto || undefined,
       });
       const statsSnapshot = selectSetStats(setId);
       updateSetStats(setId, {
@@ -432,11 +434,12 @@ export function SetDetailScreen({ navigation, route }: Props) {
       setNewFront('');
       setNewBack('');
       setNewExample('');
+      setNewPhoto(null);
       afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
     } finally {
       setIsAdding(false);
     }
-  }, [addCard, newFront, newBack, newExample, setId, updateSetStats, navigation]);
+  }, [addCard, newFront, newBack, newExample, newPhoto, setId, updateSetStats, navigation]);
 
   const handleEditSet = useCallback(() => {
     navigation.navigate('SetEditor', { setId });
@@ -931,6 +934,8 @@ export function SetDetailScreen({ navigation, route }: Props) {
           setNewBack={setNewBack}
           newExample={newExample}
           setNewExample={setNewExample}
+          newPhoto={newPhoto}
+          setNewPhoto={setNewPhoto}
           navigation={navigation}
           setId={setId}
         />

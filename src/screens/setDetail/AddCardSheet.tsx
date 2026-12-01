@@ -16,6 +16,7 @@ import { Text } from '@/components/common';
 import { spacing, iconSize, config } from '@/constants';
 import { Camera } from 'lucide-react-native';
 import { styles } from './styles';
+import { CardPhotoField } from '@/components/cards/CardPhotoField';
 
 type Props = {
   colors: ReturnType<typeof useThemeColors>;
@@ -35,6 +36,8 @@ type Props = {
   setNewBack: React.Dispatch<React.SetStateAction<string>>;
   newExample: string;
   setNewExample: React.Dispatch<React.SetStateAction<string>>;
+  newPhoto: string | null;
+  setNewPhoto: (value: string | null) => void;
   navigation: any;
   setId: string;
 };
@@ -57,6 +60,8 @@ export function AddCardSheet({
   setNewBack,
   newExample,
   setNewExample,
+  newPhoto,
+  setNewPhoto,
   navigation,
   setId,
 }: Props) {
@@ -166,6 +171,8 @@ export function AddCardSheet({
               multiline
             />
           </View>
+
+          <CardPhotoField value={newPhoto} onChange={setNewPhoto} word={newFront.trim()} />
         </ScrollView>
 
         <View style={styles.addActions}>
