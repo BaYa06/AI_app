@@ -131,7 +131,7 @@
 
 Перед сессией — `Image.prefetch` фото всей порции, чтобы в игре не было пустых рамок.
 
-- [ ] **Photo 10. Карточки** ([FlashcardFace.tsx](../../src/screens/study/FlashcardFace.tsx)):
+- [x] ✅ **Photo 10. Карточки** ([FlashcardFace.tsx](../../src/screens/study/FlashcardFace.tsx)):
   лицо — фото над словом, `fitText` учитывает меньшую высоту; оборот — миниатюра.
 - [ ] **Photo 11. Тест** ([MultipleChoiceScreen](../../src/screens/MultipleChoiceScreen.tsx)):
   фото над словом.

@@ -21,7 +21,7 @@ import {
   selectSetStats,
 } from '@/store';
 import { Text, Loading } from '@/components/common';
-import { Button } from '@/components/ui';
+import { Button, prefetchCardPhotos } from '@/components/ui';
 import { StageLayout, sessionStageProgress } from '@/components/study/StageLayout';
 import { buildStudyQueue, getCardStatus } from '@/services/SRSService';
 import { StatusBadge } from '@/components/cards';
@@ -313,6 +313,8 @@ export function StudyScreen({ navigation, route }: Props) {
       return;
     }
 
+    // Фото порции — заранее, чтобы на карточке не было пустой рамки (card_photos, Photo 10)
+    prefetchCardPhotos(queue.map((c) => c.frontImage));
     baseQueueLengthRef.current = queue.length;
     sessionRetryIdsRef.current = new Set();
     setSessionRetryCount(0);
@@ -1000,6 +1002,7 @@ export function StudyScreen({ navigation, route }: Props) {
               swipeLeftStyle={swipeLeftStyle}
               swipeRightStyle={swipeRightStyle}
               showSwipeHint={showSwipeHint}
+              photo={currentCard?.frontImage}
             />
           </ReAnimated.View>
         </GestureDetector>

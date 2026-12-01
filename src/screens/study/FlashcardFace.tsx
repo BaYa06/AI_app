@@ -3,11 +3,12 @@
  * (Clean 8 — вынесено из StudyScreen.tsx без изменений разметки.)
  */
 import React from 'react';
-import { View, Pressable, type LayoutChangeEvent } from 'react-native';
+import { View, Pressable, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useStudyStore, useThemeColors } from '@/store';
 import { Text } from '@/components/common';
 import { alpha } from '@/constants';
 import { fitText, fitWordWithExample } from '@/utils/fitText';
+import { CardPhoto, hasCardPhoto } from '@/components/ui';
 import ReAnimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { styles } from './styles';
 
@@ -31,6 +32,8 @@ type Props = {
   swipeLeftStyle: ReturnType<typeof useAnimatedStyle>;
   swipeRightStyle: ReturnType<typeof useAnimatedStyle>;
   showSwipeHint: boolean;
+  /** frontImage карточки (plan/new/card_photos.md, Photo 10) */
+  photo?: string;
 };
 
 export function FlashcardFace({
@@ -53,7 +56,12 @@ export function FlashcardFace({
   swipeLeftStyle,
   swipeRightStyle,
   showSwipeHint,
+  photo,
 }: Props) {
+  const { height: windowHeight } = useWindowDimensions();
+  const withPhoto = hasCardPhoto(photo);
+  // Фото на лице — над словом; на маленьких экранах ниже, чтобы слову хватило места
+  const photoHeight = Math.max(140, Math.min(300, Math.round(windowHeight * 0.3)));
   return (
     <Pressable
       onPress={handleToggleCard}
@@ -77,6 +85,15 @@ export function FlashcardFace({
           ]}
         >
           {renderCardTop(() => handleSpeak(questionText, questionLang, answerText))}
+
+          {withPhoto && (
+            <CardPhoto
+              value={photo}
+              height={photoHeight}
+              accessibilityLabel={`Фото: ${questionText}`}
+              style={styles.frontPhoto}
+            />
+          )}
 
           <View style={styles.cardContent} onLayout={measureTextBox('front')}>
             <Text
@@ -117,6 +134,15 @@ export function FlashcardFace({
           ]}
         >
           {renderCardTop(() => handleSpeak(answerText, answerLang, questionText))}
+
+          {withPhoto && (
+            <View style={styles.backPhotoRow}>
+              <CardPhoto value={photo} size={56} radius="m" accessibilityLabel={null} />
+              <Text variant="body" color="secondary" numberOfLines={2} style={styles.backPhotoWord}>
+                {questionText}
+              </Text>
+            </View>
+          )}
 
           <View style={styles.cardContent} onLayout={measureTextBox('back')}>
             <Text
