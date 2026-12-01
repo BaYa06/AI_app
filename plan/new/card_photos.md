@@ -142,7 +142,7 @@
   фото-подсказка.
 - [x] ✅ **Photo 15. Слово в контексте** ([ContextFillScreen](../../src/screens/ContextFillScreen.tsx)):
   размытое фото + «Показать».
-- [ ] **Photo 16. Аудио** ([AudioLearningScreen](../../src/screens/AudioLearningScreen.tsx)): фото над словом.
+- [x] ✅ **Photo 16. Аудио** ([AudioLearningScreen](../../src/screens/AudioLearningScreen.tsx)): фото над словом.
 
 ### Этап 4. Чужой контент, данные, выпуск
 

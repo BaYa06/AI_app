@@ -14,7 +14,14 @@ import {
   useStartTasksStore,
 } from '@/store';
 import { Text } from '@/components/common';
-import { Button, Switch, toast } from '@/components/ui';
+import {
+  Button,
+  CardPhoto,
+  Switch,
+  hasCardPhoto,
+  prefetchCardPhotos,
+  toast,
+} from '@/components/ui';
 import { StageLayout } from '@/components/study/StageLayout';
 import { spacing, borderRadius, heights, iconSize, screenPadding, alpha } from '@/constants';
 import { DatabaseService } from '@/services';
@@ -43,6 +50,8 @@ const CARD_HEIGHT = CARD_WIDTH * CARD_ASPECT_RATIO;
 // снизу — место под ответ: распознанное (bodyLarge, до 2 строк) + правильный ответ (body)
 const AUDIO_TEXT_WIDTH = CARD_WIDTH - spacing.l * 2 - 2;
 const AUDIO_WORD_FIT = { sizes: [32, 28, 24, 20, 18], lineHeightRatio: 1.44 };
+/** Фото в верхней части карточки (plan/new/card_photos.md, Photo 16) — экран без прокрутки */
+const AUDIO_PHOTO_HEIGHT = Math.round(CARD_HEIGHT * 0.36);
 
 type SessionState = 'idle' | 'listening' | 'correct' | 'incorrect';
 
@@ -145,6 +154,9 @@ export function AudioLearningScreen({ navigation, route }: Props) {
   }, [setId, cardLimit, dueCardIds, phaseId, phaseOffset, phaseFailedIds, getCardsBySet]);
 
   const currentCard = cards[currentIndex] || null;
+  useEffect(() => {
+    prefetchCardPhotos(cards.map((c) => c.frontImage));
+  }, [cards]);
   const totalCards = cards.length;
 
   // Preload sounds + update last studied
@@ -498,9 +510,15 @@ export function AudioLearningScreen({ navigation, route }: Props) {
     26 * 2 +
     spacing.xxs +
     estimateLines(answerText, 16, AUDIO_TEXT_WIDTH, 'regular') * 24;
+  const withPhoto = !!currentCard && hasCardPhoto(currentCard.frontImage);
   const questionFit = fitText(questionText, {
     width: AUDIO_TEXT_WIDTH,
-    height: CARD_HEIGHT - 2 - spacing.xxs - answerReserve,
+    height:
+      CARD_HEIGHT -
+      2 -
+      spacing.xxs -
+      answerReserve -
+      (withPhoto ? AUDIO_PHOTO_HEIGHT + spacing.l + spacing.s : 0),
     weight: 'bold',
     ...AUDIO_WORD_FIT,
   });
@@ -625,6 +643,14 @@ export function AudioLearningScreen({ navigation, route }: Props) {
               },
             ]}
           >
+            {withPhoto ? (
+              <CardPhoto
+                value={currentCard?.frontImage}
+                height={AUDIO_PHOTO_HEIGHT}
+                accessibilityLabel={`Фото: ${questionText}`}
+                style={styles.cardPhoto}
+              />
+            ) : null}
             <View style={styles.cardContent}>
               {/* Main word (question) */}
               <Text
@@ -769,6 +795,11 @@ const styles = StyleSheet.create({
   },
   cardSecond: {
     transform: [{ translateY: spacing.m }, { scale: 0.95 }],
+  },
+  cardPhoto: {
+    marginTop: spacing.l,
+    marginHorizontal: spacing.l,
+    width: undefined,
   },
   cardContent: {
     flex: 1,
