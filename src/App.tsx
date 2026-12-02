@@ -36,7 +36,7 @@ import { issueStarterSet, putStarterSetInStores } from '@/services/starterSetIss
 import { setWantsTeacher } from '@/services/joinTeacherCard';
 import { markTeacherStarted } from '@/services/teacherStart';
 import type { CourseInviteInfo } from '@/services/neon/courses';
-import { callDataApi } from '@/services/neon/core';
+import { callDataApi, getLastDataApiFailure } from '@/services/neon/core';
 import { describeTeacherApiReason } from '@/utils/teacherApiErrors';
 import { CenterService, type CenterCodeResult } from '@/services/CenterService';
 import { openCenterBooks } from '@/components/study/centerSession';
@@ -218,6 +218,11 @@ export default function App() {
     const init = async () => {
       // Очередь отправки (ответы, правки) — сразу: с мгновенным стартом ученик может отвечать ещё до
       // загрузки с сервера, а позже init() очереди заменил бы свежие задачи сохранёнными с диска
+      // Задача не дошла до сервера — в аналитику с причиной последнего отказа api/data
+      SyncQueueService.onTaskFailed((f) => {
+        const api = getLastDataApiFailure();
+        Analytics.syncTaskFailed({ ...f, ...api });
+      });
       SyncQueueService.init();
       try {
         const loaded = await DatabaseService.loadAll();

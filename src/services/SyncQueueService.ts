@@ -23,6 +23,14 @@ interface SyncTask {
 
 type TaskExecutor = (payload: unknown) => Promise<boolean>;
 
+/** Задача не прошла: сколько раз уже пробовали и снята ли она (для аналитики) */
+export interface SyncTaskFailure {
+  type: string;
+  retries: number;
+  dropped: boolean;
+}
+type FailureListener = (failure: SyncTaskFailure) => void;
+
 // ==================== RETRY DELAYS ====================
 
 const RETRY_DELAYS = [1000, 3000, 10000]; // 1s, 3s, 10s
@@ -32,7 +40,17 @@ const RETRY_DELAYS = [1000, 3000, 10000]; // 1s, 3s, 10s
 let queue: SyncTask[] = [];
 let isProcessing = false;
 let onlineListener: (() => void) | null = null;
+let queueLoaded = false;
+let failureListener: FailureListener | null = null;
 const executors: Record<string, TaskExecutor> = {};
+
+function reportFailure(failure: SyncTaskFailure): void {
+  try {
+    failureListener?.(failure);
+  } catch {
+    // аналитика не должна ломать очередь
+  }
+}
 
 /**
  * Генерировать простой ID
@@ -60,6 +78,7 @@ function loadQueue(): void {
   if (saved && Array.isArray(saved)) {
     queue = saved;
   }
+  queueLoaded = true;
 }
 
 /**
@@ -130,7 +149,10 @@ async function processQueue(): Promise<void> {
         log.warn('SyncQueue', `Dropping task after too many retries: ${task.type}`, task.id);
         queue.shift();
         persistQueue();
+        reportFailure({ type: task.type, retries: task.retries, dropped: true });
       } else {
+        persistQueue();
+        reportFailure({ type: task.type, retries: task.retries, dropped: false });
         // Прерываем обработку, попробуем позже
         break;
       }
@@ -190,6 +212,40 @@ export const SyncQueueService = {
 
     // Попробовать обработать сразу
     processQueue();
+  },
+
+  /** Сообщать о неудачных задачах (аналитика: видно, на чём застряла отправка) */
+  onTaskFailed(listener: FailureListener | null): void {
+    failureListener = listener;
+  },
+
+  /**
+   * id наборов и карточек, которые созданы на устройстве и ещё ждут отправки на сервер.
+   * При запуске их нельзя выбрасывать как «устаревшие»: на сервере их пока нет.
+   */
+  pendingCreatedIds(): { setIds: Set<string>; cardIds: Set<string> } {
+    if (!queueLoaded) loadQueue();
+    const setIds = new Set<string>();
+    const cardIds = new Set<string>();
+    const idOf = (v: unknown) =>
+      v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string'
+        ? (v as { id: string }).id
+        : null;
+    for (const task of queue) {
+      if (task.type === 'createSet') {
+        const id = idOf(task.payload);
+        if (id) setIds.add(id);
+      } else if (task.type === 'createCard') {
+        const id = idOf(task.payload);
+        if (id) cardIds.add(id);
+      } else if (task.type === 'createCardsBatch' && Array.isArray(task.payload)) {
+        for (const card of task.payload) {
+          const id = idOf(card);
+          if (id) cardIds.add(id);
+        }
+      }
+    }
+    return { setIds, cardIds };
   },
 
   /**

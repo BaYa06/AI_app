@@ -170,4 +170,47 @@ describe('SyncQueueService', () => {
     expect(exec).toHaveBeenCalledWith(1);
     expect(svc.pendingCount).toBe(0);
   });
+  it('pendingCreatedIds: наборы и карточки, ждущие отправки, — в том числе сохранённые до перезапуска', () => {
+    mockStored = [
+      {
+        id: '1',
+        type: 'createSet',
+        payload: { id: 'set-1' },
+        createdAt: 0,
+        retries: 2,
+        maxRetries: 3,
+      },
+      {
+        id: '2',
+        type: 'createCard',
+        payload: { id: 'card-1' },
+        createdAt: 0,
+        retries: 0,
+        maxRetries: 3,
+      },
+      {
+        id: '3',
+        type: 'createCardsBatch',
+        payload: [{ id: 'card-2' }, { id: 'card-3' }],
+        createdAt: 0,
+        retries: 0,
+        maxRetries: 3,
+      },
+      { id: '4', type: 'deleteSet', payload: 'set-2', createdAt: 0, retries: 0, maxRetries: 3 },
+    ];
+    const svc = freshService();
+    const { setIds, cardIds } = svc.pendingCreatedIds();
+    expect([...setIds]).toEqual(['set-1']);
+    expect([...cardIds].sort()).toEqual(['card-1', 'card-2', 'card-3']);
+  });
+
+  it('неудачная задача сообщается слушателю, снятая — с dropped', async () => {
+    const svc = freshService();
+    const failures: unknown[] = [];
+    svc.onTaskFailed((f) => failures.push(f));
+    svc.registerExecutor('createSet', async () => false);
+    svc.enqueue('createSet', { id: 'set-1' }, 0);
+    await flush();
+    expect(failures).toEqual([{ type: 'createSet', retries: 1, dropped: true }]);
+  });
 });

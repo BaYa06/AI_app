@@ -3,6 +3,7 @@
  * @description Сервис для работы с локальной базой данных (персистентность)
  */
 import { StorageService, STORAGE_KEYS } from './StorageService';
+import { SyncQueueService } from './SyncQueueService';
 import { NeonService, NetworkLoadError, type BootstrapData } from './NeonService';
 import { BookService } from './BookService';
 import { getUserId } from './auth/session';
@@ -301,9 +302,14 @@ export const DatabaseService = {
         ? Date.now() - localSetsData.savedAt < LOCAL_DATA_TTL_MS
         : true; // Если savedAt нет — старый формат, используем
 
-      if (localSetsData && localSetsValid) {
+      // Созданное на устройстве и ещё не отправленное (задача в очереди) — берём всегда, даже из
+      // «устаревшего» кэша: на сервере этого нет, без кэша набор пропадал после перезапуска
+      const pending = SyncQueueService.pendingCreatedIds();
+
+      if (localSetsData) {
         // Добавляем локальные наборы, которых нет в Neon (только для текущего пользователя или локальные)
         Object.entries(localSetsData.sets || {}).forEach(([id, set]) => {
+          if (!localSetsValid && !pending.setIds.has(id)) return;
           if (!setsMap[id]) {
             // Фильтруем по userId: показываем только свои наборы или локальные (userId === 'local')
             if (!currentUserId || set.userId === currentUserId || set.userId === 'local') {
@@ -411,9 +417,10 @@ export const DatabaseService = {
         ? Date.now() - localCardsData.savedAt < LOCAL_DATA_TTL_MS
         : true;
 
-      if (localCardsData && localCardsValid) {
+      if (localCardsData) {
         // Добавляем локальные карточки, которых нет в Neon (только для наборов текущего пользователя)
         Object.entries(localCardsData.cards || {}).forEach(([id, card]) => {
+          if (!localCardsValid && !pending.cardIds.has(id)) return;
           if (!cardsMap[id]) {
             // Добавляем карточку только если её набор принадлежит текущему пользователю
             const cardSet = setsMap[card.setId];
