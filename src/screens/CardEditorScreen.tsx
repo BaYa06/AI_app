@@ -8,7 +8,16 @@
  * Ушли с несохранёнными изменениями («Отмена», «назад», свайп) — спрашиваем.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import {
+  ActionSheetIOS,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  findNodeHandle,
+  type TextInput,
+} from 'react-native';
 import { ChevronRight, CopyPlus, Sparkles } from 'lucide-react-native';
 import { useCardsStore, useSetsStore, useThemeColors } from '@/store';
 import { Container, Text } from '@/components/common';
@@ -25,6 +34,7 @@ import type { Card, UpdateCardInput } from '@/types';
 import { cardFront, cardBack } from '@/utils/cardText';
 import { afterManualCard } from '@/services/photoHint';
 import { useCardPhotoPicker } from '@/hooks/useCardPhotoPicker';
+import { triggerHaptic } from '@/utils/haptic';
 
 const { maxCardFrontLength, maxCardBackLength, maxCardExampleLength } = config.limits;
 
@@ -91,6 +101,8 @@ export function CardEditorScreen({ navigation, route }: Props) {
   const frontRef = useRef<TextInput>(null);
   const backRef = useRef<TextInput>(null);
   const exampleRef = useRef<TextInput>(null);
+  // «Отмена» — точка, из которой на iOS 26 выезжает лист «Выйти без сохранения?» (Editor 15)
+  const cancelAnchorRef = useRef<View>(null);
   // Поле в фокусе — для панели над клавиатурой (Editor 14)
   const [focused, setFocused] = useState<'front' | 'back' | 'example' | null>(null);
 
@@ -164,11 +176,13 @@ export function CardEditorScreen({ navigation, route }: Props) {
   /** Новая карточка из формы; false — не заполнены слово или перевод */
   const createFromForm = useCallback((): boolean => {
     if (!form.front.trim()) {
+      triggerHaptic('notificationError');
       toast.error('Введи слово');
       frontRef.current?.focus();
       return false;
     }
     if (!form.back.trim()) {
+      triggerHaptic('notificationError');
       toast.error('Введи перевод');
       backRef.current?.focus();
       return false;
@@ -205,6 +219,7 @@ export function CardEditorScreen({ navigation, route }: Props) {
       } else if (!createFromForm()) {
         return;
       }
+      triggerHaptic('notificationSuccess');
       leavingRef.current = true;
       navigation.goBack();
     } catch {
@@ -219,6 +234,7 @@ export function CardEditorScreen({ navigation, route }: Props) {
     if (isSaving) return;
     try {
       if (!createFromForm()) return;
+      triggerHaptic('notificationSuccess');
       toast.success('Карточка добавлена');
       setForm(EMPTY);
       setInitial(EMPTY);
@@ -228,17 +244,38 @@ export function CardEditorScreen({ navigation, route }: Props) {
     }
   }, [isSaving, createFromForm]);
 
-  const confirmDiscard = useCallback(
-    () =>
-      confirmDialog({
-        title: 'Выйти без сохранения?',
-        message: isEditing ? 'Изменения не сохранятся' : 'Слово, перевод и фото не сохранятся',
-        confirmText: 'Не сохранять',
-        cancelText: 'Продолжить',
-        destructive: true,
-      }),
-    [isEditing]
-  );
+  /**
+   * «Выйти без сохранения?». iOS — системный лист действий от кнопки «Отмена» (на iOS 26 —
+   * стеклянный, выезжает из кнопки); Android и веб — confirmDialog.
+   */
+  const confirmDiscard = useCallback((): Promise<boolean> => {
+    const title = 'Выйти без сохранения?';
+    const message = isEditing ? 'Изменения не сохранятся' : 'Слово, перевод и фото не сохранятся';
+    if (Platform.OS === 'ios') {
+      triggerHaptic('impactLight');
+      const anchor = cancelAnchorRef.current ? findNodeHandle(cancelAnchorRef.current) : null;
+      return new Promise((resolve) =>
+        ActionSheetIOS.showActionSheetWithOptions(
+          {
+            title,
+            message,
+            options: ['Не сохранять', 'Продолжить'],
+            destructiveButtonIndex: 0,
+            cancelButtonIndex: 1,
+            ...(anchor ? { anchor } : {}),
+          },
+          (index) => resolve(index === 0)
+        )
+      );
+    }
+    return confirmDialog({
+      title,
+      message,
+      confirmText: 'Не сохранять',
+      cancelText: 'Продолжить',
+      destructive: true,
+    });
+  }, [isEditing]);
 
   // «✨ Создать с ИИ» — готовый экран импорта вместо редактора (назад — сразу к набору)
   const openAiImport = useCallback(async () => {
@@ -264,7 +301,11 @@ export function CardEditorScreen({ navigation, route }: Props) {
     <Container>
       <ScreenHeader
         style={styles.header}
-        left={<Button variant="quiet" size="s" glass title="Отмена" onPress={navigation.goBack} />}
+        left={
+          <View ref={cancelAnchorRef} collapsable={false}>
+            <Button variant="quiet" size="s" glass title="Отмена" onPress={navigation.goBack} />
+          </View>
+        }
         center={
           <View style={styles.headerTitles} accessibilityRole="header">
             <Text
