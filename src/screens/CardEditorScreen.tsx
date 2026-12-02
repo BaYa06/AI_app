@@ -258,7 +258,7 @@ export function CardEditorScreen({ navigation, route }: Props) {
     <Container>
       <ScreenHeader
         style={styles.header}
-        left={<Button variant="quiet" size="s" title="Отмена" onPress={navigation.goBack} />}
+        left={<Button variant="quiet" size="s" glass title="Отмена" onPress={navigation.goBack} />}
         center={
           <View style={styles.headerTitles} accessibilityRole="header">
             <Text
@@ -287,6 +287,7 @@ export function CardEditorScreen({ navigation, route }: Props) {
             )}
             <Button
               size="s"
+              glass
               title="Сохранить"
               disabled={!canSave}
               loading={isSaving}

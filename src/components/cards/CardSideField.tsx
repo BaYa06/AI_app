@@ -20,7 +20,7 @@ import {
 import { X } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
-import { CardPhoto, hasCardPhoto } from '@/components/ui';
+import { CardPhoto, GlassView, hasCardPhoto, isGlassSupported } from '@/components/ui';
 import { borderRadius, iconSize, spacing, typography } from '@/constants';
 import { CARD_PHOTOS_ENABLED } from '@/config/features';
 import { CardPhotoMenu, type PhotoMenuAction } from './CardPhotoMenu';
@@ -153,8 +153,22 @@ export const CardSideField = memo(
                 accessibilityLabel={`Убрать фото ${photoSideLabel}`}
                 onPress={() => onPhotoAction?.('remove')}
                 hitSlop={spacing.xs}
-                style={[styles.remove, { backgroundColor: colors.overlay }]}
+                style={({ pressed }) => [
+                  styles.remove,
+                  !isGlassSupported && { backgroundColor: colors.overlay },
+                  pressed && styles.removePressed,
+                ]}
               >
+                {/* iOS 26: маленький стеклянный круг поверх фото (Editor 12) */}
+                {isGlassSupported ? (
+                  <GlassView
+                    pointerEvents="none"
+                    fallbackColor={colors.overlay}
+                    tint={colors.overlay}
+                    cornerRadius={16}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
                 <X size={iconSize.xs} color={colors.onPrimary} strokeWidth={2.5} />
               </Pressable>
             </View>
@@ -205,8 +219,11 @@ const styles = StyleSheet.create({
     right: spacing.xs,
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: borderRadius.full,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  removePressed: {
+    transform: [{ scale: 0.94 }],
   },
 });
