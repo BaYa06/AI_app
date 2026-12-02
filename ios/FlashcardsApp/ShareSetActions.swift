@@ -55,7 +55,9 @@ class ShareMenuButton: RCTView {
         self?.onSelect?(["id": id])
       }
       if let subtitle = item["subtitle"] as? String, !subtitle.isEmpty {
-        action.subtitle = subtitle
+        if #available(iOS 16.0, *) {
+          action.subtitle = subtitle
+        }
       }
       return action
     }
