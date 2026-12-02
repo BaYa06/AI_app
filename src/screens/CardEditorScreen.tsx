@@ -1,189 +1,250 @@
 /**
- * Card Editor Screen
- * @description Экран создания/редактирования карточки
+ * Card Editor Screen — создание и редактирование карточки (plan/new/card_editor.md, Editor 8;
+ * макет: https://claude.ai/artifact/5nswZeAPVM121AdVSgYBvs).
+ *
+ * Шапка: «Отмена» · заголовок и набор · ⊕ «Сохранить и добавить ещё» (только создание) ·
+ * «Сохранить». Поля: слово и перевод — у каждой стороны своё фото (меню 🖼), пример.
+ * Ушли с несохранёнными изменениями («Отмена», «назад», свайп) — спрашиваем.
  */
-import React, { useState, useCallback, useEffect } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { CopyPlus } from 'lucide-react-native';
 import { useCardsStore, useSetsStore, useThemeColors } from '@/store';
 import { Container, Text } from '@/components/common';
+import { Button, ScreenHeader, confirmDialog, toast } from '@/components/ui';
+import { CardSideField } from '@/components/cards/CardSideField';
+import type { PhotoMenuAction } from '@/components/cards/photoMenu';
 import { spacing, config } from '@/constants';
+import type { RootStackScreenProps } from '@/types/navigation';
+import type { Card, UpdateCardInput } from '@/types';
+import { cardFront, cardBack } from '@/utils/cardText';
+import { afterManualCard } from '@/services/photoHint';
+import { useCardPhotoPicker } from '@/hooks/useCardPhotoPicker';
 
-const { maxCardFrontLength, maxCardBackLength } = config.limits;
+const { maxCardFrontLength, maxCardBackLength, maxCardExampleLength } = config.limits;
 
 // Счётчик символов — когда до лимита осталось ≤ 20%
 const counterHint = (text: string, max: number) =>
   text.length >= max * 0.8 ? `${text.length}/${max}` : undefined;
-import { Button, ScreenHeader, TextField, confirmDialog, toast } from '@/components/ui';
-import type { RootStackScreenProps } from '@/types/navigation';
-import { cardFront, cardBack } from '@/utils/cardText';
-import { afterManualCard } from '@/services/photoHint';
-import { CardPhotoField } from '@/components/cards/CardPhotoField';
+
+const LANGUAGE_LABELS: Record<string, string> = {
+  de: 'немецком',
+  en: 'английском',
+  ru: 'русском',
+};
 
 type Props = RootStackScreenProps<'CardEditor'>;
+
+interface Form {
+  front: string;
+  back: string;
+  example: string;
+  frontPhoto: string | null;
+  backPhoto: string | null;
+}
+
+const EMPTY: Form = { front: '', back: '', example: '', frontPhoto: null, backPhoto: null };
+
+function formOf(card: Card): Form {
+  return {
+    front: cardFront(card),
+    back: cardBack(card),
+    example: card.example || '',
+    frontPhoto: card.frontImage || null,
+    backPhoto: card.backImage || null,
+  };
+}
+
+/** Изменения фото для updateCard: новое фото, «убрать» или ничего */
+function photoPatch(
+  now: string | null,
+  was: string | null,
+  side: 'front' | 'back'
+): UpdateCardInput {
+  if (now === was) return {};
+  if (side === 'front') return now ? { frontImage: now } : { removeImage: true };
+  return now ? { backImage: now } : { removeBackImage: true };
+}
 
 export function CardEditorScreen({ navigation, route }: Props) {
   const { setId, cardId } = route.params;
   const colors = useThemeColors();
   const isEditing = !!cardId;
 
-  // Store
   const getCard = useCardsStore((s) => s.getCard);
   const addCard = useCardsStore((s) => s.addCard);
   const updateCard = useCardsStore((s) => s.updateCard);
-  const deleteCard = useCardsStore((s) => s.deleteCard);
   const incrementCardCount = useSetsStore((s) => s.incrementCardCount);
-  const decrementCardCount = useSetsStore((s) => s.decrementCardCount);
-  const getSet = useSetsStore((s) => s.getSet);
+  const cardSet = useSetsStore((s) => s.getSet(setId));
 
-  // Состояние формы
-  const [frontText, setFrontText] = useState('');
-  const [backText, setBackText] = useState('');
-  // Фото (Photo 8): ключ R2 или локальный адрес нового фото; null — нет
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [initialPhoto, setInitialPhoto] = useState<string | null>(null);
+  const [initial, setInitial] = useState<Form>(EMPTY);
+  const [form, setForm] = useState<Form>(EMPTY);
   const [isSaving, setIsSaving] = useState(false);
-  const cardSet = getSet(setId);
+  // Выход после сохранения не спрашиваем
+  const leavingRef = useRef(false);
 
-  // Блокируем редактирование read-only наборов (курсы учителя)
+  const frontRef = useRef<TextInput>(null);
+  const backRef = useRef<TextInput>(null);
+  const exampleRef = useRef<TextInput>(null);
+
+  // Read-only наборы (курсы учителя) не редактируются
   useEffect(() => {
     if (cardSet?.isReadOnly) {
       toast.info('Только чтение: этот набор создан учителем');
+      leavingRef.current = true;
       navigation.goBack();
     }
   }, [cardSet?.isReadOnly, navigation]);
 
-  // Загрузка данных для редактирования
   useEffect(() => {
-    if (cardId) {
-      const card = getCard(cardId);
-      if (card) {
-        setFrontText(cardFront(card));
-        setBackText(cardBack(card));
-        setPhoto(card.frontImage || null);
-        setInitialPhoto(card.frontImage || null);
-      }
-    }
+    if (!cardId) return;
+    const card = getCard(cardId);
+    if (!card) return;
+    const loaded = formOf(card);
+    setInitial(loaded);
+    setForm(loaded);
   }, [cardId, getCard]);
 
-  const languageLabelMap: Record<string, string> = {
-    de: 'немецком',
-    en: 'английском',
-    ru: 'русском',
-  };
+  const set = useCallback(
+    <K extends keyof Form>(key: K) =>
+      (value: Form[K]) =>
+        setForm((f) => ({ ...f, [key]: value })),
+    []
+  );
+  const setFront = useMemo(() => set('front'), [set]);
+  const setBack = useMemo(() => set('back'), [set]);
+  const setExample = useMemo(() => set('example'), [set]);
+  const setFrontPhoto = useMemo(() => set('frontPhoto'), [set]);
+  const setBackPhoto = useMemo(() => set('backPhoto'), [set]);
+
+  const frontPicker = useCardPhotoPicker({
+    side: 'front',
+    value: form.frontPhoto,
+    onChange: setFrontPhoto,
+  });
+  const backPicker = useCardPhotoPicker({
+    side: 'back',
+    value: form.backPhoto,
+    onChange: setBackPhoto,
+  });
+
+  const onFrontPhoto = useCallback(
+    (action: PhotoMenuAction) =>
+      action === 'remove' ? frontPicker.remove() : frontPicker.pick(action),
+    [frontPicker]
+  );
+  const onBackPhoto = useCallback(
+    (action: PhotoMenuAction) =>
+      action === 'remove' ? backPicker.remove() : backPicker.pick(action),
+    [backPicker]
+  );
+
+  const canSave = form.front.trim().length > 0 && form.back.trim().length > 0;
+  const dirty =
+    form.front !== initial.front ||
+    form.back !== initial.back ||
+    form.example !== initial.example ||
+    form.frontPhoto !== initial.frontPhoto ||
+    form.backPhoto !== initial.backPhoto;
 
   const sourceLabel = cardSet?.languageFrom
-    ? `Слово на ${languageLabelMap[cardSet.languageFrom] || cardSet.languageFrom}`
-    : 'Иностранное слово';
+    ? `Слово на ${LANGUAGE_LABELS[cardSet.languageFrom] || cardSet.languageFrom}`
+    : 'Слово';
   const targetLabel = cardSet?.languageTo
-    ? `Перевод на ${languageLabelMap[cardSet.languageTo] || cardSet.languageTo}`
+    ? `Перевод на ${LANGUAGE_LABELS[cardSet.languageTo] || cardSet.languageTo}`
     : 'Перевод';
 
-  // Сохранение
-  const handleSave = useCallback(async () => {
-    // Валидация
-    if (!frontText.trim()) {
-      toast.error('Введи иностранное слово');
-      return;
+  /** Новая карточка из формы; false — не заполнены слово или перевод */
+  const createFromForm = useCallback((): boolean => {
+    if (!form.front.trim()) {
+      toast.error('Введи слово');
+      frontRef.current?.focus();
+      return false;
     }
-    if (!backText.trim()) {
+    if (!form.back.trim()) {
       toast.error('Введи перевод');
-      return;
+      backRef.current?.focus();
+      return false;
     }
+    addCard({
+      setId,
+      frontText: form.front.trim(),
+      backText: form.back.trim(),
+      example: form.example.trim() || undefined,
+      frontImage: form.frontPhoto || undefined,
+      backImage: form.backPhoto || undefined,
+    });
+    incrementCardCount(setId);
+    afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
+    return true;
+  }, [form, setId, addCard, incrementCardCount, navigation]);
 
+  const handleSave = useCallback(() => {
+    if (isSaving) return;
     setIsSaving(true);
-
     try {
       if (isEditing && cardId) {
+        if (!form.front.trim() || !form.back.trim()) {
+          toast.error(form.front.trim() ? 'Введи перевод' : 'Введи слово');
+          return;
+        }
         updateCard(cardId, {
-          frontText: frontText.trim(),
-          backText: backText.trim(),
-          ...(photo !== initialPhoto
-            ? photo
-              ? { frontImage: photo }
-              : { removeImage: true }
-            : {}),
+          frontText: form.front.trim(),
+          backText: form.back.trim(),
+          ...(form.example !== initial.example ? { example: form.example.trim() } : {}),
+          ...photoPatch(form.frontPhoto, initial.frontPhoto, 'front'),
+          ...photoPatch(form.backPhoto, initial.backPhoto, 'back'),
         });
-      } else {
-        addCard({
-          setId,
-          frontText: frontText.trim(),
-          backText: backText.trim(),
-          frontImage: photo || undefined,
-        });
-        incrementCardCount(setId);
-        afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
+      } else if (!createFromForm()) {
+        return;
       }
-
+      leavingRef.current = true;
       navigation.goBack();
-    } catch (error) {
+    } catch {
       toast.error('Не удалось сохранить карточку');
     } finally {
       setIsSaving(false);
     }
-  }, [
-    frontText,
-    backText,
-    photo,
-    initialPhoto,
-    isEditing,
-    cardId,
-    setId,
-    updateCard,
-    addCard,
-    incrementCardCount,
-    navigation,
-  ]);
+  }, [isSaving, isEditing, cardId, form, initial, updateCard, createFromForm, navigation]);
 
-  // Удаление
-  const handleDelete = useCallback(async () => {
-    if (!cardId) return;
-
-    const confirmed = await confirmDialog({
-      title: 'Удалить карточку?',
-      message: 'Это действие нельзя отменить',
-      confirmText: 'Удалить',
-      destructive: true,
-    });
-    if (!confirmed) return;
-    deleteCard(cardId);
-    decrementCardCount(setId);
-    navigation.goBack();
-  }, [cardId, setId, deleteCard, decrementCardCount, navigation]);
-
-  // Создать и добавить еще
-  const handleSaveAndNew = useCallback(async () => {
-    if (!frontText.trim() || !backText.trim()) {
-      handleSave();
-      return;
-    }
-
-    setIsSaving(true);
+  // ⊕ — сохранить и сразу новая карточка в тот же набор
+  const handleSaveAndNew = useCallback(() => {
+    if (isSaving) return;
     try {
-      addCard({
-        setId,
-        frontText: frontText.trim(),
-        backText: backText.trim(),
-        frontImage: photo || undefined,
-      });
-      incrementCardCount(setId);
-      afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
-
-      // Очистка формы
-      setFrontText('');
-      setBackText('');
-      setPhoto(null);
-    } catch (error) {
+      if (!createFromForm()) return;
+      toast.success('Карточка добавлена');
+      setForm(EMPTY);
+      setInitial(EMPTY);
+      frontRef.current?.focus();
+    } catch {
       toast.error('Не удалось сохранить карточку');
-    } finally {
-      setIsSaving(false);
     }
-  }, [frontText, backText, photo, setId, addCard, incrementCardCount, handleSave, navigation]);
+  }, [isSaving, createFromForm]);
+
+  // Несохранённые изменения: «Отмена», «назад» на Android, свайп — спросить
+  useEffect(() => {
+    return navigation.addListener('beforeRemove', (e) => {
+      if (leavingRef.current || !dirty) return;
+      e.preventDefault();
+      confirmDialog({
+        title: 'Выйти без сохранения?',
+        message: isEditing ? 'Изменения не сохранятся' : 'Слово, перевод и фото не сохранятся',
+        confirmText: 'Не сохранять',
+        cancelText: 'Продолжить',
+        destructive: true,
+      }).then((ok) => {
+        if (!ok) return;
+        leavingRef.current = true;
+        navigation.dispatch(e.data.action);
+      });
+    });
+  }, [navigation, dirty, isEditing]);
 
   return (
     <Container>
       <ScreenHeader
-        onBack={() => navigation.goBack()}
         style={styles.header}
+        left={<Button variant="quiet" size="s" title="Отмена" onPress={navigation.goBack} />}
         center={
           <View style={styles.headerTitles} accessibilityRole="header">
             <Text
@@ -198,75 +259,87 @@ export function CardEditorScreen({ navigation, route }: Props) {
             </Text>
           </View>
         }
+        right={
+          <View style={styles.headerRight}>
+            {!isEditing && (
+              <Button
+                variant="icon"
+                icon={CopyPlus}
+                iconSize={20}
+                accessibilityLabel="Сохранить и добавить ещё"
+                disabled={!canSave}
+                onPress={handleSaveAndNew}
+              />
+            )}
+            <Button
+              size="s"
+              title="Сохранить"
+              disabled={!canSave}
+              loading={isSaving}
+              onPress={handleSave}
+            />
+          </View>
+        }
       />
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <TextField
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        contentContainerStyle={styles.content}
+      >
+        <CardSideField
+          ref={frontRef}
           label={sourceLabel}
           placeholder="Например: scharf"
-          value={frontText}
-          onChangeText={setFrontText}
+          value={form.front}
+          onChangeText={setFront}
           maxLength={maxCardFrontLength}
-          hint={counterHint(frontText, maxCardFrontLength)}
-          multiline
-          numberOfLines={2}
-          inputStyle={styles.textArea}
-          style={styles.field}
+          hint={counterHint(form.front, maxCardFrontLength)}
+          autoFocus={!isEditing}
+          returnKeyType="next"
+          onSubmitEditing={() => backRef.current?.focus()}
+          photoSideLabel="слова"
+          photo={form.frontPhoto}
+          photoBusy={frontPicker.busy}
+          onPhotoAction={onFrontPhoto}
         />
 
-        <TextField
+        <CardSideField
+          ref={backRef}
           label={targetLabel}
           placeholder="Например: острый"
-          value={backText}
-          onChangeText={setBackText}
+          value={form.back}
+          onChangeText={setBack}
           maxLength={maxCardBackLength}
-          hint={counterHint(backText, maxCardBackLength)}
-          multiline
-          numberOfLines={2}
-          inputStyle={styles.textArea}
-          style={styles.field}
+          hint={counterHint(form.back, maxCardBackLength)}
+          returnKeyType="next"
+          onSubmitEditing={() => exampleRef.current?.focus()}
+          photoSideLabel="перевода"
+          photo={form.backPhoto}
+          photoBusy={backPicker.busy}
+          onPhotoAction={onBackPhoto}
         />
 
-        <View style={styles.field}>
-          <CardPhotoField value={photo} onChange={setPhoto} word={frontText.trim()} />
-        </View>
-
-        {/* Кнопки */}
-        <View style={styles.buttons}>
-          <Button title="Сохранить" onPress={handleSave} loading={isSaving} fullWidth />
-
-          {!isEditing && (
-            <Button
-              title="Сохранить и добавить ещё"
-              variant="secondary"
-              onPress={handleSaveAndNew}
-              disabled={isSaving}
-              fullWidth
-            />
-          )}
-
-          {isEditing && (
-            <Button
-              title="Удалить карточку"
-              variant="danger"
-              onPress={handleDelete}
-              disabled={isSaving}
-              fullWidth
-              style={styles.hidden}
-            />
-          )}
-        </View>
+        <CardSideField
+          ref={exampleRef}
+          label="Пример"
+          labelRight="необязательно"
+          placeholder="Например: Die Suppe ist scharf."
+          value={form.example}
+          onChangeText={setExample}
+          maxLength={maxCardExampleLength}
+          hint={counterHint(form.example, maxCardExampleLength)}
+          minHeight={88}
+          returnKeyType="done"
+          onSubmitEditing={() => exampleRef.current?.blur()}
+        />
       </ScrollView>
     </Container>
   );
 }
 
 const styles = StyleSheet.create({
-  textArea: {
-    minHeight: 96,
-  },
-  field: {
-    marginBottom: spacing.m,
-  },
   // Шапка внутри Container с отступом 16 — свой боковой отступ не нужен
   header: {
     paddingHorizontal: 0,
@@ -277,12 +350,14 @@ const styles = StyleSheet.create({
   headerTitle: {
     letterSpacing: 0,
   },
-  hidden: {
-    display: 'none',
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
-  buttons: {
-    gap: spacing.s,
-    marginTop: spacing.l,
-    paddingBottom: spacing.xl,
+  content: {
+    gap: spacing.l - 4,
+    paddingTop: spacing.s,
+    paddingBottom: spacing.xxl,
   },
 });
