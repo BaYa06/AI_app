@@ -118,7 +118,7 @@
 
 ### Этап 3. Новый экран
 
-- [ ] **Editor 7. Компонент стороны** `src/components/cards/CardSideField.tsx`: подпись,
+- [x] ✅ **Editor 7. Компонент стороны** `src/components/cards/CardSideField.tsx`: подпись,
   иконка 🖼, поле, фото внутри поля, меню действий. Логику выбора, ошибок
   доступа и аналитики берём из CardPhotoField (выносим в хук `useCardPhotoPicker`), сам
   CardPhotoField после перехода удаляем.
