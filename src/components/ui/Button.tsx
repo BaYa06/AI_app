@@ -9,6 +9,11 @@
  *             В шапке на iOS 26 — стеклянный круг (GlassControlsContext, Glass 5).
  *
  * Неактивная — прозрачность 0.5. Загрузка — спиннер вместо текста, ширина не меняется.
+ *
+ * `glass` (только в шапке, plan/new/card_editor.md, Editor 11): на iOS 26 текстовая кнопка —
+ * стеклянная капсула 44; primary — стекло с оттенком primaryFill (как .glassProminent).
+ * Неактивная — без оттенка и с серым текстом: стекло с прозрачностью меньше 1 рисуется
+ * неправильно. Нажатие — масштабом. Без стекла (iOS < 26, Android, веб) — обычная кнопка.
  */
 import React, { memo, useContext } from 'react';
 import {
@@ -52,6 +57,8 @@ interface TextButtonProps extends BaseProps {
   tone?: 'primary' | 'secondary';
   /** danger: заливка error — только в окне подтверждения. */
   filled?: boolean;
+  /** Стеклянная капсула в шапке на iOS 26 (quiet и primary) */
+  glass?: boolean;
 }
 
 interface IconButtonProps extends BaseProps {
@@ -130,6 +137,7 @@ export const Button = memo(function Button(props: ButtonProps) {
     fullWidth = false,
     tone = 'primary',
     filled = false,
+    glass: wantsGlass = false,
     disabled,
     loading,
     style,
@@ -137,6 +145,53 @@ export const Button = memo(function Button(props: ButtonProps) {
     ...rest
   } = props;
   const isDisabled = disabled || loading;
+
+  if (
+    wantsGlass &&
+    inGlassControls &&
+    isGlassSupported &&
+    (variant === 'quiet' || variant === 'primary')
+  ) {
+    const prominent = variant === 'primary' && !disabled;
+    const glassLabel = disabled
+      ? colors.textSecondary
+      : prominent
+        ? colors.onPrimary
+        : colors.textPrimary;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
+        disabled={isDisabled}
+        onPress={onPress}
+        hitSlop={spacing.xxs}
+        style={({ pressed }) => [styles.glassText, pressed && styles.pressedScale, style]}
+        {...rest}
+      >
+        <GlassView
+          pointerEvents="none"
+          fallbackColor={variant === 'primary' ? colors.primaryFill : colors.surfaceMuted}
+          tint={prominent ? colors.primaryFill : undefined}
+          cornerRadius={heights.touch / 2}
+          style={StyleSheet.absoluteFill}
+        />
+        {loading ? (
+          <ActivityIndicator size="small" color={glassLabel} />
+        ) : (
+          <Text
+            numberOfLines={1}
+            style={[
+              typography.button,
+              styles.label,
+              { color: glassLabel, fontWeight: variant === 'primary' ? '600' : '500' },
+            ]}
+          >
+            {title}
+          </Text>
+        )}
+      </Pressable>
+    );
+  }
 
   const filledDanger = variant === 'danger' && filled;
   const labelColor =
@@ -236,6 +291,12 @@ const styles = StyleSheet.create({
   },
   spinner: {
     ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  glassText: {
+    height: heights.touch,
+    paddingHorizontal: spacing.m,
     alignItems: 'center',
     justifyContent: 'center',
   },

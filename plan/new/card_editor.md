@@ -164,10 +164,13 @@ iOS 26, пружину и блики при нажатии. Весь экран 
 | ✕ на фото | маленький стеклянный круг поверх фото | полупрозрачный круг (как сейчас) |
 | Камера, галерея | уже системные (PHPicker, камера) — стекло само | как есть |
 
-- [ ] **Editor 11. Swift: доработать GlassView** ([GlassView.swift](../../ios/FlashcardsApp/GlassView.swift)):
-  свойство `interactive` (`UIGlassEffect.isInteractive` — блик и пружина при нажатии) и
-  форма-капсула (`cornerConfiguration`); проп `prominent` с оттенком основного цвета для
-  главной кнопки. Откат прежний (`fallbackColor`).
+- [x] ✅ **Editor 11. Стеклянные текстовые кнопки** ([Button](../../src/components/ui/Button.tsx),
+  проп `glass`): в шапке на iOS 26 — капсула 44 из `GlassView`; `primary` — стекло с оттенком
+  primaryFill (как `.glassProminent`), неактивная — без оттенка и с серым текстом. Откат прежний.
+  Swift не трогали: `UIGlassEffect.isInteractive` здесь не сработает — касания получает
+  `Pressable` RN, а не слой стекла (у него `isUserInteractionEnabled = false`, иначе он
+  перехватил бы нажатия). Отклик — масштабом, как у стеклянных кругов Glass 5. Капсула —
+  `cornerRadius` = половина высоты, отдельная `cornerConfiguration` не нужна.
 - [ ] **Editor 12. Шапка редактора:** «Отмена», ⊕, «Сохранить» в одном `GlassContainer`
   через `ScreenHeader` (новый вариант текстовой кнопки-капсулы в шапке; на других экранах
   шапку не меняем). Заголовок по центру — без стекла.
