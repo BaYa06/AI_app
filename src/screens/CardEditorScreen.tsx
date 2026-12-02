@@ -3,18 +3,19 @@
  * макет: https://claude.ai/artifact/5nswZeAPVM121AdVSgYBvs).
  *
  * Шапка: «Отмена» · заголовок и набор · ⊕ «Сохранить и добавить ещё» (только создание) ·
- * «Сохранить». Поля: слово и перевод — у каждой стороны своё фото (меню 🖼), пример.
+ * «Сохранить». «✨ Создать с ИИ» (только создание, Editor 9) — готовый экран «Создать
+ * карточки» (ImportFiles). Поля: слово и перевод — у каждой стороны своё фото (меню 🖼), пример.
  * Ушли с несохранёнными изменениями («Отмена», «назад», свайп) — спрашиваем.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
-import { CopyPlus } from 'lucide-react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { ChevronRight, CopyPlus, Sparkles } from 'lucide-react-native';
 import { useCardsStore, useSetsStore, useThemeColors } from '@/store';
 import { Container, Text } from '@/components/common';
 import { Button, ScreenHeader, confirmDialog, toast } from '@/components/ui';
 import { CardSideField } from '@/components/cards/CardSideField';
 import type { PhotoMenuAction } from '@/components/cards/photoMenu';
-import { spacing, config } from '@/constants';
+import { alpha, borderRadius, iconSize, spacing, config } from '@/constants';
 import type { RootStackScreenProps } from '@/types/navigation';
 import type { Card, UpdateCardInput } from '@/types';
 import { cardFront, cardBack } from '@/utils/cardText';
@@ -221,24 +222,37 @@ export function CardEditorScreen({ navigation, route }: Props) {
     }
   }, [isSaving, createFromForm]);
 
-  // Несохранённые изменения: «Отмена», «назад» на Android, свайп — спросить
-  useEffect(() => {
-    return navigation.addListener('beforeRemove', (e) => {
-      if (leavingRef.current || !dirty) return;
-      e.preventDefault();
+  const confirmDiscard = useCallback(
+    () =>
       confirmDialog({
         title: 'Выйти без сохранения?',
         message: isEditing ? 'Изменения не сохранятся' : 'Слово, перевод и фото не сохранятся',
         confirmText: 'Не сохранять',
         cancelText: 'Продолжить',
         destructive: true,
-      }).then((ok) => {
+      }),
+    [isEditing]
+  );
+
+  // «✨ Создать с ИИ» — готовый экран импорта вместо редактора (назад — сразу к набору)
+  const openAiImport = useCallback(async () => {
+    if (dirty && !(await confirmDiscard())) return;
+    leavingRef.current = true;
+    navigation.replace('ImportFiles', { setId });
+  }, [dirty, confirmDiscard, navigation, setId]);
+
+  // Несохранённые изменения: «Отмена», «назад» на Android, свайп — спросить
+  useEffect(() => {
+    return navigation.addListener('beforeRemove', (e) => {
+      if (leavingRef.current || !dirty) return;
+      e.preventDefault();
+      confirmDiscard().then((ok) => {
         if (!ok) return;
         leavingRef.current = true;
         navigation.dispatch(e.data.action);
       });
     });
-  }, [navigation, dirty, isEditing]);
+  }, [navigation, dirty, confirmDiscard]);
 
   return (
     <Container>
@@ -288,6 +302,35 @@ export function CardEditorScreen({ navigation, route }: Props) {
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         contentContainerStyle={styles.content}
       >
+        {!isEditing && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Карточки из фото, файла или текста"
+            onPress={openAiImport}
+            style={({ pressed }) => [
+              styles.aiRow,
+              {
+                backgroundColor: alpha(colors.primary, 10),
+                borderColor: alpha(colors.primary, 20),
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <View style={[styles.aiIcon, { backgroundColor: colors.primaryFill }]}>
+              <Sparkles size={iconSize.xs} color={colors.onPrimary} />
+            </View>
+            <View style={styles.aiTexts}>
+              <Text variant="button" style={{ color: colors.primary }}>
+                Создать с ИИ
+              </Text>
+              <Text variant="caption" color="secondary">
+                Из фото, файла или текста
+              </Text>
+            </View>
+            <ChevronRight size={iconSize.s} color={colors.textSecondary} />
+          </Pressable>
+        )}
+
         <CardSideField
           ref={frontRef}
           label={sourceLabel}
@@ -354,6 +397,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+  },
+  aiRow: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    paddingHorizontal: spacing.s + 2,
+    borderWidth: 1,
+    borderRadius: borderRadius.l,
+  },
+  aiIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: borderRadius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aiTexts: {
+    flex: 1,
+    gap: 1,
   },
   content: {
     gap: spacing.l - 4,

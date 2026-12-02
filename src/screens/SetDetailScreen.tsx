@@ -24,7 +24,6 @@ import {
   type StudyMode,
 } from '@/components/study/StudyModeSheet';
 import { currentSetSessionPlan, startSetSession } from '@/components/study/setSession';
-import { afterManualCard } from '@/services/photoHint';
 import { isModeAllowedForSets } from '@/utils/setKind';
 import { spacing, iconSize, alpha } from '@/constants';
 import {
@@ -61,7 +60,6 @@ import { FilterPill } from './setDetail/FilterPill';
 import { MissingSet } from './setDetail/MissingSet';
 import { CardPreviewModal } from './setDetail/CardPreviewModal';
 import { PublishSetModal } from './setDetail/PublishSetModal';
-import { AddCardSheet } from './setDetail/AddCardSheet';
 import { CardActionSheet } from './setDetail/CardActionSheet';
 
 type Props = RootStackScreenProps<'SetDetail'>;
@@ -78,7 +76,6 @@ export function SetDetailScreen({ navigation, route }: Props) {
   const updateSetStats = useSetsStore((s) => s.updateSetStats);
   const decrementCardCount = useSetsStore((s) => s.decrementCardCount);
   const cards = useCardsStore((s) => s.getCardsBySet(setId), shallow);
-  const addCard = useCardsStore((s) => s.addCard);
   const deleteCard = useCardsStore((s) => s.deleteCard);
 
   const isReadOnly = set?.isReadOnly === true;
@@ -89,12 +86,6 @@ export function SetDetailScreen({ navigation, route }: Props) {
   const [setMissing, setSetMissing] = useState(false);
   const [search, setSearch] = useState('');
   const [actionCardId, setActionCardId] = useState<string | null>(null);
-  const [showAddCard, setShowAddCard] = useState(false);
-  const [newFront, setNewFront] = useState('');
-  const [newBack, setNewBack] = useState('');
-  const [newExample, setNewExample] = useState('');
-  const [newPhoto, setNewPhoto] = useState<string | null>(null);
-  const [isAdding, setIsAdding] = useState(false);
   const [showStudySheet, setShowStudySheet] = useState(false);
   const [onlyHard, setOnlyHard] = useState(false);
   const [previewCard, setPreviewCard] = useState<Card | null>(null);
@@ -385,11 +376,10 @@ export function SetDetailScreen({ navigation, route }: Props) {
     [showStudySheet, setId]
   );
 
-  const openAddCardSheet = useCallback(() => {
-    setNewFront('');
-    setNewBack('');
-    setShowAddCard(true);
-  }, []);
+  // «Добавить вручную» — экран редактора карточки (plan/new/card_editor.md, Editor 9)
+  const openCardEditor = useCallback(() => {
+    navigation.navigate('CardEditor', { setId });
+  }, [navigation, setId]);
 
   // Жалоба на фото в чужом наборе: поделились, из библиотеки, курс учителя (card_photos, Photo 17)
   const canReportPhoto = isReadOnly || set?.origin === 'share' || set?.origin === 'library';
@@ -430,41 +420,6 @@ export function SetDetailScreen({ navigation, route }: Props) {
     });
     setActionCardId(null);
   }, [actionCardId, deleteCard, decrementCardCount, setId, updateSetStats]);
-
-  const handleCreateCard = useCallback(() => {
-    const front = newFront.trim();
-    const back = newBack.trim();
-    const example = newExample.trim();
-    if (!front || !back) return;
-    setIsAdding(true);
-    try {
-      addCard({
-        setId,
-        frontText: front,
-        backText: back,
-        example: example || undefined,
-        frontImage: newPhoto || undefined,
-      });
-      const statsSnapshot = selectSetStats(setId);
-      updateSetStats(setId, {
-        cardCount: statsSnapshot.total,
-        newCount: statsSnapshot.newCount,
-        learningCount: statsSnapshot.learningCount,
-        youngCount: statsSnapshot.youngCount,
-        matureCount: statsSnapshot.matureCount,
-        reviewCount: statsSnapshot.reviewCount,
-        masteredCount: statsSnapshot.masteredCount,
-      });
-      setShowAddCard(false);
-      setNewFront('');
-      setNewBack('');
-      setNewExample('');
-      setNewPhoto(null);
-      afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
-    } finally {
-      setIsAdding(false);
-    }
-  }, [addCard, newFront, newBack, newExample, newPhoto, setId, updateSetStats, navigation]);
 
   const handleEditSet = useCallback(() => {
     navigation.navigate('SetEditor', { setId });
@@ -842,7 +797,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
       colors,
       filteredCards.length,
       navigation,
-      openAddCardSheet,
+      openCardEditor,
       handleSetMenu,
       filter,
       search,
@@ -875,10 +830,10 @@ export function SetDetailScreen({ navigation, route }: Props) {
             icon: Library,
             onPress: () => navigation.navigate('Main', { screen: 'Library' }),
           }}
-          tertiaryAction={{ label: 'Добавить вручную', onPress: openAddCardSheet }}
+          tertiaryAction={{ label: 'Добавить вручную', onPress: openCardEditor }}
         />
       ),
-    [openAddCardSheet, isReadOnly, navigation, setId]
+    [openCardEditor, isReadOnly, navigation, setId]
   );
 
   if (!set) {
@@ -918,7 +873,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
           accessibilityRole="button"
           onPress={() => {
             triggerHaptic('selection');
-            openAddCardSheet();
+            openCardEditor();
           }}
           style={[styles.secondaryAction, { borderColor: colors.border }]}
         >
@@ -955,32 +910,6 @@ export function SetDetailScreen({ navigation, route }: Props) {
         />
       )}
 
-      {showAddCard && (
-        <AddCardSheet
-          colors={colors}
-          backdropColor={backdropColor}
-          modalSurface={modalSurface}
-          modalBorder={modalBorder}
-          modalTextPrimary={modalTextPrimary}
-          modalTextSecondary={modalTextSecondary}
-          modalInputBg={modalInputBg}
-          modalPlaceholder={modalPlaceholder}
-          setShowAddCard={setShowAddCard}
-          handleCreateCard={handleCreateCard}
-          isAdding={isAdding}
-          newFront={newFront}
-          setNewFront={setNewFront}
-          newBack={newBack}
-          setNewBack={setNewBack}
-          newExample={newExample}
-          setNewExample={setNewExample}
-          newPhoto={newPhoto}
-          setNewPhoto={setNewPhoto}
-          navigation={navigation}
-          setId={setId}
-        />
-      )}
-
       <StudyModeSheet
         visible={showStudySheet}
         onClose={() => setShowStudySheet(false)}
@@ -998,7 +927,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
                 },
                 onAddWords: () => {
                   setShowStudySheet(false);
-                  openAddCardSheet();
+                  openCardEditor();
                 },
               }
             : undefined
