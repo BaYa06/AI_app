@@ -98,6 +98,7 @@ workflows:
     scripts: *ios_scripts
     artifacts:
       - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log # полный лог xcodebuild — в нём настоящая строка error:
     publishing:
       app_store_connect:
         api_key: $APP_STORE_CONNECT_PRIVATE_KEY
@@ -117,6 +118,7 @@ workflows:
     scripts: *ios_scripts
     artifacts:
       - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log # полный лог xcodebuild — в нём настоящая строка error:
     publishing:
       app_store_connect:
         api_key: $APP_STORE_CONNECT_PRIVATE_KEY
