@@ -68,6 +68,11 @@ def keystoreAlias = System.getenv("CM_KEY_ALIAS")
 def keystoreKeyPassword = System.getenv("CM_KEY_PASSWORD")
 def isCiKeystoreConfigured = keystorePath && keystorePassword && keystoreAlias && keystoreKeyPassword
 
+// versionName берём из package.json (его поднимает «bump version»), versionCode — номер сборки
+// Codemagic: Google Play требует, чтобы он рос с каждой загрузкой.
+def appVersionName = new groovy.json.JsonSlurper().parseText(file("../../package.json").text).version
+def appVersionCode = (System.getenv("BUILD_NUMBER") ?: "2").toInteger()
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -89,14 +94,16 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.flashcardsapp"
+        // Должен совпадать с названием пакета в Play Console и с Bundle ID на iOS.
+        // namespace (Kotlin-пакет com.flashcardsapp) — отдельная вещь, его не трогаем.
+        applicationId "com.baiirbek.flashly"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         buildConfigField "boolean", "IS_NEW_ARCHITECTURE_ENABLED", newArchEnabled.toString()
         buildConfigField "boolean", "IS_HERMES_ENABLED", hermesEnabled.toString()
-        manifestPlaceholders = [usesCleartextTraffic: "true"]
+        manifestPlaceholders = [usesCleartextTraffic: "false"]
     }
     buildFeatures {
         buildConfig true
@@ -126,6 +133,8 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            // http нужен только Metro в отладке; в релизе — только https.
+            manifestPlaceholders = [usesCleartextTraffic: "true"]
         }
         release {
             signingConfig signingConfigs.release
