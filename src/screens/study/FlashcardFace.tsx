@@ -6,11 +6,28 @@ import React from 'react';
 import { View, Pressable, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useStudyStore, useThemeColors } from '@/store';
 import { Text } from '@/components/common';
-import { alpha } from '@/constants';
+import { Snowflake } from 'lucide-react-native';
+import { alpha, iconSize, spacing } from '@/constants';
+import { isNewYearSeason } from '@/utils/newYear';
 import { fitText, fitWordWithExample } from '@/utils/fitText';
 import { CardPhoto, hasCardPhoto } from '@/components/ui';
 import ReAnimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { styles } from './styles';
+
+/** Новогодние снежинки в нижних углах карточки (src/utils/newYear.ts) */
+function CornerFlakes({ color }: { color: string }) {
+  return (
+    <>
+      <Snowflake size={iconSize.s} color={color} style={cornerStyle.left} pointerEvents="none" />
+      <Snowflake size={iconSize.s} color={color} style={cornerStyle.right} pointerEvents="none" />
+    </>
+  );
+}
+
+const cornerStyle = {
+  left: { position: 'absolute', left: spacing.m, bottom: spacing.m },
+  right: { position: 'absolute', right: spacing.m, bottom: spacing.m },
+} as const;
 
 type Props = {
   colors: ReturnType<typeof useThemeColors>;
@@ -60,6 +77,7 @@ export function FlashcardFace({
 }: Props) {
   const { height: windowHeight } = useWindowDimensions();
   const withPhoto = hasCardPhoto(photo);
+  const flakeColor = isNewYearSeason() ? alpha(colors.primary, 40) : null;
   // Фото на лице — над словом; на маленьких экранах ниже, чтобы слову хватило места
   const photoHeight = Math.max(140, Math.min(300, Math.round(windowHeight * 0.3)));
   return (
@@ -84,6 +102,7 @@ export function FlashcardFace({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
+          {flakeColor ? <CornerFlakes color={flakeColor} /> : null}
           {renderCardTop(() => handleSpeak(questionText, questionLang, answerText))}
 
           {withPhoto && (
@@ -133,6 +152,7 @@ export function FlashcardFace({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
+          {flakeColor ? <CornerFlakes color={flakeColor} /> : null}
           {renderCardTop(() => handleSpeak(answerText, answerLang, questionText))}
 
           {withPhoto && (

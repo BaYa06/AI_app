@@ -226,4 +226,6 @@ export const SPLASH_COLORS = {
   cardFront: '#FFFFFF', // передняя карточка и надпись «flashly»
   letter: '#5B4FD6', // буква F
   accent: '#F59E0B', // полоска на букве F
+  hat: '#E11D48', // новогодняя шапка на логотипе (до январского релиза)
+  hatEdge: '#E0E1FD', // контур белого отворота шапки
 } as const;
