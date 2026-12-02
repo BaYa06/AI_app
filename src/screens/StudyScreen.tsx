@@ -314,7 +314,7 @@ export function StudyScreen({ navigation, route }: Props) {
     }
 
     // Фото порции — заранее, чтобы на карточке не было пустой рамки (card_photos, Photo 10)
-    prefetchCardPhotos(queue.map((c) => c.frontImage));
+    prefetchCardPhotos(queue.flatMap((c) => [c.frontImage, c.backImage]));
     baseQueueLengthRef.current = queue.length;
     sessionRetryIdsRef.current = new Set();
     setSessionRetryCount(0);
@@ -444,7 +444,7 @@ export function StudyScreen({ navigation, route }: Props) {
           timeSpentMs: Date.now() - cardShownAtRef.current,
           mode: 'flashcard',
           input,
-          hasPhoto: hasCardPhoto(currentCard.frontImage),
+          hasPhoto: hasCardPhoto(reverseEnabled ? currentCard.backImage : currentCard.frontImage),
         });
       }
 
@@ -633,6 +633,7 @@ export function StudyScreen({ navigation, route }: Props) {
     },
     [
       currentCard,
+      reverseEnabled,
       incrementTodayCards,
       session,
       setId,
@@ -1003,7 +1004,8 @@ export function StudyScreen({ navigation, route }: Props) {
               swipeLeftStyle={swipeLeftStyle}
               swipeRightStyle={swipeRightStyle}
               showSwipeHint={showSwipeHint}
-              photo={currentCard?.frontImage}
+              questionPhoto={reverseEnabled ? currentCard?.backImage : currentCard?.frontImage}
+              answerPhoto={reverseEnabled ? currentCard?.frontImage : currentCard?.backImage}
             />
           </ReAnimated.View>
         </GestureDetector>

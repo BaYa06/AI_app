@@ -393,14 +393,14 @@ export function SetDetailScreen({ navigation, route }: Props) {
 
   // Жалоба на фото в чужом наборе: поделились, из библиотеки, курс учителя (card_photos, Photo 17)
   const canReportPhoto = isReadOnly || set?.origin === 'share' || set?.origin === 'library';
-  const handleReportPhoto = useCallback(async (card: Card) => {
+  const handleReportPhoto = useCallback(async (card: Card, side: 'front' | 'back') => {
     const ok = await confirmDialog({
       title: 'Пожаловаться на фото?',
       message: 'Мы проверим фото и уберём его, если оно нарушает правила',
       confirmText: 'Пожаловаться',
     });
     if (!ok) return;
-    const result = await reportCardPhoto(card.id);
+    const result = await reportCardPhoto(card.id, side);
     if (result === true) toast.success('Спасибо! Мы проверим фото');
     else if (result === 'limit') toast.error('Сегодня уже много обращений. Попробуй завтра');
     else toast.error('Не удалось отправить. Проверь интернет');
@@ -642,11 +642,12 @@ export function SetDetailScreen({ navigation, route }: Props) {
           )}
         </View>
 
-        {/* Миниатюра фото 40 px слева от слова (plan/new/card_photos.md, Photo 9) */}
+        {/* Миниатюра фото 40 px слева от слова (plan/new/card_photos.md, Photo 9):
+            фото лица, нет его — фото оборота (plan/new/card_editor.md, Editor 6) */}
         <View style={styles.cardTextRow}>
-          {hasCardPhoto(item.frontImage) && (
+          {hasCardPhoto(item.frontImage || item.backImage) && (
             <CardPhoto
-              value={item.frontImage}
+              value={item.frontImage || item.backImage}
               size={40}
               radius="m"
               accessibilityLabel={null}

@@ -19,7 +19,7 @@ type Props = {
   theme: ThemeMode;
   /** Набор не свой (поделились, библиотека, курс учителя) — можно пожаловаться на фото (Photo 17) */
   canReportPhoto?: boolean;
-  onReportPhoto?: (card: Card) => void;
+  onReportPhoto?: (card: Card, side: 'front' | 'back') => void;
 };
 
 export function CardPreviewModal({
@@ -31,6 +31,8 @@ export function CardPreviewModal({
   onReportPhoto,
 }: Props) {
   const withPhoto = !!previewCard && hasCardPhoto(previewCard.frontImage);
+  // Фото оборота (plan/new/card_editor.md, Editor 6) — над переводом
+  const withBackPhoto = !!previewCard && hasCardPhoto(previewCard.backImage);
   const photo = withPhoto ? (
     <CardPhoto
       value={previewCard?.frontImage}
@@ -39,18 +41,41 @@ export function CardPreviewModal({
       style={{ marginBottom: spacing.m }}
     />
   ) : null;
+  const backPhoto = withBackPhoto ? (
+    <CardPhoto
+      value={previewCard?.backImage}
+      height={120}
+      accessibilityLabel={`Фото: ${previewCard?.backText ?? ''}`}
+      style={{ alignSelf: 'stretch' }}
+    />
+  ) : null;
+  const reportSides = (
+    [
+      ['front', withPhoto],
+      ['back', withBackPhoto],
+    ] as const
+  ).filter(([, has]) => has);
   const report =
-    withPhoto && canReportPhoto && onReportPhoto ? (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => previewCard && onReportPhoto(previewCard)}
-        hitSlop={8}
-        style={{ alignSelf: 'center', marginTop: spacing.m, padding: spacing.xs }}
-      >
-        <Text variant="label" style={{ color: colors.onPrimary }}>
-          Пожаловаться на фото
-        </Text>
-      </Pressable>
+    canReportPhoto && onReportPhoto && reportSides.length > 0 ? (
+      <View style={{ alignItems: 'center', marginTop: spacing.m }}>
+        {reportSides.map(([side]) => (
+          <Pressable
+            key={side}
+            accessibilityRole="button"
+            onPress={() => previewCard && onReportPhoto(previewCard, side)}
+            hitSlop={8}
+            style={{ padding: spacing.xs }}
+          >
+            <Text variant="label" style={{ color: colors.onPrimary }}>
+              {reportSides.length === 1
+                ? 'Пожаловаться на фото'
+                : side === 'front'
+                  ? 'Пожаловаться на фото слова'
+                  : 'Пожаловаться на фото перевода'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
     ) : null;
   return (
     <Modal
@@ -89,6 +114,7 @@ export function CardPreviewModal({
             </View>
             <View style={[styles.previewDivider, { backgroundColor: colors.border }]} />
             <View style={styles.previewBackSection}>
+              {backPhoto}
               <Text
                 style={[styles.previewBackText, { color: colors.textSecondary }]}
                 numberOfLines={2}
@@ -125,6 +151,7 @@ export function CardPreviewModal({
             </View>
             <View style={[styles.previewDivider, { backgroundColor: colors.border }]} />
             <View style={styles.previewBackSection}>
+              {backPhoto}
               <Text
                 style={[styles.previewBackText, { color: colors.textSecondary }]}
                 numberOfLines={2}

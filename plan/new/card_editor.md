@@ -113,7 +113,7 @@
 - [x] ✅ **Editor 5. Очередь загрузки** ([cardPhotoQueue](../../src/store/cardPhotoQueue.ts)):
   в задаче `side: 'front' | 'back'` (нет поля → `front`, старые задачи в очереди не ломаются);
   `PHOTO_PENDING` по ключу `cardId:side`.
-- [ ] **Editor 6. Показ** по правилу 2: оборот в [FlashcardFace](../../src/screens/study/FlashcardFace.tsx),
+- [x] ✅ **Editor 6. Показ** по правилу 2: оборот в [FlashcardFace](../../src/screens/study/FlashcardFace.tsx),
   обратное направление, миниатюра в списке, `Image.prefetch` обеих сторон перед сессией.
 
 ### Этап 3. Новый экран

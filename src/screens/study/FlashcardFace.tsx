@@ -49,8 +49,13 @@ type Props = {
   swipeLeftStyle: ReturnType<typeof useAnimatedStyle>;
   swipeRightStyle: ReturnType<typeof useAnimatedStyle>;
   showSwipeHint: boolean;
-  /** frontImage карточки (plan/new/card_photos.md, Photo 10) */
-  photo?: string;
+  /**
+   * Фото стороны вопроса и стороны ответа (plan/new/card_photos.md, Photo 10;
+   * plan/new/card_editor.md, Editor 6). Прямое направление: вопрос — frontImage, ответ —
+   * backImage; обратное (reverseCards) — наоборот.
+   */
+  questionPhoto?: string;
+  answerPhoto?: string;
 };
 
 export function FlashcardFace({
@@ -73,10 +78,13 @@ export function FlashcardFace({
   swipeLeftStyle,
   swipeRightStyle,
   showSwipeHint,
-  photo,
+  questionPhoto,
+  answerPhoto,
 }: Props) {
   const { height: windowHeight } = useWindowDimensions();
-  const withPhoto = hasCardPhoto(photo);
+  const withPhoto = hasCardPhoto(questionPhoto);
+  // Оборот: своё фото — крупно над ответом; нет его — миниатюра фото вопроса, как раньше
+  const withAnswerPhoto = hasCardPhoto(answerPhoto);
   const flakeColor = isNewYearSeason() ? alpha(colors.primary, 40) : null;
   // Фото на лице — над словом; на маленьких экранах ниже, чтобы слову хватило места
   const photoHeight = Math.max(140, Math.min(300, Math.round(windowHeight * 0.3)));
@@ -107,7 +115,7 @@ export function FlashcardFace({
 
           {withPhoto && (
             <CardPhoto
-              value={photo}
+              value={questionPhoto}
               height={photoHeight}
               accessibilityLabel={`Фото: ${questionText}`}
               style={styles.frontPhoto}
@@ -155,14 +163,21 @@ export function FlashcardFace({
           {flakeColor ? <CornerFlakes color={flakeColor} /> : null}
           {renderCardTop(() => handleSpeak(answerText, answerLang, questionText))}
 
-          {withPhoto && (
+          {withAnswerPhoto ? (
+            <CardPhoto
+              value={answerPhoto}
+              height={photoHeight}
+              accessibilityLabel={`Фото: ${answerText}`}
+              style={styles.frontPhoto}
+            />
+          ) : withPhoto ? (
             <View style={styles.backPhotoRow}>
-              <CardPhoto value={photo} size={56} radius="m" accessibilityLabel={null} />
+              <CardPhoto value={questionPhoto} size={56} radius="m" accessibilityLabel={null} />
               <Text variant="body" color="secondary" numberOfLines={2} style={styles.backPhotoWord}>
                 {questionText}
               </Text>
             </View>
-          )}
+          ) : null}
 
           <View style={styles.cardContent} onLayout={measureTextBox('back')}>
             <Text

@@ -85,11 +85,16 @@ export class PhotoUploadError extends Error {
 
 /**
  * Пожаловаться на фото чужой карточки (Photo 17) → обращение в поддержку.
+ * side 'back' — фото оборота (plan/new/card_editor.md, Editor 3).
  * true — отправлено; 'limit' — дневной лимит обращений; null — ошибка сети.
  */
-export async function reportCardPhoto(cardId: string): Promise<true | 'limit' | null> {
+export async function reportCardPhoto(
+  cardId: string,
+  side: 'front' | 'back' = 'front'
+): Promise<true | 'limit' | null> {
   try {
-    const ok = await callDataApi<boolean>('reportPhoto', { cardId }, 'POST', true);
+    const body = side === 'back' ? { cardId, side } : { cardId };
+    const ok = await callDataApi<boolean>('reportPhoto', body, 'POST', true);
     return ok === true ? true : null;
   } catch (e) {
     return (e as { status?: number } | null)?.status === 429 ? 'limit' : null;
