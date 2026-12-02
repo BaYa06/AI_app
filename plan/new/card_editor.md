@@ -110,7 +110,7 @@
 
 - [x] ✅ **Editor 4. Данные.** Маппинг `backImage` в [neon/core.ts](../../src/services/neon/core.ts)
   и сторе карточек; `removeBackImage` в `updateCard`.
-- [ ] **Editor 5. Очередь загрузки** ([cardPhotoQueue](../../src/store/cardPhotoQueue.ts)):
+- [x] ✅ **Editor 5. Очередь загрузки** ([cardPhotoQueue](../../src/store/cardPhotoQueue.ts)):
   в задаче `side: 'front' | 'back'` (нет поля → `front`, старые задачи в очереди не ломаются);
   `PHOTO_PENDING` по ключу `cardId:side`.
 - [ ] **Editor 6. Показ** по правилу 2: оборот в [FlashcardFace](../../src/screens/study/FlashcardFace.tsx),

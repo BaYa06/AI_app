@@ -129,6 +129,50 @@ describe('очередь загрузки фото', () => {
     expect(await q.runUploadCardPhoto(lastPayload())).toBe(true);
   });
 
+  it('фото оборота пишется в backImage и не мешает фото лица (Editor 5)', async () => {
+    const q = load();
+    const applied: string[] = [];
+    q.registerCardPhotoApplier((_id, key, side) => applied.push(`${side}:${key}`));
+    q.queueCardPhotoUpload('c1', 'file:///front.jpg');
+    const front = lastPayload();
+    q.queueCardPhotoUpload('c1', 'file:///back.jpg', 'back');
+    const back = lastPayload();
+    mockUpload.mockResolvedValue(KEY);
+    mockUpdateCard.mockResolvedValue(true);
+    expect(await q.runUploadCardPhoto(back)).toBe(true);
+    expect(mockUpdateCard).toHaveBeenCalledWith('c1', { backImage: KEY });
+    expect(await q.runUploadCardPhoto(front)).toBe(true);
+    expect(mockUpdateCard).toHaveBeenCalledWith('c1', { frontImage: KEY });
+    expect(applied).toEqual([`back:${KEY}`, `front:${KEY}`]);
+  });
+
+  it('убрали фото оборота — фото лица всё равно загрузится', async () => {
+    const q = load();
+    q.queueCardPhotoUpload('c1', 'file:///front.jpg');
+    const front = lastPayload();
+    q.queueCardPhotoUpload('c1', 'file:///back.jpg', 'back');
+    const back = lastPayload();
+    q.cancelCardPhotoUpload('c1', 'back');
+    mockUpload.mockResolvedValue(KEY);
+    mockUpdateCard.mockResolvedValue(true);
+    expect(await q.runUploadCardPhoto(back)).toBe(true);
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(await q.runUploadCardPhoto(front)).toBe(true);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it('задача до обновления (без side) — это фото лица', async () => {
+    const q = load();
+    q.queueCardPhotoUpload('c1', 'file:///a.jpg');
+    const { side: _side, ...old } = lastPayload() as { side?: string } & ReturnType<
+      typeof lastPayload
+    >;
+    mockUpload.mockResolvedValue(KEY);
+    mockUpdateCard.mockResolvedValue(true);
+    expect(await q.runUploadCardPhoto(old)).toBe(true);
+    expect(mockUpdateCard).toHaveBeenCalledWith('c1', { frontImage: KEY });
+  });
+
   it('сбой записи в карточку — повтор без второй загрузки', async () => {
     const q = load();
     q.queueCardPhotoUpload('c1', 'file:///a.jpg');

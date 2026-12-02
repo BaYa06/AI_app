@@ -7,7 +7,10 @@
  * (файл пропал, лимит, слишком большой) снимает задачу.
  *
  * Если фото заменили или убрали раньше, чем старое загрузилось, старая задача пропускается:
- * в PHOTO_PENDING хранится token последней версии фото для каждой карточки.
+ * в PHOTO_PENDING хранится token последней версии фото для каждой стороны карточки.
+ *
+ * Сторона (plan/new/card_editor.md, Editor 5): лицо — ключ `cardId`, как и раньше (задачи,
+ * поставленные до обновления, остаются в силе), оборот — `cardId:back`.
  */
 import { v4 as uuid } from 'uuid';
 import { SyncQueueService } from '@/services/SyncQueueService';
@@ -18,10 +21,14 @@ import { discardLocalPhoto } from '@/utils/photoPicker';
 import { log } from '@/utils/logger';
 import { Analytics } from '@/services/analytics';
 
+export type CardPhotoSide = 'front' | 'back';
+
 export interface UploadCardPhotoPayload {
   cardId: string;
   uri: string;
   token: string;
+  /** Нет у задач до Editor 5 — это лицо */
+  side?: CardPhotoSide;
   /** Уже загружено (повтор после сбоя записи в карточку) — второй раз не грузим */
   key?: string;
 }
@@ -44,31 +51,42 @@ function writePending(map: PendingMap): void {
   }
 }
 
-/** Новая версия фото у карточки: всё, что ждёт загрузки для неё раньше, — устарело */
-function supersede(cardId: string, token: string | null): void {
+function pendingKey(cardId: string, side: CardPhotoSide = 'front'): string {
+  return side === 'back' ? `${cardId}:back` : cardId;
+}
+
+/** Новая версия фото у стороны карточки: всё, что ждёт загрузки для неё раньше, — устарело */
+function supersede(cardId: string, side: CardPhotoSide, token: string | null): void {
   const map = readPending();
-  if (token) map[cardId] = token;
-  else delete map[cardId];
+  const k = pendingKey(cardId, side);
+  if (token) map[k] = token;
+  else delete map[k];
   writePending(map);
 }
 
-function isCurrent(cardId: string, token: string): boolean {
-  return readPending()[cardId] === token;
+function isCurrent(cardId: string, side: CardPhotoSide, token: string): boolean {
+  return readPending()[pendingKey(cardId, side)] === token;
 }
 
-/** Поставить фото карточки в очередь на загрузку */
-export function queueCardPhotoUpload(cardId: string, uri: string): void {
+/** Поставить фото стороны карточки в очередь на загрузку */
+export function queueCardPhotoUpload(
+  cardId: string,
+  uri: string,
+  side: CardPhotoSide = 'front'
+): void {
   const token = uuid();
-  supersede(cardId, token);
-  SyncQueueService.enqueue('uploadCardPhoto', { cardId, uri, token } as UploadCardPhotoPayload, 5);
+  supersede(cardId, side, token);
+  const payload: UploadCardPhotoPayload = { cardId, uri, token, side };
+  SyncQueueService.enqueue('uploadCardPhoto', payload, 5);
 }
 
-/** Фото убрали — незагруженные версии больше не нужны */
-export function cancelCardPhotoUpload(cardId: string): void {
-  supersede(cardId, null);
+/** Фото убрали — незагруженные версии больше не нужны. Без стороны — обе (карточку удалили). */
+export function cancelCardPhotoUpload(cardId: string, side?: CardPhotoSide): void {
+  if (side !== 'back') supersede(cardId, 'front', null);
+  if (side !== 'front') supersede(cardId, 'back', null);
 }
 
-type ApplyKey = (cardId: string, key: string) => void;
+type ApplyKey = (cardId: string, key: string, side: CardPhotoSide) => void;
 let applyKeyLocally: ApplyKey = () => {};
 
 /** Хранилище карточек сообщает, как записать ключ в локальную карточку (без новой задачи в очередь) */
@@ -77,7 +95,8 @@ export function registerCardPhotoApplier(fn: ApplyKey): void {
 }
 
 export async function runUploadCardPhoto(p: UploadCardPhotoPayload): Promise<boolean> {
-  if (!isCurrent(p.cardId, p.token)) {
+  const side: CardPhotoSide = p.side === 'back' ? 'back' : 'front';
+  if (!isCurrent(p.cardId, side, p.token)) {
     await discardLocalPhoto(p.uri);
     return true; // фото уже заменили или убрали
   }
@@ -88,15 +107,18 @@ export async function runUploadCardPhoto(p: UploadCardPhotoPayload): Promise<boo
     const reason = e instanceof PhotoUploadError ? e.reason : 'error';
     log.warn('CardPhoto', 'upload dropped', reason);
     Analytics.photoUploadFailed(reason);
-    supersede(p.cardId, null);
+    supersede(p.cardId, side, null);
     return true;
   }
-  if (!isCurrent(p.cardId, p.token)) return true; // пока грузили, фото заменили
+  if (!isCurrent(p.cardId, side, p.token)) return true; // пока грузили, фото заменили
 
-  const ok = await NeonService.updateCard(p.cardId, { frontImage: p.key });
+  const ok = await NeonService.updateCard(
+    p.cardId,
+    side === 'back' ? { backImage: p.key } : { frontImage: p.key }
+  );
   if (!ok) return false; // повторим запись, файл второй раз не грузим (key в задаче)
-  supersede(p.cardId, null);
-  applyKeyLocally(p.cardId, p.key);
+  supersede(p.cardId, side, null);
+  applyKeyLocally(p.cardId, p.key, side);
   await discardLocalPhoto(p.uri);
   return true;
 }
