@@ -98,7 +98,7 @@
 - [x] ✅ **Editor 1. Миграция 059.** `database/migrations/059_card_back_photo.sql`:
   `cards.back_image_url TEXT`, `library_cards.back_image_url TEXT`, индекс
   `cards(back_image_url) WHERE back_image_url IS NOT NULL`. Применить на staging.
-- [ ] **Editor 2. API карточек** ([sets.js](../../api/_handlers/data/sets.js)): чтение отдаёт
+- [x] ✅ **Editor 2. API карточек** ([sets.js](../../api/_handlers/data/sets.js)): чтение отдаёт
   `backImage`; `createCard`/batch пишут `back_image_url` из `backImage` (`optPhotoKey`);
   `updateCard` — `backImage` (COALESCE) и флаг `removeBackImage`. Тесты в `api/__tests__`.
 - [ ] **Editor 3. Копии и уборщик.** share, импорт из библиотеки, книги, копия в курс
