@@ -499,8 +499,8 @@ async function forkSet(req, res, sql, userId) {
               (SELECT COUNT(*) FROM cards WHERE set_id = ${setId}::uuid))
       RETURNING id
     ), copied AS (
-      INSERT INTO cards (set_id, front, back, example, word_form, word_type, image_url, audio_url, sort_order)
-      SELECT (SELECT id FROM new_set), c.front, c.back, c.example, c.word_form, c.word_type, c.image_url, c.audio_url, c.sort_order
+      INSERT INTO cards (set_id, front, back, example, word_form, word_type, image_url, back_image_url, audio_url, sort_order)
+      SELECT (SELECT id FROM new_set), c.front, c.back, c.example, c.word_form, c.word_type, c.image_url, c.back_image_url, c.audio_url, c.sort_order
         FROM cards c WHERE c.set_id = ${setId}::uuid
       RETURNING 1
     )
@@ -582,8 +582,8 @@ async function officialSets(req, res, sql, userId) {
 
   const setIds = sets.map((row) => row.id);
   const cards = await sql`
-    SELECT c.id, c.set_id, c.front, c.back, c.example, c.word_form, c.word_type, c.image_url, c.audio_url,
-           c.created_at, c.sort_order,
+    SELECT c.id, c.set_id, c.front, c.back, c.example, c.word_form, c.word_type, c.image_url, c.back_image_url,
+           c.audio_url, c.created_at, c.sort_order,
            COALESCE(p.learning_step, 0) AS learning_step,
            COALESCE(p.next_review, NOW()) AS next_review,
            p.last_reviewed,
@@ -621,6 +621,7 @@ async function officialSets(req, res, sql, userId) {
       wordForm: row.word_form || null,
       wordType: row.word_type || null,
       imageUrl: row.image_url || null,
+      backImageUrl: row.back_image_url || null,
       audioUrl: row.audio_url || null,
       createdAt: row.created_at,
       learningStep: row.learning_step,

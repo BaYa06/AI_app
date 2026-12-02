@@ -205,24 +205,34 @@ describe('уборщик (Photo 5)', () => {
     expect(deleted).toEqual([k(1)]);
     expect(calls.some((c) => /DELETE FROM photo_uploads/.test(c.text))).toBe(true);
   });
+
+  it('ссылкой считается и фото оборота (Editor 3)', async () => {
+    const { sql, calls, r2 } = setup({ objects });
+    await photoGc(sql, { env: ENV, now: NOW, r2 });
+    const q = calls.find((c) => /unnest/.test(c.text));
+    expect(q.text).toMatch(/c\.back_image_url = k/);
+    expect(q.text).toMatch(/lc\.back_image_url = k/);
+  });
 });
 
 describe('жалоба на фото и удаление админом (Photo 17)', () => {
   const CARD = '44444444-4444-4444-8444-444444444444';
   const KEY = 'p/0f0e8a3c-1b2d-4e5f-8a9b-0c1d2e3f4a5b.jpg';
 
-  function sqlFor({ image = KEY, admin = false, updated = 2 } = {}) {
+  function sqlFor({ image = KEY, backImage = null, admin = false, updated = 2 } = {}) {
     const calls = [];
     const sql = (strings, ...values) => {
       const text = strings.join('?');
       calls.push({ text, values });
-      if (/SELECT front, image_url FROM cards/.test(text))
-        return Promise.resolve(image === undefined ? [] : [{ front: 'cat', image_url: image }]);
+      if (/SELECT front, image_url, back_image_url FROM cards/.test(text))
+        return Promise.resolve(
+          image === undefined ? [] : [{ front: 'cat', image_url: image, back_image_url: backImage }]
+        );
       if (/AS n/.test(text)) return Promise.resolve([{ n: 0 }]);
       if (/SELECT teacher FROM users/.test(text)) return Promise.resolve([{ teacher: false }]);
       if (/INSERT INTO app_feedback/.test(text)) return Promise.resolve([{ id: 'f1' }]);
       if (/SELECT is_admin/.test(text)) return Promise.resolve([{ is_admin: admin }]);
-      if (/UPDATE cards SET image_url = NULL/.test(text))
+      if (/UPDATE cards\s/.test(text))
         return Promise.resolve(Array.from({ length: updated }, (_, i) => ({ id: i })));
       return Promise.resolve([]);
     };
@@ -237,6 +247,26 @@ describe('жалоба на фото и удаление админом (Photo 1
     const message = ins.values.find((v) => typeof v === 'string' && v.includes('Ключ:'));
     expect(message).toContain(`Ключ: ${KEY}`);
     expect(message).toContain(`https://pub-test.r2.dev/${KEY}`);
+  });
+
+  it('reportPhoto side=back жалуется на фото оборота', async () => {
+    const { reportPhoto } = await import('../_handlers/data/photos.js');
+    const BACK = 'p/1f0e8a3c-1b2d-4e5f-8a9b-0c1d2e3f4a5b.jpg';
+    const { sql, calls } = sqlFor({ backImage: BACK });
+    expect(await reportPhoto(sql, ME, { cardId: CARD, side: 'back' }, null, ENV)).toBe(true);
+    const ins = calls.find((c) => /INSERT INTO app_feedback/.test(c.text));
+    const message = ins.values.find((v) => typeof v === 'string' && v.includes('Ключ:'));
+    expect(message).toContain(`Ключ: ${BACK}`);
+    expect(message).toContain('фото оборота');
+  });
+
+  it('adminRemovePhoto убирает ключ с обеих сторон', async () => {
+    const { adminRemovePhoto } = await import('../_handlers/data/photos.js');
+    const { sql, calls } = sqlFor({ admin: true });
+    await adminRemovePhoto(sql, ME, { key: KEY });
+    const upd = calls.find((c) => /UPDATE cards\s/.test(c.text));
+    expect(upd.text).toMatch(/back_image_url = CASE/);
+    expect(upd.text).toMatch(/OR back_image_url = /);
   });
 
   it('reportPhoto: у карточки нет нашего фото → 404', async () => {

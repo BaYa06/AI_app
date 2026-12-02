@@ -489,8 +489,8 @@ function importQuery(sql, userId, set, courseId) {
               (SELECT COUNT(*) FROM library_cards WHERE library_set_id = ${set.id}::uuid))
       RETURNING id
     ), copied AS (
-      INSERT INTO cards (set_id, front, back, example, image_url, sort_order)
-      SELECT (SELECT id FROM new_set), lc.front, lc.back, lc.hint, lc.image_url, lc.order_index
+      INSERT INTO cards (set_id, front, back, example, image_url, back_image_url, sort_order)
+      SELECT (SELECT id FROM new_set), lc.front, lc.back, lc.hint, lc.image_url, lc.back_image_url, lc.order_index
         FROM library_cards lc WHERE lc.library_set_id = ${set.id}::uuid
       RETURNING 1
     ), recorded AS (
@@ -625,14 +625,12 @@ async function publishSet(req, res, sql) {
   const librarySetId = libSet[0].id;
 
   const cards =
-    await sql`SELECT front, back, example, image_url FROM cards WHERE set_id = ${setId} ORDER BY created_at ASC`;
+    await sql`SELECT front, back, example, image_url, back_image_url FROM cards WHERE set_id = ${setId} ORDER BY created_at ASC`;
   if (cards.length > 0) {
-    // Фото (ключ R2) переносим в библиотеку — файл общий (plan/new/card_photos.md, Photo 4)
+    // Фото обеих сторон (ключи R2) переносим в библиотеку — файл общий
+    // (plan/new/card_photos.md, Photo 4; plan/new/card_editor.md, Editor 3)
     const placeholders = cards
-      .map(
-        (_, i) =>
-          `($${i * 6 + 1}, $${i * 6 + 2}, $${i * 6 + 3}, $${i * 6 + 4}, $${i * 6 + 5}, $${i * 6 + 6})`
-      )
+      .map((_, i) => `(${Array.from({ length: 7 }, (__, j) => `$${i * 7 + j + 1}`).join(', ')})`)
       .join(', ');
     const params = cards.flatMap((card, i) => [
       librarySetId,
@@ -640,10 +638,11 @@ async function publishSet(req, res, sql) {
       card.back,
       card.example || null,
       card.image_url || null,
+      card.back_image_url || null,
       i,
     ]);
     await sql.query(
-      `INSERT INTO library_cards (library_set_id, front, back, hint, image_url, order_index) VALUES ${placeholders}`,
+      `INSERT INTO library_cards (library_set_id, front, back, hint, image_url, back_image_url, order_index) VALUES ${placeholders}`,
       params
     );
   }
@@ -676,14 +675,12 @@ async function updatePublication(req, res, sql) {
   await sql`DELETE FROM library_cards WHERE library_set_id = ${librarySetId}`;
 
   const cards =
-    await sql`SELECT front, back, example, image_url FROM cards WHERE set_id = ${originalSetId} ORDER BY created_at ASC`;
+    await sql`SELECT front, back, example, image_url, back_image_url FROM cards WHERE set_id = ${originalSetId} ORDER BY created_at ASC`;
   if (cards.length > 0) {
-    // Фото (ключ R2) переносим в библиотеку — файл общий (plan/new/card_photos.md, Photo 4)
+    // Фото обеих сторон (ключи R2) переносим в библиотеку — файл общий
+    // (plan/new/card_photos.md, Photo 4; plan/new/card_editor.md, Editor 3)
     const placeholders = cards
-      .map(
-        (_, i) =>
-          `($${i * 6 + 1}, $${i * 6 + 2}, $${i * 6 + 3}, $${i * 6 + 4}, $${i * 6 + 5}, $${i * 6 + 6})`
-      )
+      .map((_, i) => `(${Array.from({ length: 7 }, (__, j) => `$${i * 7 + j + 1}`).join(', ')})`)
       .join(', ');
     const params = cards.flatMap((card, i) => [
       librarySetId,
@@ -691,10 +688,11 @@ async function updatePublication(req, res, sql) {
       card.back,
       card.example || null,
       card.image_url || null,
+      card.back_image_url || null,
       i,
     ]);
     await sql.query(
-      `INSERT INTO library_cards (library_set_id, front, back, hint, image_url, order_index) VALUES ${placeholders}`,
+      `INSERT INTO library_cards (library_set_id, front, back, hint, image_url, back_image_url, order_index) VALUES ${placeholders}`,
       params
     );
   }

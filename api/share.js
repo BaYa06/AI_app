@@ -405,7 +405,7 @@ async function importShared(res, sql, userId, code, courseId) {
 
   // Одним запросом (атомарно): набор + копии карточек (без прогресса) + отметка + счётчик.
   // Двойной тап упрётся в уникальный индекс idx_set_share_imports_place, и весь запрос откатится.
-  // Фото (image_url — ключ R2) копируем: файл общий, уборщик удаляет его, только когда на ключ не ссылается
+  // Фото обеих сторон (image_url, back_image_url — ключи R2) копируем: файл общий, уборщик удаляет его, только когда на ключ не ссылается
   // ни одна карточка (plan/new/card_photos.md, Photo 4), — удаление у автора копию не ломает.
   // Аудио (audio_url) по-прежнему не копируем.
   try {
@@ -417,8 +417,8 @@ async function importShared(res, sql, userId, code, courseId) {
                 ${s.language_from}, ${s.language_to}, ${s.kind}, 'share', false, ${Number(s.cards_count) || 0})
         RETURNING id
       ), copied AS (
-        INSERT INTO cards (set_id, front, back, example, word_form, word_type, image_url, sort_order)
-        SELECT (SELECT id FROM new_set), c.front, c.back, c.example, c.word_form, c.word_type, c.image_url, c.sort_order
+        INSERT INTO cards (set_id, front, back, example, word_form, word_type, image_url, back_image_url, sort_order)
+        SELECT (SELECT id FROM new_set), c.front, c.back, c.example, c.word_form, c.word_type, c.image_url, c.back_image_url, c.sort_order
           FROM cards c WHERE c.set_id = ${share.set_id}::uuid
         RETURNING 1
       ), recorded AS (

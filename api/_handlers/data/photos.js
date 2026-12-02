@@ -61,7 +61,10 @@ export const PHOTO_GC_MIN_AGE_MS = 48 * 60 * 60 * 1000;
 export const PHOTO_GC_MAX_DELETES = 1000;
 const LIST_PAGES_MAX = 50;
 
-/** Какие из ключей ещё нужны: на них ссылается карточка пользователя или библиотеки. */
+/**
+ * Какие из ключей ещё нужны: на них ссылается карточка пользователя или библиотеки — лицом
+ * (image_url) или оборотом (back_image_url, plan/new/card_editor.md, Editor 3).
+ */
 export async function referencedKeys(sql, keys) {
   const used = new Set();
   for (let i = 0; i < keys.length; i += 1000) {
@@ -69,7 +72,9 @@ export async function referencedKeys(sql, keys) {
     const rows = await sql`
       SELECT k FROM unnest(${chunk}::text[]) AS k
       WHERE EXISTS (SELECT 1 FROM cards c WHERE c.image_url = k)
+         OR EXISTS (SELECT 1 FROM cards c WHERE c.back_image_url = k)
          OR EXISTS (SELECT 1 FROM library_cards lc WHERE lc.image_url = k)
+         OR EXISTS (SELECT 1 FROM library_cards lc WHERE lc.back_image_url = k)
     `;
     for (const r of rows) used.add(r.k);
   }
@@ -125,15 +130,18 @@ export async function photoGc(sql, { env = process.env, now = Date.now(), r2 } =
 /**
  * Жалоба на фото карточки → обычное обращение в поддержку (дашборд, «Мои обращения»).
  * В тексте — ключ: по нему админ удаляет фото у всех копий (adminRemovePhoto).
+ * side: 'back' — фото оборота; без него — лицо (старые клиенты).
  */
 export async function reportPhoto(sql, me, p, _user, env = process.env) {
   const cardId = uuid(p?.cardId, 'cardId');
-  const rows = await sql`SELECT front, image_url FROM cards WHERE id = ${cardId}::uuid`;
-  const key = rows[0]?.image_url;
+  const back = p?.side === 'back';
+  const rows =
+    await sql`SELECT front, image_url, back_image_url FROM cards WHERE id = ${cardId}::uuid`;
+  const key = back ? rows[0]?.back_image_url : rows[0]?.image_url;
   if (!isPhotoKey(key)) throw new HttpError(404, 'no_photo');
   const base = (env.R2_PUBLIC_URL || '').replace(/\/+$/, '');
   const message = [
-    `Жалоба на фото карточки «${String(rows[0].front).slice(0, 100)}»`,
+    `Жалоба на фото ${back ? 'оборота ' : ''}карточки «${String(rows[0].front).slice(0, 100)}»`,
     base ? `Фото: ${base}/${key}` : null,
     `Ключ: ${key}`,
   ]
@@ -154,8 +162,20 @@ export async function adminRemovePhoto(sql, me, p) {
   await assertAdmin(sql, me);
   const key = p?.key;
   if (!isPhotoKey(key)) throw new HttpError(400, 'Invalid key');
-  const cards = await sql`UPDATE cards SET image_url = NULL WHERE image_url = ${key} RETURNING id`;
-  const library =
-    await sql`UPDATE library_cards SET image_url = NULL WHERE image_url = ${key} RETURNING id`;
+  // Ключ может стоять на любой стороне: один файл не бывает и лицом, и оборотом, но проверяем обе
+  const cards = await sql`
+    UPDATE cards
+    SET image_url = CASE WHEN image_url = ${key} THEN NULL ELSE image_url END,
+        back_image_url = CASE WHEN back_image_url = ${key} THEN NULL ELSE back_image_url END
+    WHERE image_url = ${key} OR back_image_url = ${key}
+    RETURNING id
+  `;
+  const library = await sql`
+    UPDATE library_cards
+    SET image_url = CASE WHEN image_url = ${key} THEN NULL ELSE image_url END,
+        back_image_url = CASE WHEN back_image_url = ${key} THEN NULL ELSE back_image_url END
+    WHERE image_url = ${key} OR back_image_url = ${key}
+    RETURNING id
+  `;
   return { cards: cards.length, library: library.length };
 }

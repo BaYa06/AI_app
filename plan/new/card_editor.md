@@ -101,7 +101,7 @@
 - [x] ✅ **Editor 2. API карточек** ([sets.js](../../api/_handlers/data/sets.js)): чтение отдаёт
   `backImage`; `createCard`/batch пишут `back_image_url` из `backImage` (`optPhotoKey`);
   `updateCard` — `backImage` (COALESCE) и флаг `removeBackImage`. Тесты в `api/__tests__`.
-- [ ] **Editor 3. Копии и уборщик.** share, импорт из библиотеки, книги, копия в курс
+- [x] ✅ **Editor 3. Копии и уборщик.** share, импорт из библиотеки, книги, копия в курс
   переносят `back_image_url`. Уборщик и «Удалить фото у всех копий» ([photos.js](../../api/_handlers/data/photos.js))
   учитывают обе колонки в `cards` и `library_cards` — **иначе уборщик удалит живые фото
   оборота**. Жалоба на фото: пункт для каждой стороны (передаётся `side`).
