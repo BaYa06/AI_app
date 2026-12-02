@@ -341,7 +341,7 @@ export function mapCardRow(card: any): Card {
     wordForm: card.word_form || undefined,
     wordType: card.word_type || undefined,
     frontImage: card.image_url,
-    backImage: undefined,
+    backImage: card.back_image_url || undefined,
     frontAudio: card.audio_url,
     backAudio: undefined,
     createdAt: new Date(card.created_at).getTime(),

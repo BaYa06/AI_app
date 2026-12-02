@@ -166,12 +166,13 @@ export const useCardsStore = create<CardsState & CardsActions>()(
     },
 
     updateCard: (cardId, input) => {
-      const { removeImage, ...fields } = input;
+      const { removeImage, removeBackImage, ...fields } = input;
       set((state) => {
         const card = state.cards[cardId];
         if (card) {
           Object.assign(card, fields, { updatedAt: Date.now() });
           if (removeImage) card.frontImage = undefined;
+          if (removeBackImage) card.backImage = undefined;
         }
       });
 

@@ -90,6 +90,8 @@ export interface UpdateCardInput {
   /** Убрать фото с карточки (plan/new/card_photos.md, Photo 3) */
   removeImage?: boolean;
   backImage?: string;
+  /** Убрать фото оборота (plan/new/card_editor.md, Editor 4) */
+  removeBackImage?: boolean;
   frontAudio?: string;
   backAudio?: string;
 }

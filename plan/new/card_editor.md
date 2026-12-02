@@ -108,7 +108,7 @@
 
 ### Этап 2. Клиент: фото оборота
 
-- [ ] **Editor 4. Данные.** Маппинг `backImage` в [neon/core.ts](../../src/services/neon/core.ts)
+- [x] ✅ **Editor 4. Данные.** Маппинг `backImage` в [neon/core.ts](../../src/services/neon/core.ts)
   и сторе карточек; `removeBackImage` в `updateCard`.
 - [ ] **Editor 5. Очередь загрузки** ([cardPhotoQueue](../../src/store/cardPhotoQueue.ts)):
   в задаче `side: 'front' | 'back'` (нет поля → `front`, старые задачи в очереди не ломаются);
