@@ -4,8 +4,7 @@
 //
 //  Как в последних версиях (plan/done/liquid_glass.md, Glass 0 и 7): на iOS 26 меню и лист
 //  системные — со стеклом и плавной пружиной.
-//  - ShareMenuButton — кнопка «…» с UIMenu (showsMenuAsPrimaryAction). Пункты приходят из JS,
-//    выбор — событием onSelect { id }.
+//  - Кнопка «…» с UIMenu — общий NativeMenuButton.swift (plan/new/card_editor.md, Editor 13).
 //  - ShareReportSheetModule.present(options) → Promise { reason, comment } | null — лист
 //    UISheetPresentationController с содержимым на SwiftUI (по образцу StudyModeSheet.swift).
 //  Подтверждение блокировки — Alert.alert из JS: на iOS это и есть системный UIAlertController.
@@ -13,64 +12,6 @@
 
 import SwiftUI
 import UIKit
-
-// MARK: - Меню «…»
-
-// Имя для Objective-C обязательно: без @objc(…) класс в рантайме называется FlashcardsApp.ShareMenuButton,
-// и RCT_EXTERN_MODULE в ShareSetActions.m не находит его при линковке
-@objc(ShareMenuButton)
-class ShareMenuButton: RCTView {
-  /// [{ id, title, subtitle?, symbol?, destructive? }]
-  @objc var items: NSArray = [] { didSet { rebuildMenu() } }
-  @objc var menuTitle: NSString = "" { didSet { rebuildMenu() } }
-  @objc var tint: UIColor? { didSet { button.tintColor = tint } }
-  @objc var onSelect: RCTDirectEventBlock?
-
-  private let button = UIButton(type: .system)
-
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
-    button.setImage(UIImage(systemName: "ellipsis", withConfiguration: config), for: .normal)
-    button.showsMenuAsPrimaryAction = true
-    button.accessibilityLabel = "Ещё"
-    button.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(button)
-    NSLayoutConstraint.activate([
-      button.leadingAnchor.constraint(equalTo: leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: trailingAnchor),
-      button.topAnchor.constraint(equalTo: topAnchor),
-      button.bottomAnchor.constraint(equalTo: bottomAnchor),
-    ])
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  private func rebuildMenu() {
-    let actions: [UIMenuElement] = items.compactMap { $0 as? NSDictionary }.map { item in
-      let id = item["id"] as? String ?? ""
-      let image = (item["symbol"] as? String).flatMap { UIImage(systemName: $0) }
-      let destructive = item["destructive"] as? Bool ?? false
-      let action = UIAction(title: item["title"] as? String ?? "", image: image, attributes: destructive ? .destructive : []) { [weak self] _ in
-        self?.onSelect?(["id": id])
-      }
-      if let subtitle = item["subtitle"] as? String, !subtitle.isEmpty {
-        if #available(iOS 16.0, *) {
-          action.subtitle = subtitle
-        }
-      }
-      return action
-    }
-    button.menu = UIMenu(title: menuTitle as String, children: actions)
-  }
-}
-
-@objc(ShareMenuButtonManager)
-class ShareMenuButtonManager: RCTViewManager {
-  override func view() -> UIView! { ShareMenuButton() }
-
-  override static func requiresMainQueueSetup() -> Bool { true }
-}
 
 // MARK: - Лист жалобы
 

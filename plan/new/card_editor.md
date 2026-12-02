@@ -174,7 +174,7 @@ iOS 26, пружину и блики при нажатии. Весь экран 
 - [x] ✅ **Editor 12. Шапка редактора:** «Отмена», ⊕, «Сохранить» в одном `GlassContainer`
   через `ScreenHeader` (новый вариант текстовой кнопки-капсулы в шапке; на других экранах
   шапку не меняем). Заголовок по центру — без стекла.
-- [ ] **Editor 13. Swift: `NativeMenuButton`** — общий компонент меню на `UIButton` +
+- [x] ✅ **Editor 13. Swift: `NativeMenuButton`** — общий компонент меню на `UIButton` +
   `UIMenu` (`showsMenuAsPrimaryAction`) по образцу `ShareMenuButton`: пункты и SF Symbols
   приходят из JS, выбор — событием `onSelect { id }`, пункт может быть `destructive` и
   `disabled`. Меню фото в CardSideField на iOS идёт через него, на
