@@ -14,6 +14,10 @@ import { useCardsStore, useSetsStore, useThemeColors } from '@/store';
 import { Container, Text } from '@/components/common';
 import { Button, ScreenHeader, confirmDialog, toast } from '@/components/ui';
 import { CardSideField } from '@/components/cards/CardSideField';
+import {
+  CardEditorKeyboardBar,
+  cardEditorKeyboardBarId,
+} from '@/components/cards/CardEditorKeyboardBar';
 import type { PhotoMenuAction } from '@/components/cards/photoMenu';
 import { alpha, borderRadius, iconSize, spacing, config } from '@/constants';
 import type { RootStackScreenProps } from '@/types/navigation';
@@ -87,6 +91,8 @@ export function CardEditorScreen({ navigation, route }: Props) {
   const frontRef = useRef<TextInput>(null);
   const backRef = useRef<TextInput>(null);
   const exampleRef = useRef<TextInput>(null);
+  // Поле в фокусе — для панели над клавиатурой (Editor 14)
+  const [focused, setFocused] = useState<'front' | 'back' | 'example' | null>(null);
 
   // Read-only наборы (курсы учителя) не редактируются
   useEffect(() => {
@@ -343,6 +349,8 @@ export function CardEditorScreen({ navigation, route }: Props) {
           autoFocus={!isEditing}
           returnKeyType="next"
           onSubmitEditing={() => backRef.current?.focus()}
+          inputAccessoryViewID={cardEditorKeyboardBarId}
+          onFocus={() => setFocused('front')}
           photoSideLabel="слова"
           photo={form.frontPhoto}
           photoBusy={frontPicker.busy}
@@ -359,6 +367,8 @@ export function CardEditorScreen({ navigation, route }: Props) {
           hint={counterHint(form.back, maxCardBackLength)}
           returnKeyType="next"
           onSubmitEditing={() => exampleRef.current?.focus()}
+          inputAccessoryViewID={cardEditorKeyboardBarId}
+          onFocus={() => setFocused('back')}
           photoSideLabel="перевода"
           photo={form.backPhoto}
           photoBusy={backPicker.busy}
@@ -377,8 +387,44 @@ export function CardEditorScreen({ navigation, route }: Props) {
           minHeight={88}
           returnKeyType="done"
           onSubmitEditing={() => exampleRef.current?.blur()}
+          inputAccessoryViewID={cardEditorKeyboardBarId}
+          onFocus={() => setFocused('example')}
         />
       </ScrollView>
+
+      <CardEditorKeyboardBar
+        photo={
+          focused === 'front'
+            ? {
+                sideLabel: 'слова',
+                hasPhoto: !!form.frontPhoto,
+                busy: frontPicker.busy,
+                onSelect: onFrontPhoto,
+              }
+            : focused === 'back'
+              ? {
+                  sideLabel: 'перевода',
+                  hasPhoto: !!form.backPhoto,
+                  busy: backPicker.busy,
+                  onSelect: onBackPhoto,
+                }
+              : null
+        }
+        onPrev={
+          focused === 'back'
+            ? () => frontRef.current?.focus()
+            : focused === 'example'
+              ? () => backRef.current?.focus()
+              : null
+        }
+        onNext={
+          focused === 'front'
+            ? () => backRef.current?.focus()
+            : focused === 'back'
+              ? () => exampleRef.current?.focus()
+              : null
+        }
+      />
     </Container>
   );
 }
