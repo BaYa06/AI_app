@@ -8,7 +8,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_058';
+const SCHEMA_VERSION = 'schema_059';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1390,6 +1390,17 @@ async function applyMigrations(sql) {
     await sql`CREATE INDEX IF NOT EXISTS idx_library_cards_image_url ON library_cards (image_url) WHERE image_url IS NOT NULL`;
   } catch (e) {
     log.error('db-init', 'Migration 058_card_photos failed', e);
+  }
+
+  // Migration 059: фото на обороте карточки (plan/new/card_editor.md, Editor 1).
+  // Тексты — как в database/migrations/059_card_back_photo.sql
+  try {
+    await sql`ALTER TABLE cards ADD COLUMN IF NOT EXISTS back_image_url TEXT`;
+    await sql`ALTER TABLE library_cards ADD COLUMN IF NOT EXISTS back_image_url TEXT`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_cards_back_image_url ON cards (back_image_url) WHERE back_image_url IS NOT NULL`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_library_cards_back_image_url ON library_cards (back_image_url) WHERE back_image_url IS NOT NULL`;
+  } catch (e) {
+    log.error('db-init', 'Migration 059_card_back_photo failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)
