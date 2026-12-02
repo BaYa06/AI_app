@@ -3,7 +3,7 @@
  * (Clean 8 — вынесено из StudyScreen.tsx без изменений разметки.)
  */
 import React from 'react';
-import { View, Pressable, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { View, Pressable, type LayoutChangeEvent } from 'react-native';
 import { useStudyStore, useThemeColors } from '@/store';
 import { Text } from '@/components/common';
 import { Snowflake } from 'lucide-react-native';
@@ -56,6 +56,8 @@ type Props = {
    */
   questionPhoto?: string;
   answerPhoto?: string;
+  /** Размер карточки по свободному месту на экране (layout.ts, cardSizeFor) */
+  size: { width: number; height: number };
 };
 
 export function FlashcardFace({
@@ -80,14 +82,14 @@ export function FlashcardFace({
   showSwipeHint,
   questionPhoto,
   answerPhoto,
+  size,
 }: Props) {
-  const { height: windowHeight } = useWindowDimensions();
   const withPhoto = hasCardPhoto(questionPhoto);
   // Оборот: своё фото — крупно над ответом; нет его — миниатюра фото вопроса, как раньше
   const withAnswerPhoto = hasCardPhoto(answerPhoto);
   const flakeColor = isNewYearSeason() ? alpha(colors.primary, 40) : null;
-  // Фото на лице — над словом; на маленьких экранах ниже, чтобы слову хватило места
-  const photoHeight = Math.max(140, Math.min(300, Math.round(windowHeight * 0.3)));
+  // Фото — над словом; на низкой карточке ниже, чтобы слову хватило места
+  const photoHeight = Math.max(140, Math.min(320, Math.round(size.height * 0.42)));
   return (
     <Pressable
       onPress={handleToggleCard}
@@ -97,7 +99,7 @@ export function FlashcardFace({
           ? `Ответ: ${answerText}. Нажми, чтобы перевернуть`
           : `${questionText}. Нажми, чтобы перевернуть`
       }
-      style={styles.cardWrapper}
+      style={[styles.cardWrapper, size]}
     >
       {/* Передняя сторона (вопрос) */}
       <ReAnimated.View
