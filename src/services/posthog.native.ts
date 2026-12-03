@@ -6,12 +6,14 @@
  * и необработанные JS-ошибки. Нативные падения по-прежнему собирает Crashlytics.
  *
  * Записи сессий (posthog-react-native-session-replay):
- * — пока только в staging-сборке (REPLAY_ENVS); после проверки скрытия добавить 'production';
+ * — пока только в staging-сборке (REPLAY_ENVS) и только на iPhone (на Android запуск записи роняет
+ *   приложение); после проверки скрытия добавить 'production';
  * — пишем новых: до входа (первый запуск на устройстве) и первые NEW_USER_DAYS дней после
  *   регистрации, остальных — REPLAY_SHARE % по UUID (один и тот же человек всегда в выборке или вне);
  * — поля ввода и картинки скрыты всегда, сеть и логи не пишем;
  * — на экранах с чужими или личными данными (SENSITIVE_SCREENS) запись на паузе.
  */
+import { Platform } from 'react-native';
 import PostHog from 'posthog-react-native';
 import { APP_ENV_LABEL, POSTHOG_ENABLED, POSTHOG_HOST, POSTHOG_KEY } from '@/config/posthog';
 import { log } from '@/utils/logger';
@@ -30,7 +32,10 @@ const SENSITIVE_SCREENS =
 /** Уже входил на этом устройстве — до входа не пишем, решение после identify */
 const KNOWN_USER_KEY = 'posthog_known_user';
 
-const replayAllowed = REPLAY_ENVS.includes(APP_ENV_LABEL);
+// Android: запуск записи после входа роняет приложение (staging 2.2.3, Android 10 — вылет на
+// главной сразу после входа нового пользователя, ни одной записи с Android в PostHog). Пока пишем
+// только iPhone; вернуть Android после проверки на устройстве / обновления плагина записи.
+const replayAllowed = Platform.OS === 'ios' && REPLAY_ENVS.includes(APP_ENV_LABEL);
 let replayWanted = false;
 let onSensitiveScreen = false;
 let recording = false;
