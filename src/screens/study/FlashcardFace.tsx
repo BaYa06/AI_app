@@ -87,7 +87,7 @@ export function FlashcardFace({
   // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
   usePhotoBaseUrl();
   const withPhoto = hasCardPhoto(questionPhoto);
-  // Оборот: своё фото — крупно над ответом; нет его — миниатюра фото вопроса, как раньше
+  // Оборот показывает только своё фото; фото лица на обороте не повторяем
   const withAnswerPhoto = hasCardPhoto(answerPhoto);
   // Сторона из одной картинки (без слова) — фото на всю карточку вместо текста
   const questionPhotoOnly = withPhoto && !questionText.trim();
@@ -179,28 +179,14 @@ export function FlashcardFace({
           {flakeColor ? <CornerFlakes color={flakeColor} /> : null}
           {renderCardTop(() => handleSpeak(answerText, answerLang, questionText))}
 
-          {answerPhotoOnly ? null : withAnswerPhoto ? (
+          {withAnswerPhoto && !answerPhotoOnly && (
             <CardPhoto
               value={answerPhoto}
               height={photoHeight}
               accessibilityLabel={`Фото: ${answerText}`}
               style={styles.frontPhoto}
             />
-          ) : withPhoto ? (
-            <View style={styles.backPhotoRow}>
-              <CardPhoto value={questionPhoto} size={56} radius="m" accessibilityLabel={null} />
-              {questionText ? (
-                <Text
-                  variant="body"
-                  color="secondary"
-                  numberOfLines={2}
-                  style={styles.backPhotoWord}
-                >
-                  {questionText}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
+          )}
 
           {answerPhotoOnly ? (
             <CardPhoto

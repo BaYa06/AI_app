@@ -99,21 +99,12 @@ export const styles = StyleSheet.create({
   cardBottom: {
     paddingTop: spacing.l,
   },
-  // Оборот с фото: миниатюра + вопрос (plan/new/card_photos.md, Photo 10)
   frontPhoto: {
     marginTop: spacing.s,
   },
   // Сторона из одной картинки — фото на всю карточку
   fullPhoto: {
     marginTop: spacing.s,
-  },
-  backPhotoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.s,
-  },
-  backPhotoWord: {
-    flex: 1,
   },
 
   // Bottom panel
