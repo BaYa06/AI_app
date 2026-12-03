@@ -19,6 +19,10 @@ buildscript {
         // Версия явно: без неё берётся Kotlin 1.8.0 из RN 0.73, а он не читает библиотеки,
         // собранные Kotlin 2.0 (posthog-android) — сборка Android падала.
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
+        // Firebase на Android: Crashlytics (нативные падения + NDK). Подключаются в app/build.gradle,
+        // только если есть android/app/google-services.json.
+        classpath("com.google.gms:google-services:4.4.2")
+        classpath("com.google.firebase:firebase-crashlytics-gradle:3.0.2")
     }
 }
 

@@ -169,3 +169,11 @@ if (cliAndroidGradle.exists()) {
 } else {
     logger.warn("native_modules.gradle not found at ${cliAndroidGradle}. Skipping autolink configuration.")
 }
+
+// Firebase (Crashlytics) — только когда есть google-services.json (Firebase Console → проект →
+// Android-приложение com.baiirbek.flashly). Без файла сборка идёт как раньше, отчётов нет.
+// Один файл на staging и рабочую сборку: пакет один, падения различает метка app_env.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+    apply plugin: "com.google.firebase.crashlytics"
+}
