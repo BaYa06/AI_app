@@ -103,6 +103,10 @@ export const styles = StyleSheet.create({
   frontPhoto: {
     marginTop: spacing.s,
   },
+  // Сторона из одной картинки — фото на всю карточку
+  fullPhoto: {
+    marginTop: spacing.s,
+  },
   backPhotoRow: {
     flexDirection: 'row',
     alignItems: 'center',

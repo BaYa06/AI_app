@@ -9,6 +9,7 @@ import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
 import { alpha, spacing } from '@/constants';
 import { CardPhoto, hasCardPhoto, usePhotoBaseUrl } from '@/components/ui';
+import { cardFront, cardBack } from '@/utils/cardText';
 import type { Card, ThemeMode } from '@/types';
 import { styles } from './styles';
 
@@ -35,10 +36,15 @@ export function CardPreviewModal({
   const withPhoto = !!previewCard && hasCardPhoto(previewCard.frontImage);
   // Фото оборота (plan/new/card_editor.md, Editor 6) — над переводом
   const withBackPhoto = !!previewCard && hasCardPhoto(previewCard.backImage);
+  const frontText = previewCard ? cardFront(previewCard) : '';
+  const backText = previewCard ? cardBack(previewCard) : '';
+  // Сторона из одной картинки (без слова) — фото крупнее, пустой строки текста нет
+  const frontPhotoOnly = withPhoto && !frontText.trim();
+  const backPhotoOnly = withBackPhoto && !backText.trim();
   const photo = withPhoto ? (
     <CardPhoto
       value={previewCard?.frontImage}
-      height={160}
+      height={frontPhotoOnly ? 260 : 160}
       accessibilityLabel={`Фото: ${previewCard?.frontText ?? ''}`}
       style={{ marginBottom: spacing.m }}
     />
@@ -46,7 +52,7 @@ export function CardPreviewModal({
   const backPhoto = withBackPhoto ? (
     <CardPhoto
       value={previewCard?.backImage}
-      height={120}
+      height={backPhotoOnly ? 220 : 120}
       accessibilityLabel={`Фото: ${previewCard?.backText ?? ''}`}
       style={{ alignSelf: 'stretch' }}
     />
@@ -103,29 +109,33 @@ export function CardPreviewModal({
             ]}
           >
             {photo}
-            <View style={styles.previewFrontSection}>
-              <Text
-                style={[styles.previewFrontText, { color: colors.textPrimary }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.6}
-                allowFontScaling={false}
-              >
-                {previewCard?.frontText ?? (previewCard as any)?.front}
-              </Text>
-            </View>
+            {frontPhotoOnly ? null : (
+              <View style={styles.previewFrontSection}>
+                <Text
+                  style={[styles.previewFrontText, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                  allowFontScaling={false}
+                >
+                  {frontText}
+                </Text>
+              </View>
+            )}
             <View style={[styles.previewDivider, { backgroundColor: colors.border }]} />
             <View style={styles.previewBackSection}>
               {backPhoto}
-              <Text
-                style={[styles.previewBackText, { color: colors.textSecondary }]}
-                numberOfLines={2}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-                allowFontScaling={false}
-              >
-                {previewCard?.backText ?? (previewCard as any)?.back}
-              </Text>
+              {backPhotoOnly ? null : (
+                <Text
+                  style={[styles.previewBackText, { color: colors.textSecondary }]}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                  allowFontScaling={false}
+                >
+                  {backText}
+                </Text>
+              )}
               {previewCard?.example ? (
                 <Text style={[styles.previewExample, { color: colors.textTertiary }]}>
                   {previewCard.example}
@@ -140,29 +150,33 @@ export function CardPreviewModal({
             style={[styles.previewCard, { borderColor: colors.border }]}
           >
             {photo}
-            <View style={styles.previewFrontSection}>
-              <Text
-                style={[styles.previewFrontText, { color: colors.textPrimary }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.6}
-                allowFontScaling={false}
-              >
-                {previewCard?.frontText ?? (previewCard as any)?.front}
-              </Text>
-            </View>
+            {frontPhotoOnly ? null : (
+              <View style={styles.previewFrontSection}>
+                <Text
+                  style={[styles.previewFrontText, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                  allowFontScaling={false}
+                >
+                  {frontText}
+                </Text>
+              </View>
+            )}
             <View style={[styles.previewDivider, { backgroundColor: colors.border }]} />
             <View style={styles.previewBackSection}>
               {backPhoto}
-              <Text
-                style={[styles.previewBackText, { color: colors.textSecondary }]}
-                numberOfLines={2}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-                allowFontScaling={false}
-              >
-                {previewCard?.backText ?? (previewCard as any)?.back}
-              </Text>
+              {backPhotoOnly ? null : (
+                <Text
+                  style={[styles.previewBackText, { color: colors.textSecondary }]}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                  allowFontScaling={false}
+                >
+                  {backText}
+                </Text>
+              )}
               {previewCard?.example ? (
                 <Text style={[styles.previewExample, { color: colors.textTertiary }]}>
                   {previewCard.example}

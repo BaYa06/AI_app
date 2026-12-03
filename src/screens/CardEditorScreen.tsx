@@ -158,7 +158,10 @@ export function CardEditorScreen({ navigation, route }: Props) {
     [backPicker]
   );
 
-  const canSave = form.front.trim().length > 0 && form.back.trim().length > 0;
+  // У каждой стороны — слово, фото или оба: карточку можно сделать из одной картинки
+  const frontFilled = form.front.trim().length > 0 || !!form.frontPhoto;
+  const backFilled = form.back.trim().length > 0 || !!form.backPhoto;
+  const canSave = frontFilled && backFilled;
   const dirty =
     form.front !== initial.front ||
     form.back !== initial.back ||
@@ -173,20 +176,26 @@ export function CardEditorScreen({ navigation, route }: Props) {
     ? `Перевод на ${LANGUAGE_LABELS[cardSet.languageTo] || cardSet.languageTo}`
     : 'Перевод';
 
-  /** Новая карточка из формы; false — не заполнены слово или перевод */
-  const createFromForm = useCallback((): boolean => {
-    if (!form.front.trim()) {
+  /** Стороны без слова и без фото: сказать, что добавить, и поставить курсор; false — не заполнено */
+  const checkFilled = useCallback((): boolean => {
+    if (!frontFilled) {
       triggerHaptic('notificationError');
-      toast.error('Введи слово');
+      toast.error('Добавь слово или фото');
       frontRef.current?.focus();
       return false;
     }
-    if (!form.back.trim()) {
+    if (!backFilled) {
       triggerHaptic('notificationError');
-      toast.error('Введи перевод');
+      toast.error('Добавь перевод или фото');
       backRef.current?.focus();
       return false;
     }
+    return true;
+  }, [frontFilled, backFilled]);
+
+  /** Новая карточка из формы; false — у стороны нет ни слова, ни фото */
+  const createFromForm = useCallback((): boolean => {
+    if (!checkFilled()) return false;
     addCard({
       setId,
       frontText: form.front.trim(),
@@ -198,17 +207,14 @@ export function CardEditorScreen({ navigation, route }: Props) {
     incrementCardCount(setId);
     afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
     return true;
-  }, [form, setId, addCard, incrementCardCount, navigation]);
+  }, [form, setId, addCard, incrementCardCount, navigation, checkFilled]);
 
   const handleSave = useCallback(() => {
     if (isSaving) return;
     setIsSaving(true);
     try {
       if (isEditing && cardId) {
-        if (!form.front.trim() || !form.back.trim()) {
-          toast.error(form.front.trim() ? 'Введи перевод' : 'Введи слово');
-          return;
-        }
+        if (!checkFilled()) return;
         updateCard(cardId, {
           frontText: form.front.trim(),
           backText: form.back.trim(),
@@ -227,7 +233,17 @@ export function CardEditorScreen({ navigation, route }: Props) {
     } finally {
       setIsSaving(false);
     }
-  }, [isSaving, isEditing, cardId, form, initial, updateCard, createFromForm, navigation]);
+  }, [
+    isSaving,
+    isEditing,
+    cardId,
+    form,
+    initial,
+    updateCard,
+    createFromForm,
+    checkFilled,
+    navigation,
+  ]);
 
   // ⊕ — сохранить и сразу новая карточка в тот же набор
   const handleSaveAndNew = useCallback(() => {
