@@ -213,4 +213,58 @@ describe('SyncQueueService', () => {
     await flush();
     expect(failures).toEqual([{ type: 'createSet', retries: 1, dropped: true }]);
   });
+
+  it('отказ сервера навсегда (проверка rejection) снимает задачу сразу и пускает следующие', async () => {
+    const svc = freshService();
+    const failures: unknown[] = [];
+    svc.onTaskFailed((f) => failures.push(f));
+    const rejected = jest.fn(async (_p: unknown) => false);
+    const next = jest.fn(async (_p: unknown) => true);
+    svc.registerExecutor('createSet', rejected);
+    svc.registerExecutor('createCard', next);
+    svc.setRejectionCheck((type) => type === 'createSet');
+    svc.enqueue('createSet', { id: 'foreign-set' });
+    svc.enqueue('createCard', { id: 'c1' });
+    await flush();
+    expect(rejected).toHaveBeenCalledTimes(1); // без повторов через 1/3/10 с
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(svc.pendingCount).toBe(0);
+    expect(failures).toEqual([{ type: 'createSet', retries: 1, dropped: true }]);
+  });
+
+  it('временная ошибка (проверка rejection = false) — повторы как раньше', async () => {
+    const svc = freshService();
+    const fail = jest.fn(async (_p: unknown) => false);
+    svc.registerExecutor('createSet', fail);
+    svc.setRejectionCheck(() => false);
+    svc.enqueue('createSet', { id: 's1' });
+    await flush(1000 + 3000 + 10000);
+    expect(fail).toHaveBeenCalledTimes(4);
+    expect(svc.pendingCount).toBe(1);
+  });
+
+  it('пока голова очереди не проходит, фото уходит, а обычные задачи ждут', async () => {
+    const svc = freshService();
+    const stuck = jest.fn(async (_p: unknown) => false);
+    const photo = jest.fn(async (p: any) => {
+      p.key = 'p/x.jpg';
+      return p.ok === true;
+    });
+    const ordinary = jest.fn(async (_p: unknown) => true);
+    svc.registerExecutor('createSet', stuck);
+    svc.registerExecutor('uploadCardPhoto', photo, { independent: true });
+    svc.registerExecutor('updateCard', ordinary);
+    svc.enqueue('createSet', { id: 's1' }, 1);
+    svc.enqueue('uploadCardPhoto', { cardId: 'c1', ok: true });
+    svc.enqueue('uploadCardPhoto', { cardId: 'c2', ok: false });
+    svc.enqueue('updateCard', { id: 'c3' });
+    await flush(1000);
+    expect(ordinary).not.toHaveBeenCalled();
+    expect(photo).toHaveBeenCalledTimes(2);
+    // Удачное фото ушло, неудачное осталось на месте — с дописанным ключом в сохранённой очереди
+    expect(svc.pendingCount).toBe(3);
+    const saved = mockStored as Array<{ type: string; payload: any }>;
+    expect(saved.map((t) => t.type)).toEqual(['createSet', 'uploadCardPhoto', 'updateCard']);
+    expect(saved[1].payload).toEqual({ cardId: 'c2', ok: false, key: 'p/x.jpg' });
+  });
 });

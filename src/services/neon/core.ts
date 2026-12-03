@@ -141,13 +141,25 @@ export interface DataApiFailure {
   /** HTTP-код; 0 — ответа не было (сеть/таймаут), -1 — нет сессии */
   status: number;
   error: string;
+  /** Когда случился отказ (мс) — очередь учитывает только отказы своей попытки */
+  at: number;
 }
 let lastDataApiFailure: DataApiFailure | null = null;
 export function getLastDataApiFailure(): DataApiFailure | null {
   return lastDataApiFailure;
 }
 function noteFailure(action: string, status: number, error: unknown): void {
-  lastDataApiFailure = { action, status, error: String(error ?? '').slice(0, 120) };
+  lastDataApiFailure = { action, status, error: String(error ?? '').slice(0, 120), at: Date.now() };
+}
+
+/**
+ * Сервер отказал так, что повтор не поможет: нет прав (403 «Not your set»), записи нет (404),
+ * неверные данные (400, 422). Не окончательные: нет сессии (-1), сеть (0), 401 (сессия обновится),
+ * 408/429/5xx, и 400 «Unknown action» — сервер старше клиента, после его обновления задача пройдёт.
+ */
+export function isPermanentDataApiFailure(f: Pick<DataApiFailure, 'status' | 'error'>): boolean {
+  if (f.status === 400) return !isUnknownAction(f.status, f.error);
+  return f.status === 403 || f.status === 404 || f.status === 410 || f.status === 422;
 }
 
 /**

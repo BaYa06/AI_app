@@ -123,6 +123,10 @@ export async function runUploadCardPhoto(p: UploadCardPhotoPayload): Promise<boo
   return true;
 }
 
-SyncQueueService.registerExecutor('uploadCardPhoto', (p) =>
-  runUploadCardPhoto(p as UploadCardPhotoPayload)
+// Загрузка фото не зависит от задач перед ней: если очередь встала на чужом наборе, фото всё равно
+// уходит в R2 (ключ остаётся в задаче, запись в карточку — когда карточка дойдёт до сервера)
+SyncQueueService.registerExecutor(
+  'uploadCardPhoto',
+  (p) => runUploadCardPhoto(p as UploadCardPhotoPayload),
+  { independent: true }
 );

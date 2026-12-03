@@ -36,7 +36,12 @@ import { issueStarterSet, putStarterSetInStores } from '@/services/starterSetIss
 import { setWantsTeacher } from '@/services/joinTeacherCard';
 import { markTeacherStarted } from '@/services/teacherStart';
 import type { CourseInviteInfo } from '@/services/neon/courses';
-import { callDataApi, getLastDataApiFailure } from '@/services/neon/core';
+import {
+  callDataApi,
+  getLastDataApiFailure,
+  isPermanentDataApiFailure,
+} from '@/services/neon/core';
+import { API_BASE } from '@/config/apiBase';
 import { describeTeacherApiReason } from '@/utils/teacherApiErrors';
 import { CenterService, type CenterCodeResult } from '@/services/CenterService';
 import { openCenterBooks } from '@/components/study/centerSession';
@@ -163,6 +168,9 @@ export default function App() {
   // Здесь — чьи это данные (null — показывать нечего: первый запуск или выход из аккаунта).
   const cachedOwnerRef = useRef<string | null | undefined>(undefined);
   if (cachedOwnerRef.current === undefined) {
+    // Сборку сменили на другой сервер (TestFlight staging ↔ рабочий): данные и очередь на устройстве
+    // относятся к чужой базе — их id новый сервер не знает. Сбрасываем, данные придут с сервера.
+    DatabaseService.dropCacheIfServerChanged(API_BASE);
     cachedOwnerRef.current = DatabaseService.hydrateFromCache();
     // Данные на экране уже этого пользователя: handleSession не должен их очищать и грузить заново
     // (свежие данные подтянет init → loadAll). Другой пользователь — перезагрузка как обычно.
@@ -222,6 +230,11 @@ export default function App() {
       SyncQueueService.onTaskFailed((f) => {
         const api = getLastDataApiFailure();
         Analytics.syncTaskFailed({ ...f, ...api });
+      });
+      // Сервер отказал этой задаче навсегда (403 «Not your set», 404) — снять её, а не держать очередь
+      SyncQueueService.setRejectionCheck((type, since) => {
+        const api = getLastDataApiFailure();
+        return !!api && api.action === type && api.at >= since && isPermanentDataApiFailure(api);
       });
       SyncQueueService.init();
       try {

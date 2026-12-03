@@ -23,6 +23,20 @@ interface SyncTask {
 
 type TaskExecutor = (payload: unknown) => Promise<boolean>;
 
+interface ExecutorOptions {
+  /**
+   * Задача не зависит от тех, что стоят перед ней (загрузка фото в R2): если очередь встала на
+   * чужой задаче, такие задачи всё равно пробуют по одному разу — фото не ждут чужой набор.
+   */
+  independent?: boolean;
+}
+
+/**
+ * Сервер окончательно отказал задаче (403 «Not your set», 404…) — повтор не поможет.
+ * since — начало попытки: учитывать только отказы, случившиеся после него.
+ */
+type RejectionCheck = (taskType: string, since: number) => boolean;
+
 /** Задача не прошла: сколько раз уже пробовали и снята ли она (для аналитики) */
 export interface SyncTaskFailure {
   type: string;
@@ -42,7 +56,17 @@ let isProcessing = false;
 let onlineListener: (() => void) | null = null;
 let queueLoaded = false;
 let failureListener: FailureListener | null = null;
+let rejectionCheck: RejectionCheck | null = null;
 const executors: Record<string, TaskExecutor> = {};
+const independentTypes = new Set<string>();
+
+function isRejected(type: string, since: number): boolean {
+  try {
+    return rejectionCheck?.(type, since) === true;
+  } catch {
+    return false;
+  }
+}
 
 function reportFailure(failure: SyncTaskFailure): void {
   try {
@@ -99,9 +123,10 @@ function isOnline(): boolean {
 }
 
 /**
- * Обработать одну задачу с retry
+ * Обработать одну задачу с retry.
+ * 'rejected' — сервер окончательно отказал (повторы не помогут): задачу снимаем сразу.
  */
-async function executeTask(task: SyncTask): Promise<boolean> {
+async function executeTask(task: SyncTask): Promise<boolean | 'rejected'> {
   const executor = executors[task.type];
   if (!executor) {
     log.warn('SyncQueue', `No executor for type: ${task.type}`);
@@ -109,12 +134,14 @@ async function executeTask(task: SyncTask): Promise<boolean> {
   }
 
   for (let attempt = 0; attempt <= task.maxRetries; attempt++) {
+    const startedAt = Date.now();
     try {
       const ok = await executor(task.payload);
       if (ok) return true;
     } catch (error) {
       // Ошибка сети или сервера
     }
+    if (isRejected(task.type, startedAt)) return 'rejected';
 
     // Если не последняя попытка — ждём
     if (attempt < task.maxRetries) {
@@ -127,6 +154,25 @@ async function executeTask(task: SyncTask): Promise<boolean> {
 }
 
 /**
+ * Очередь встала на задаче, которая пока не проходит: независимые задачи за ней (фото) пробуем по
+ * одному разу без пауз. Удалась — убираем; нет — остаётся на своём месте до следующего прохода.
+ */
+async function runIndependentTasks(): Promise<void> {
+  const waiting = queue.slice(1).filter((t) => independentTypes.has(t.type));
+  for (const task of waiting) {
+    let ok = false;
+    try {
+      ok = (await executors[task.type]?.(task.payload)) === true;
+    } catch {
+      ok = false;
+    }
+    if (ok) queue = queue.filter((t) => t.id !== task.id);
+  }
+  // Исполнитель мог дописать в задачу результат (ключ загруженного фото) — сохраняем и его
+  persistQueue();
+}
+
+/**
  * Обработать всю очередь
  */
 async function processQueue(): Promise<void> {
@@ -135,11 +181,18 @@ async function processQueue(): Promise<void> {
 
   while (queue.length > 0 && isOnline()) {
     const task = queue[0];
-    const success = await executeTask(task);
+    const result = await executeTask(task);
 
-    if (success) {
+    if (result === true) {
       queue.shift();
       persistQueue();
+    } else if (result === 'rejected') {
+      // Сервер отказал навсегда (чужой набор, нет такой записи) — задача не должна держать очередь
+      task.retries++;
+      log.warn('SyncQueue', `Dropping task rejected by server: ${task.type}`, task.id);
+      queue.shift();
+      persistQueue();
+      reportFailure({ type: task.type, retries: task.retries, dropped: true });
     } else {
       // Не удалось выполнить — задача остаётся в очереди,
       // увеличиваем retries для отслеживания
@@ -153,6 +206,7 @@ async function processQueue(): Promise<void> {
       } else {
         persistQueue();
         reportFailure({ type: task.type, retries: task.retries, dropped: false });
+        await runIndependentTasks();
         // Прерываем обработку, попробуем позже
         break;
       }
@@ -190,8 +244,15 @@ export const SyncQueueService = {
   /**
    * Зарегистрировать исполнитель для типа задачи
    */
-  registerExecutor(type: string, executor: TaskExecutor): void {
+  registerExecutor(type: string, executor: TaskExecutor, options: ExecutorOptions = {}): void {
     executors[type] = executor;
+    if (options.independent) independentTypes.add(type);
+    else independentTypes.delete(type);
+  },
+
+  /** Как узнать, что сервер отказал задаче навсегда (App: последний отказ api/data) */
+  setRejectionCheck(check: RejectionCheck | null): void {
+    rejectionCheck = check;
   },
 
   /**

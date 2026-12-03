@@ -159,6 +159,9 @@ import { CACHE_OWNER_KEY, writeCache } from './localCache';
 import { log } from '@/utils/logger';
 export { CACHE_OWNER_KEY };
 
+/** Адрес API, с которым синхронизированы данные на устройстве */
+const CACHE_SERVER_KEY = 'cache_server';
+
 /**
  * Database Service для сохранения и загрузки данных
  */
@@ -171,6 +174,32 @@ export const DatabaseService = {
    * сервера (loadAll потом заменит их свежими). Возвращает id их владельца или null, если показывать
    * нечего (первый запуск, выход из аккаунта).
    */
+  /**
+   * Данные на устройстве (наборы, карточки, курсы, очередь отправки) принадлежат одному серверу.
+   * Если сборка теперь ходит на другой (staging ↔ рабочий: у сборок TestFlight один bundle ID, и
+   * установка одной поверх другой сохраняет данные), id из кэша новому серверу чужие — очередь
+   * встаёт на «Not your set». Сбрасываем такие данные; true — сбросили.
+   * Первый запуск с этой проверкой (сервер ещё не записан) ничего не удаляет — только запоминает.
+   */
+  dropCacheIfServerChanged(server: string): boolean {
+    const prev = StorageService.getString(CACHE_SERVER_KEY);
+    if (prev === server) return false;
+    StorageService.setString(CACHE_SERVER_KEY, server);
+    if (!prev) return false;
+    log.warn('Database', 'API server changed — dropping local cache and sync queue', prev, server);
+    StorageService.deleteMultiple([
+      STORAGE_KEYS.SETS,
+      STORAGE_KEYS.CARDS,
+      STORAGE_KEYS.COURSES,
+      STORAGE_KEYS.REVIEW_LOGS,
+      STORAGE_KEYS.SYNC_QUEUE,
+      STORAGE_KEYS.LAST_SYNC,
+      STORAGE_KEYS.PHOTO_PENDING,
+      CACHE_OWNER_KEY,
+    ]);
+    return true;
+  },
+
   hydrateFromCache(): string | null {
     try {
       const owner = StorageService.getString(CACHE_OWNER_KEY);
