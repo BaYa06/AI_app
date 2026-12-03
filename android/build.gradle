@@ -21,3 +21,12 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Kotlin 1.9 (наш компилятор, RN 0.73) не читает библиотеки, собранные Kotlin 2.1:
+// posthog-android 3.40 тянет kotlin-stdlib 2.1.10. Код при этом совместим, мешает только
+// проверка версии метаданных — отключаем её. Убрать после обновления RN (plan/new/rn_upgrade.md).
+subprojects {
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        kotlinOptions.freeCompilerArgs += ["-Xskip-metadata-version-check"]
+    }
+}
