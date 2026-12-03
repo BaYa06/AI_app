@@ -6,12 +6,10 @@ import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { View, ScrollView, TextInput, Pressable, Alert, Animated, Platform } from 'react-native';
 import { useSetsStore, useCardsStore, useThemeColors, useCoursesStore } from '@/store';
 import { Text } from '@/components/common';
-import { iconSize } from '@/constants';
 import { Button, toast, useScreenBottomInset } from '@/components/ui';
 import type { RootStackScreenProps } from '@/types/navigation';
 import type { SetCategory, SetKind } from '@/types';
 import { SetKindPicker } from '@/components/cards/SetKindPicker';
-import { ArrowLeftRight } from 'lucide-react-native';
 import { LibraryService, ShareService, Analytics } from '@/services';
 import { getSession } from '@/services/auth/session';
 import { describeError } from '@/utils/userErrors';
@@ -22,14 +20,12 @@ import { log } from '@/utils/logger';
 import { styles } from './setEditor/styles';
 import {
   CATEGORY_OPTIONS,
-  SOURCE_LANGUAGES,
-  TARGET_LANGUAGES,
   DESCRIPTION_LIMIT,
   LANG_CODE_TO_LABEL,
   LANG_LABEL_TO_CODE,
 } from './setEditor/options';
 import { SelectPill } from './setEditor/SelectPill';
-import { LanguageDropdown } from './setEditor/LanguageDropdown';
+import { LanguagePairPicker } from './setEditor/LanguagePairPicker';
 import { CourseDropdown } from './setEditor/CourseDropdown';
 import { ShareSection } from './setEditor/ShareSection';
 import { PublishSection } from './setEditor/PublishSection';
@@ -89,8 +85,6 @@ export function SetEditorScreen({ navigation, route }: Props) {
   const [kind, setKind] = useState<SetKind | undefined>(undefined);
   const [sourceLanguage, setSourceLanguage] = useState('');
   const [targetLanguage, setTargetLanguage] = useState('');
-  const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
-  const [targetPickerOpen, setTargetPickerOpen] = useState(false);
   const [coursePickerOpen, setCoursePickerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
@@ -223,32 +217,14 @@ export function SetEditorScreen({ navigation, route }: Props) {
   const toggleCoursePicker = useCallback(() => {
     if (isReadOnly) return;
     setCoursePickerOpen((open) => !open);
-    setSourcePickerOpen(false);
-    setTargetPickerOpen(false);
-  }, [isReadOnly]);
-
-  const toggleSourcePicker = useCallback(() => {
-    if (isReadOnly) return;
-    setSourcePickerOpen((open) => !open);
-    setTargetPickerOpen(false);
-    setCoursePickerOpen(false);
-  }, [isReadOnly]);
-
-  const toggleTargetPicker = useCallback(() => {
-    if (isReadOnly) return;
-    setTargetPickerOpen((open) => !open);
-    setSourcePickerOpen(false);
-    setCoursePickerOpen(false);
   }, [isReadOnly]);
 
   const handleSelectSourceLanguage = useCallback((lang: string) => {
     setSourceLanguage(lang);
-    setSourcePickerOpen(false);
   }, []);
 
   const handleSelectTargetLanguage = useCallback((lang: string) => {
     setTargetLanguage(lang);
-    setTargetPickerOpen(false);
   }, []);
 
   const swapLanguages = useCallback(() => {
@@ -257,8 +233,6 @@ export function SetEditorScreen({ navigation, route }: Props) {
       setTargetLanguage(prevSource);
       return targetLanguage;
     });
-    setSourcePickerOpen(false);
-    setTargetPickerOpen(false);
   }, [targetLanguage, isReadOnly]);
 
   const closeSheet = useCallback(() => {
@@ -578,57 +552,17 @@ export function SetEditorScreen({ navigation, route }: Props) {
             <Text variant="label" color="primary" style={styles.fieldLabel}>
               Языки <Text style={{ color: colors.error }}>*</Text>
             </Text>
-            <View style={styles.languageRow}>
-              <View style={styles.languageSelectWrapper}>
-                <SelectPill
-                  label={sourceLanguage}
-                  placeholder={isSubject ? 'Язык вопросов' : 'Язык слов'}
-                  onPress={toggleSourcePicker}
-                  isOpen={sourcePickerOpen}
-                  hasError={languageError && !sourceLanguage}
-                  colors={colors}
-                />
-                {sourcePickerOpen && (
-                  <LanguageDropdown
-                    options={SOURCE_LANGUAGES}
-                    selected={sourceLanguage}
-                    onSelect={handleSelectSourceLanguage}
-                    colors={colors}
-                  />
-                )}
-              </View>
-
-              <Pressable
-                onPress={swapLanguages}
-                accessibilityRole="button"
-                accessibilityLabel="Поменять языки местами"
-                style={[
-                  styles.swapButton,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <ArrowLeftRight size={iconSize.s} color={colors.primary} />
-              </Pressable>
-
-              <View style={styles.languageSelectWrapper}>
-                <SelectPill
-                  label={targetLanguage}
-                  placeholder={isSubject ? 'Язык ответов' : 'Язык перевода'}
-                  onPress={toggleTargetPicker}
-                  isOpen={targetPickerOpen}
-                  hasError={languageError && !targetLanguage}
-                  colors={colors}
-                />
-                {targetPickerOpen && (
-                  <LanguageDropdown
-                    options={TARGET_LANGUAGES}
-                    selected={targetLanguage}
-                    onSelect={handleSelectTargetLanguage}
-                    colors={colors}
-                  />
-                )}
-              </View>
-            </View>
+            <LanguagePairPicker
+              source={sourceLanguage}
+              target={targetLanguage}
+              onSelectSource={handleSelectSourceLanguage}
+              onSelectTarget={handleSelectTargetLanguage}
+              onSwap={swapLanguages}
+              sourceCaption={isSubject ? 'Язык вопросов' : 'Язык слов'}
+              targetCaption={isSubject ? 'Язык ответов' : 'Язык перевода'}
+              hasError={languageError}
+              disabled={isReadOnly}
+            />
             <Text
               variant="caption"
               color={languageError ? 'error' : 'tertiary'}
@@ -662,8 +596,6 @@ export function SetEditorScreen({ navigation, route }: Props) {
                   onSelect={(value) => {
                     setCourseId(value);
                     setCoursePickerOpen(false);
-                    setSourcePickerOpen(false);
-                    setTargetPickerOpen(false);
                   }}
                   colors={colors}
                 />
