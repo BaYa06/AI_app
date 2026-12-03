@@ -6,12 +6,12 @@
  * (режим выглядит как без фото, правило 10). Размеры задаёт экран: `height` (ширина — по
  * контейнеру) или `size` (квадрат, миниатюры).
  */
-import React, { memo, useState } from 'react';
+import React, { memo, useState, useSyncExternalStore } from 'react';
 import { Image, View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { useThemeColors } from '@/store';
 import { borderRadius as radii } from '@/constants';
 import { CARD_PHOTOS_ENABLED } from '@/config/features';
-import { photoUrl } from '@/services/photos';
+import { getPhotoBaseUrl, photoUrl, subscribePhotoBaseUrl } from '@/services/photos';
 
 export interface CardPhotoProps {
   /** Значение frontImage карточки */
@@ -30,6 +30,15 @@ export interface CardPhotoProps {
   style?: StyleProp<ViewStyle>;
 }
 
+/**
+ * Адрес бакета фото. Приходит с сервера (запуск, загрузка фото) и может прийти, когда экран уже
+ * открыт: компонент, вызвавший хук, перерисуется — фото появится сразу, без перехода на другой экран.
+ * Вызывать там, где решают, показывать ли фото (hasCardPhoto, photoUrl).
+ */
+export function usePhotoBaseUrl(): string | null {
+  return useSyncExternalStore(subscribePhotoBaseUrl, getPhotoBaseUrl, getPhotoBaseUrl);
+}
+
 /** Есть ли что показать (для разметки экранов: место под фото резервируем только тогда) */
 export function hasCardPhoto(value: string | null | undefined): boolean {
   return CARD_PHOTOS_ENABLED && photoUrl(value) !== null;
@@ -46,6 +55,7 @@ export const CardPhoto = memo(function CardPhoto({
   style,
 }: CardPhotoProps) {
   const colors = useThemeColors();
+  usePhotoBaseUrl();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const uri = CARD_PHOTOS_ENABLED ? photoUrl(value) : null;
   if (!uri || uri === failedUri) return null;

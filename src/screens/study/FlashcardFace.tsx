@@ -10,7 +10,7 @@ import { Snowflake } from 'lucide-react-native';
 import { alpha, iconSize, spacing } from '@/constants';
 import { isNewYearSeason } from '@/utils/newYear';
 import { fitText, fitWordWithExample } from '@/utils/fitText';
-import { CardPhoto, hasCardPhoto } from '@/components/ui';
+import { CardPhoto, hasCardPhoto, usePhotoBaseUrl } from '@/components/ui';
 import ReAnimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { styles } from './styles';
 
@@ -84,6 +84,8 @@ export function FlashcardFace({
   answerPhoto,
   size,
 }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
   const withPhoto = hasCardPhoto(questionPhoto);
   // Оборот: своё фото — крупно над ответом; нет его — миниатюра фото вопроса, как раньше
   const withAnswerPhoto = hasCardPhoto(answerPhoto);

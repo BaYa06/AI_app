@@ -8,7 +8,7 @@ import { BlurView } from '@/utils/BlurView';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
 import { alpha, spacing } from '@/constants';
-import { CardPhoto, hasCardPhoto } from '@/components/ui';
+import { CardPhoto, hasCardPhoto, usePhotoBaseUrl } from '@/components/ui';
 import type { Card, ThemeMode } from '@/types';
 import { styles } from './styles';
 
@@ -30,6 +30,8 @@ export function CardPreviewModal({
   canReportPhoto = false,
   onReportPhoto,
 }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
   const withPhoto = !!previewCard && hasCardPhoto(previewCard.frontImage);
   // Фото оборота (plan/new/card_editor.md, Editor 6) — над переводом
   const withBackPhoto = !!previewCard && hasCardPhoto(previewCard.backImage);

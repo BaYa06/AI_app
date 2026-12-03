@@ -19,6 +19,7 @@ import {
   CardPhoto,
   Switch,
   hasCardPhoto,
+  usePhotoBaseUrl,
   prefetchCardPhotos,
   toast,
 } from '@/components/ui';
@@ -58,6 +59,8 @@ type SessionState = 'idle' | 'listening' | 'correct' | 'incorrect';
 type Props = RootStackScreenProps<'AudioLearning'>;
 
 export function AudioLearningScreen({ navigation, route }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
   const {
     setId,
     cardLimit,

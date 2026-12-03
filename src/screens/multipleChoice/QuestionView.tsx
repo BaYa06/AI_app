@@ -6,7 +6,7 @@ import React from 'react';
 import { View, Pressable } from 'react-native';
 import { Check, Volume2, X } from 'lucide-react-native';
 import { Text } from '@/components/common';
-import { Button, CardPhoto, hasCardPhoto } from '@/components/ui';
+import { Button, CardPhoto, hasCardPhoto, usePhotoBaseUrl } from '@/components/ui';
 import { useThemeColors } from '@/store';
 import { iconSize, alpha } from '@/constants';
 import { cardSpeechLangs, isCardSpeakable } from '@/utils/speech';
@@ -46,6 +46,8 @@ export function QuestionView({
   showResult,
   pictureQuestion = false,
 }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
   // Фото над словом — подсказка (Photo 11). Не в «На слух» (выдало бы ответ) и не когда
   // варианты сами картинки.
   const questionPhoto = !isListen && !pictureQuestion && hasCardPhoto(currentCard.frontImage);

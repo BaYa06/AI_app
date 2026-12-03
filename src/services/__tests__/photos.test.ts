@@ -60,6 +60,23 @@ describe('photoUrl', () => {
     });
   });
 
+  it('подписчики узнают о новом адресе бакета; тот же адрес повторно не будит', () => {
+    jest.isolateModules(() => {
+      const { setPhotoBaseUrl, subscribePhotoBaseUrl, getPhotoBaseUrl } = require('../photos');
+      const listener = jest.fn();
+      const unsubscribe = subscribePhotoBaseUrl(listener);
+      expect(getPhotoBaseUrl()).toBeNull();
+      setPhotoBaseUrl('https://pub-x.r2.dev');
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(getPhotoBaseUrl()).toBe('https://pub-x.r2.dev');
+      setPhotoBaseUrl('https://pub-x.r2.dev/');
+      expect(listener).toHaveBeenCalledTimes(1);
+      unsubscribe();
+      setPhotoBaseUrl('https://img.example.app');
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('локальные и внешние адреса — как есть, мусор — null', () => {
     const { photoUrl, isLocalPhoto } = require('../photos');
     expect(photoUrl('file:///docs/card-photos/a.jpg')).toBe('file:///docs/card-photos/a.jpg');

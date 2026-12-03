@@ -4,7 +4,7 @@
  */
 export type { IconComponent } from './types';
 export { Button } from './Button';
-export { CardPhoto, hasCardPhoto, prefetchCardPhotos } from './CardPhoto';
+export { CardPhoto, hasCardPhoto, prefetchCardPhotos, usePhotoBaseUrl } from './CardPhoto';
 export type { CardPhotoProps } from './CardPhoto';
 export type { ButtonProps, ButtonVariant } from './Button';
 export { ScreenHeader } from './ScreenHeader';

@@ -14,6 +14,7 @@ import {
   EmptyState,
   Switch,
   hasCardPhoto,
+  usePhotoBaseUrl,
   prefetchCardPhotos,
 } from '@/components/ui';
 import { StageLayout } from '@/components/study/StageLayout';
@@ -38,6 +39,8 @@ type Props = RootStackScreenProps<'Match'>;
 const MATCHED_DIM_OPACITY = 0.45;
 
 export function MatchScreen({ navigation, route }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
   const {
     setId,
     cardLimit,

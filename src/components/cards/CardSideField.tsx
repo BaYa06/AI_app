@@ -20,7 +20,13 @@ import {
 import { X } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
-import { CardPhoto, GlassView, hasCardPhoto, isGlassSupported } from '@/components/ui';
+import {
+  CardPhoto,
+  GlassView,
+  hasCardPhoto,
+  isGlassSupported,
+  usePhotoBaseUrl,
+} from '@/components/ui';
 import { borderRadius, iconSize, spacing, typography } from '@/constants';
 import { CARD_PHOTOS_ENABLED } from '@/config/features';
 import { CardPhotoMenu, type PhotoMenuAction } from './CardPhotoMenu';
@@ -74,6 +80,7 @@ export const CardSideField = memo(
     ref
   ) {
     const colors = useThemeColors();
+    usePhotoBaseUrl(); // адрес фото пришёл, пока редактор открыт — показать фото сразу
     const [focused, setFocused] = useState(false);
     const photos = CARD_PHOTOS_ENABLED && !!onPhotoAction;
     const withPhoto = photos && hasCardPhoto(photo);

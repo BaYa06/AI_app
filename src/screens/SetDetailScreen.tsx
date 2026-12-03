@@ -32,6 +32,7 @@ import {
   EmptyState,
   ProgressBar,
   hasCardPhoto,
+  usePhotoBaseUrl,
   confirmDialog,
   toast,
 } from '@/components/ui';
@@ -66,6 +67,8 @@ type Props = RootStackScreenProps<'SetDetail'>;
 type Filter = 'all' | 'mastered' | 'unmastered';
 
 export function SetDetailScreen({ navigation, route }: Props) {
+  // Адрес фото может прийти, пока экран открыт — миниатюры перерисуются (renderCard зависит от него)
+  const photoBaseUrl = usePhotoBaseUrl();
   const { setId } = route.params;
   const colors = useThemeColors();
   const theme = useSettingsStore((s) => s.resolvedTheme);
@@ -636,7 +639,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
         )}
       </Pressable>
     ),
-    [colors, handleEditCard, isReadOnly]
+    [colors, handleEditCard, isReadOnly, photoBaseUrl]
   );
 
   const keyExtractor = useCallback((item: Card) => item.id, []);

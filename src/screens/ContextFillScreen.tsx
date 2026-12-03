@@ -11,6 +11,7 @@ import {
   CardPhoto,
   ScreenHeader,
   hasCardPhoto,
+  usePhotoBaseUrl,
   prefetchCardPhotos,
   toast,
 } from '@/components/ui';
@@ -67,6 +68,8 @@ function blankWord(example: string, word: string, wordForm?: string): string {
 }
 
 export function ContextFillScreen({ navigation, route }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
   const { setId, cardLimit, dueCardIds, session } = route.params;
   const colors = useThemeColors();
 

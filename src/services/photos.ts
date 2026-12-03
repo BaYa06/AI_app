@@ -29,6 +29,20 @@ import { log } from '@/utils/logger';
 const PHOTO_KEY_RE = /^p\/[0-9a-f-]{36}\.jpg$/;
 
 let baseUrl: string | null | undefined;
+const baseUrlListeners = new Set<() => void>();
+
+/** Подписка на появление/смену адреса бакета — экраны с фото перерисуются сразу */
+export function subscribePhotoBaseUrl(listener: () => void): () => void {
+  baseUrlListeners.add(listener);
+  return () => {
+    baseUrlListeners.delete(listener);
+  };
+}
+
+/** Текущий адрес бакета (null — ещё неизвестен) */
+export function getPhotoBaseUrl(): string | null {
+  return readBaseUrl();
+}
 
 function readBaseUrl(): string | null {
   if (baseUrl === undefined) {
@@ -48,6 +62,7 @@ export function setPhotoBaseUrl(url: string | null | undefined): void {
   const clean = url.replace(/\/+$/, '');
   if (clean === readBaseUrl()) return;
   baseUrl = clean;
+  for (const listener of baseUrlListeners) listener();
   try {
     const st = storage();
     st?.svc.setString(st.key, clean);
