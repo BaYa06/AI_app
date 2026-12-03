@@ -3,7 +3,9 @@ buildscript {
         buildToolsVersion = "34.0.0"
         minSdkVersion = 24
         compileSdkVersion = 35
-        targetSdkVersion = 35
+        // Google Play требует targetSdk 36. compileSdk остаётся 35: AGP 8.1.1 (RN 0.73) с SDK 36
+        // не проверен, а для targetSdk он не обязан совпадать.
+        targetSdkVersion = 36
         ndkVersion = "25.1.8937393"
         kotlinVersion = "1.9.22"
     }
