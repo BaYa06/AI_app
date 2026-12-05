@@ -2,7 +2,8 @@
  * Нативные меню «…» и лист жалобы для набора по ссылке на iOS (plan/new/share_set.md, Share 6) —
  * ios/FlashcardsApp/ShareSetActions.swift. Как в последних версиях: UIMenu и
  * UISheetPresentationController, на iOS 26 — системное стекло.
- * Android, веб и сборки без нативного модуля — общий Sheet в SharedSetPreviewModal.
+ * Меню «…» на Android — PopupMenu того же NativeMenuButton (plan/new/android_native.md, Kotlin 4);
+ * лист жалобы на Android, веб и сборки без модуля — общий Sheet в SharedSetPreviewModal.
  */
 import React from 'react';
 import { NativeModules, Platform, processColor } from 'react-native';

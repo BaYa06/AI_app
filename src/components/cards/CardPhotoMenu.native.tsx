@@ -1,7 +1,9 @@
 /**
- * Меню фото стороны карточки на iOS (plan/new/card_editor.md, Editor 13): системное меню UIMenu
- * из иконки 🖼 — на iOS 26 со стеклом. Пока фото открывается (busy) — спиннер вместо кнопки.
- * Сборка без модуля NativeMenuButton — та же шторка, что на Android.
+ * Меню фото стороны карточки на телефоне: системное меню из иконки 🖼.
+ * iOS — UIMenu (plan/new/card_editor.md, Editor 13), на iOS 26 со стеклом;
+ * Android — PopupMenu (plan/new/android_native.md, Kotlin 4).
+ * Пока фото открывается (busy) — спиннер вместо кнопки.
+ * Сборка без нативного модуля — шторка, как в вебе.
  */
 import React, { memo } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
