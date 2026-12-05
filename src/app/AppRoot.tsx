@@ -3,7 +3,7 @@
  * (Clean 8 — перенесено из App.tsx без изменений.)
  */
 import { useEffect, useState } from 'react';
-import { Platform, View, StyleSheet, StatusBar } from 'react-native';
+import { Platform, View, StyleSheet, StatusBar, NativeModules } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppNavigator } from '@/navigation';
 import { LoadingSplash, SPLASH_BACKGROUND } from '@/components/common';
@@ -441,8 +441,15 @@ export function AppRoot({
     </>
   );
 
+  // Android 16+: полосы под статус-баром и навигацией показывают фон окна, а не StatusBar.backgroundColor
+  // (android/.../SystemBarsModule.kt; в старых сборках модуля нет — undefined)
+  const windowBackground = isReady ? colors.background : SPLASH_BACKGROUND;
+  useEffect(() => {
+    if (Platform.OS === 'android') NativeModules.SystemBars?.setWindowBackground(windowBackground);
+  }, [windowBackground]);
+
   return (
-    <View style={{ flex: 1, backgroundColor: isReady ? colors.background : SPLASH_BACKGROUND }}>
+    <View style={{ flex: 1, backgroundColor: windowBackground }}>
       {/* Базовая строка состояния: на заставке светлая, дальше по теме (экраны с Container задают свою) */}
       <StatusBar
         barStyle={!isReady || resolvedTheme === 'dark' ? 'light-content' : 'dark-content'}
