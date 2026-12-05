@@ -15,5 +15,5 @@ class AppPackage : ReactPackage {
       )
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
-      emptyList()
+      listOf(NativeMenuAnchorManager())
 }
