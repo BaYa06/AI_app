@@ -7,9 +7,11 @@
  *   сервер. Мягкое окно по этим заходам показывает главная (useAppUpdateOnHome).
  * - Обязательное окно — ниже minVersion: везде, кроме идущего теста. Тест доводим до конца,
  *   окно появится на следующем экране.
- * Только iOS: Android пока не в Google Play, веб всегда свежий.
+ * iOS — шторка AppUpdateSheet.swift. Android (plan/new/android_native.md, Kotlin 8) — экран
+ * AndroidForceUpdate и обновление через Google Play; без модуля PlayUpdate выключено.
+ * Веб всегда свежий.
  */
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { navigationRef } from '@/navigation/navigationRef';
 import {
@@ -21,6 +23,8 @@ import {
   type AppUpdateState,
 } from '@/services/appUpdate';
 import { setGateOpen } from '@/services/modalGate';
+import { isPlayUpdateSupported } from '@/services/playUpdate';
+import { AndroidForceUpdate } from './AndroidForceUpdate';
 import { useNativeAppUpdateSheet } from './nativeAppUpdateSheet';
 import { APP_VERSION, openAppStore } from './openAppStore';
 
@@ -33,7 +37,7 @@ export const TEST_ROUTES = new Set([
   'ExamLobby',
 ]);
 
-const enabled = Platform.OS === 'ios';
+const enabled = Platform.OS === 'ios' || isPlayUpdateSupported;
 
 function currentRouteIsTest(): boolean {
   if (!navigationRef.isReady()) return false;
@@ -90,5 +94,5 @@ export function AppUpdateGuard() {
     onClose: () => {},
   });
 
-  return null;
+  return force && Platform.OS === 'android' ? <AndroidForceUpdate /> : null;
 }

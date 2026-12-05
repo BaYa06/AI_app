@@ -8,11 +8,14 @@
  * 5. решает decideUpdatePrompt. Пока решает — занимает очередь, чтобы «Что нового» не
  *    открылось раньше (хук вызывается на главной до useWhatsNewOnHome).
  * На главной человек не в тесте и не в сессии, поэтому эти проверки здесь не нужны.
+ * Android (plan/new/android_native.md, Kotlin 7): окно и загрузку показывает Google Play
+ * (decideAndroidSoftUpdate). Скачалось — на главной системный диалог «Перезапустить»; «Позже» —
+ * спросим на следующем заходе.
  * Заход снимается после решения, каким бы оно ни было: остальные причины «не показывать»
  * (версия последняя, 3 дня тишины, 6 часов после «Обновить») до следующего захода не изменятся.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import {
   consumeEntry,
@@ -20,9 +23,18 @@ import {
   entryRefresh,
   isEntryPending,
   markSoftShownThisRun,
+  markStoreOpened,
   markUpdatePromptShown,
   type AppVersionInfo,
 } from '@/services/appUpdate';
+import {
+  completePlayUpdate,
+  decideAndroidSoftUpdate,
+  getPlayUpdateInfo,
+  isPlayUpdateSupported,
+  startPlayUpdate,
+  subscribePlayUpdateStatus,
+} from '@/services/playUpdate';
 import {
   isBlockedFor,
   isLaunchInterrupted,
@@ -35,7 +47,21 @@ import { APP_VERSION, openAppStore } from './openAppStore';
 /** Пауза после прихода на главную, чтобы окно не выскакивало вместе с ней */
 const SHOW_DELAY_MS = 1000;
 
-const enabled = Platform.OS === 'ios';
+const isAndroid = Platform.OS === 'android';
+const enabled = Platform.OS === 'ios' || isPlayUpdateSupported;
+
+/** Системный диалог «Обновление скачано». Закрыли любым способом — onClose */
+function askRestart(onClose: () => void): void {
+  Alert.alert(
+    'Обновление скачано',
+    'Перезапустить Flashly, чтобы поставить новую версию? Это займёт несколько секунд.',
+    [
+      { text: 'Позже', style: 'cancel', onPress: onClose },
+      { text: 'Перезапустить', onPress: completePlayUpdate },
+    ],
+    { cancelable: true, onDismiss: onClose }
+  );
+}
 
 interface Options {
   /** Главная загрузилась (роль известна) */
@@ -50,11 +76,32 @@ export function useAppUpdateOnHome({ ready, blocked }: Options): void {
   const [config, setConfig] = useState<AppVersionInfo>();
   const [gateTick, setGateTick] = useState(0);
   const deciding = useRef(false);
+  /** Android: обновление докачалось, пока человек был не на главной */
+  const downloadedPending = useRef(false);
   const mounted = useRef(true);
   const live = useRef({ isFocused, ready, blocked });
   live.current = { isFocused, ready, blocked };
 
   useEffect(() => subscribeGate(() => setGateTick((t) => t + 1)), []);
+
+  useEffect(
+    () =>
+      subscribePlayUpdateStatus((status) => {
+        if (status !== 'downloaded') return;
+        downloadedPending.current = true;
+        setGateTick((t) => t + 1);
+      }),
+    []
+  );
+
+  // Android: скачалось — спрашиваем «Перезапустить», когда человек на главной и окон нет
+  useEffect(() => {
+    if (!isAndroid || !downloadedPending.current || deciding.current) return;
+    if (!isFocused || !ready || blocked || isBlockedFor('appUpdate')) return;
+    downloadedPending.current = false;
+    setGateOpen('appUpdate', true);
+    askRestart(() => setGateOpen('appUpdate', false));
+  }, [isFocused, ready, blocked, gateTick]);
 
   const close = useCallback(() => {
     setVisible(false);
@@ -96,6 +143,38 @@ export function useAppUpdateOnHome({ ready, blocked }: Options): void {
         isBlockedFor('appUpdate') ||
         !isEntryPending()
       ) {
+        setGateOpen('appUpdate', false);
+        return;
+      }
+
+      if (isAndroid) {
+        consumeEntry();
+        // Ниже minVersion — экран обязательного обновления (AppUpdateGuard), не мешаем ему
+        const force =
+          decideUpdatePrompt({
+            appVersion: APP_VERSION,
+            state,
+            now: Date.now(),
+            entryPending: false,
+            inTest: false,
+            inSession: false,
+            launchInterrupted: false,
+          }) === 'force';
+        const info = force ? null : await getPlayUpdateInfo();
+        if (info?.downloaded) {
+          downloadedPending.current = false;
+          askRestart(() => setGateOpen('appUpdate', false));
+          return;
+        }
+        if (!decideAndroidSoftUpdate(info, state, Date.now())) {
+          setGateOpen('appUpdate', false);
+          return;
+        }
+        markUpdatePromptShown();
+        markSoftShownThisRun();
+        // Google Play показывает своё окно; согласились — качает фоном, скачалось — askRestart
+        const result = await startPlayUpdate('flexible');
+        if (result === 'accepted') markStoreOpened();
         setGateOpen('appUpdate', false);
         return;
       }

@@ -27,6 +27,11 @@
   Android-сборка (нативный код по воздуху не приходит).
 - Старые сборки без модулей работают как раньше: JS проверяет, есть ли модуль.
 
+## Статус
+
+05.12.2026: Kotlin 1–8 сделаны в dev. Kotlin не компилировали локально — на маке нет Android SDK,
+проверит сборка Codemagic. Дальше — Kotlin 9 (проверка на устройстве).
+
 ## Шаги
 
 ### Звуки
@@ -50,7 +55,7 @@
 - **Kotlin 5.** Сервер: `platform=android` отдаёт `minVersion` из env `APP_MIN_VERSION_ANDROID`
   (пусто — нет). `latest` для Android — null: новую версию знает сам Google Play. Приложение
   спрашивает сервер и на Android.
-- **Kotlin 6.** `PlayUpdateModule.kt` (библиотека `com.google.android.play:app-update`):
+- **Kotlin 6.** `PlayUpdateModule.kt` (библиотека `com.google.android.play:app-update:2.1.0`):
   `getUpdateInfo()`, `startUpdate('flexible' | 'immediate')`, `completeUpdate()`, событие
   `PlayUpdateStatus` (скачивается / скачано / ошибка).
 - **Kotlin 7.** Мягкое: на главной, раз за заход (те же правила, что iOS: не по ссылке, не в тесте,
