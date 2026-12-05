@@ -184,6 +184,30 @@ describe('getAppVersion', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('Android — только minVersion из APP_MIN_VERSION_ANDROID, iOS его не видит', async () => {
+    const fetchImpl = okFetch();
+    const env = { APP_MIN_VERSION_ANDROID: '2.3.0', APP_MIN_VERSION_IOS: '1.5.0' };
+    expect(await getAppVersion({ platform: 'android', env, fetchImpl, now: T0 })).toEqual({
+      latest: null,
+      releasedAt: null,
+      minVersion: '2.3.0',
+      storeUrl: null,
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(
+      (
+        await getAppVersion({
+          platform: 'android',
+          env: { APP_MIN_VERSION_ANDROID: 'x' },
+          fetchImpl,
+        })
+      ).minVersion
+    ).toBeNull();
+    expect((await getAppVersion({ platform: 'ios', env, fetchImpl, now: T0 })).minVersion).toBe(
+      '1.5.0'
+    );
+  });
+
   it('неизвестная платформа — 400', async () => {
     await expect(
       getAppVersion({ platform: 'symbian', env: {}, fetchImpl: okFetch() })

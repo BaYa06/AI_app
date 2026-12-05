@@ -229,26 +229,30 @@ export function parseAppVersion(data: unknown): AppVersionInfo | null {
 /**
  * Свежий ответ сервера (не дольше 3 с). Удачный — сохраняем. Без сети или при ошибке — прежнее
  * состояние: обязательное окно не пропадёт из-за одного неудачного запроса. `latest: null`
- * (Apple не ответил серверу) — обновляем только minVersion. Только iOS (Android пока не в Google Play).
+ * (Apple не ответил серверу) — обновляем только minVersion. iOS и Android; на Android сервер
+ * отдаёт только minVersion, новую версию знает Google Play (plan/new/android_native.md, Kotlin 5).
  */
 export async function refreshAppVersion(opts: {
   platform: string;
   now?: number;
   timeoutMs?: number;
 }): Promise<AppUpdateState | undefined> {
-  if (opts.platform !== 'ios') return undefined;
+  if (opts.platform !== 'ios' && opts.platform !== 'android') return undefined;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = setTimeout(
     () => controller?.abort(),
     opts.timeoutMs ?? APP_VERSION_FETCH_TIMEOUT_MS
   );
   try {
-    const res = await fetch(`${API_BASE}/data?action=app-version&platform=ios`, {
+    const res = await fetch(`${API_BASE}/data?action=app-version&platform=${opts.platform}`, {
       signal: controller?.signal,
     });
     if (!res.ok) return loadAppUpdateState();
     const config = parseAppVersion((await res.json())?.data);
     if (!config) return loadAppUpdateState();
+    // Android: latest всегда null, ответ целиком — порог обязательного обновления
+    if (opts.platform === 'android')
+      return patchState({ config, fetchedAt: opts.now ?? Date.now() });
     if (config.latest === null) {
       // Apple не ответил серверу: порог обязательного обновления берём новый, а версию и дату
       // выхода — прежние, и данные свежими не считаем

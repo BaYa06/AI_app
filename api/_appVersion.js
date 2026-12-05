@@ -12,6 +12,8 @@
  *   Дата выхода такой версии неизвестна → releasedAt: null, приложение не ждёт 3 дня тишины.
  * - APP_MIN_VERSION_IOS — ниже неё окно обязательное. Пусто — нет. Ставить только когда
  *   совместимость API действительно сломана (plan/done/release_safety.md, Release 2 и 5).
+ * - Android (plan/new/android_native.md, Kotlin 5): только minVersion из APP_MIN_VERSION_ANDROID.
+ *   latest — null: новую версию приложение узнаёт у самого Google Play (In-App Updates).
  * Apple сам кэширует lookup до суток, поэтому новая версия появляется здесь не сразу — это
  * закрывают 3 дня тишины на стороне приложения.
  */
@@ -84,7 +86,15 @@ export async function getAppVersion({
   onError = () => {},
 }) {
   if (!PLATFORMS.includes(platform)) throw new HttpError(400, 'Invalid platform');
-  // Android пока не в Google Play, веб всегда свежий
+  if (platform === 'android') {
+    return {
+      latest: null,
+      releasedAt: null,
+      minVersion: normVersion(env.APP_MIN_VERSION_ANDROID),
+      storeUrl: null,
+    };
+  }
+  // Веб всегда свежий
   if (platform !== 'ios') {
     return { latest: null, releasedAt: null, minVersion: null, storeUrl: null };
   }

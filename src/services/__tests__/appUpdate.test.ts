@@ -314,9 +314,20 @@ describe('refreshAppVersion', () => {
     expect((await entryRefresh())?.config?.latest).toBe('1.9.0');
   });
 
-  it('Android и веб — без запроса', async () => {
+  it('веб — без запроса', async () => {
     g.fetch = reply(config());
-    expect(await refreshAppVersion({ platform: 'android' })).toBeUndefined();
+    expect(await refreshAppVersion({ platform: 'web' })).toBeUndefined();
     expect(g.fetch as jest.Mock).not.toHaveBeenCalled();
+  });
+
+  it('Android — спрашиваем свой порог, ответ сохраняем целиком', async () => {
+    const android = config({ latest: null, releasedAt: null, minVersion: '2.3.0', storeUrl: null });
+    g.fetch = reply(android);
+    const s = await refreshAppVersion({ platform: 'android', now: NOW });
+    expect(s).toEqual({ config: android, fetchedAt: NOW });
+    expect(g.fetch as jest.Mock).toHaveBeenCalledWith(
+      'https://api.test/data?action=app-version&platform=android',
+      expect.anything()
+    );
   });
 });
