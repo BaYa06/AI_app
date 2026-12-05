@@ -30,6 +30,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/store';
+import { useOverlayInsets } from '@/hooks/useOverlayInsets';
 import { Text } from '@/components/common/Text';
 import { alpha, animation, borderRadius, screenPadding, spacing } from '@/constants';
 import { GlassView, isGlassSupported } from './GlassView';
@@ -157,7 +158,7 @@ export function Sheet({
   style,
 }: SheetProps) {
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const insets = useOverlayInsets();
   const { width, height } = useWindowDimensions();
   // Лист уезжает на свою высоту, а не на высоту экрана: путь короче — движение ровнее.
   // Пока высота не измерена, лист стоит за экраном и анимация не стартует.
@@ -308,7 +309,10 @@ export function Dialog({
   inScreen = false,
 }: DialogProps) {
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const screenInsets = useSafeAreaInsets();
+  const overlayInsets = useOverlayInsets();
+  // Слой внутри экрана уже отодвинут от полос; системное окно <Modal> — нет (Android 16+)
+  const insets = inScreen ? screenInsets : overlayInsets;
   const { mounted, progress } = useOverlayAnimation(visible, true, DIALOG_DURATIONS);
 
   if (!mounted) return null;

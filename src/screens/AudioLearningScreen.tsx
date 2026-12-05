@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, Pressable, Dimensions, Vibration, Animated, Modal } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOverlayInsets } from '@/hooks/useOverlayInsets';
 import { Settings, Mic, Check, X, AudioLines } from 'lucide-react-native';
 import {
   useThemeColors,
@@ -85,7 +85,7 @@ export function AudioLearningScreen({ navigation, route }: Props) {
   const sheetTranslate = useRef(new Animated.Value(-220)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   // Верхний safe area уже учтён в App.tsx; снизу — свой (экран без панели вкладок)
-  const insets = useSafeAreaInsets();
+  const insets = useOverlayInsets();
 
   // Phase refs
   const currentPhaseId = useRef(

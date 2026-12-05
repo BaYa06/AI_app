@@ -14,7 +14,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOverlayInsets } from '@/hooks/useOverlayInsets';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import {
   useSetsStore,
@@ -225,7 +225,7 @@ export function HomeScreen({ navigation, route }: any) {
     } catch {}
   }, []);
   const { width: windowWidth } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const insets = useOverlayInsets();
   // Контент уходит под плавающую панель вкладок iOS — последний блок должен прокручиваться выше неё
   const tabBarInset = useTabBarOverlayInset();
   const drawerWidth = useMemo(() => Math.min(windowWidth * 0.8, 320), [windowWidth]);

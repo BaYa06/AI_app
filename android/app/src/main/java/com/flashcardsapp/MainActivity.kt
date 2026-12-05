@@ -40,6 +40,8 @@ class MainActivity : ReactActivity() {
             WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
         view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+        SystemBarsModule.insetTop = bars.top
+        SystemBarsModule.insetBottom = bars.bottom
         WindowInsetsCompat.CONSUMED
       }
     }

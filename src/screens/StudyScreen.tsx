@@ -43,7 +43,7 @@ import {
 } from '@/utils/speech';
 import { triggerHaptic } from '@/utils/haptic';
 import { fitText, fitWordWithExample } from '@/utils/fitText';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOverlayInsets } from '@/hooks/useOverlayInsets';
 import ReAnimated, {
   useSharedValue,
   useAnimatedStyle,
@@ -97,7 +97,7 @@ export function StudyScreen({ navigation, route }: Props) {
     session: sessionRoute,
   } = route.params;
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const insets = useOverlayInsets();
   const settings = useSettingsStore((s) => s.settings);
   const incrementTodayCards = useSettingsStore((s) => s.incrementTodayCards);
   const finishStudySession = useSettingsStore((s) => s.finishStudySession);

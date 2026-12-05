@@ -8,7 +8,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOverlayInsets } from '@/hooks/useOverlayInsets';
 import {
   Ban,
   BookOpen,
@@ -123,7 +123,7 @@ export function SharedSetPreviewModal({
   onOpenSet,
 }: Props) {
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const insets = useOverlayInsets();
   const isTeacher = useSettingsStore((s) => s.isTeacher) === true;
   const dark = useSettingsStore((s) => s.resolvedTheme === 'dark');
   const allCourses = useCoursesStore((s) => s.courses);

@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Animated, Modal } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOverlayInsets } from '@/hooks/useOverlayInsets';
 import { triggerHaptic } from '@/utils/haptic';
 import { Layers, Settings } from 'lucide-react-native';
 import { Text, Loading } from '@/components/common';
@@ -52,7 +52,7 @@ export function MatchScreen({ navigation, route }: Props) {
     session,
   } = route.params;
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const insets = useOverlayInsets();
 
   // Генерируем phaseId при первом запуске (если не передан)
   const currentPhaseId = useRef(
