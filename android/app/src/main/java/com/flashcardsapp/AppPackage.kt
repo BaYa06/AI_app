@@ -12,6 +12,7 @@ class AppPackage : ReactPackage {
           MultiWindowModule(reactContext),
           SystemBarsModule(reactContext),
           SfxModule(reactContext),
+          PlayUpdateModule(reactContext),
       )
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
