@@ -98,10 +98,19 @@ function buildPrompt({ goal, level, userPrompt, languageFrom, languageTo, subjec
     subject ? 'the language of the content' : 'the language being learned'
   );
   const langTo = languageName(languageTo, "the user's native language");
+  // Один язык с обеих сторон (англ — англ): вместо перевода — объяснение на том же языке
+  const sameLanguage =
+    !subject &&
+    typeof languageFrom === 'string' &&
+    typeof languageTo === 'string' &&
+    languageFrom.trim() !== '' &&
+    languageFrom.trim().toLowerCase() === languageTo.trim().toLowerCase();
   // Предметный набор (история, география, ОРТ) — не изучение языка: без перевода
   const setLine = subject
     ? `Card set: a school subject (not a language course), content language: ${langFrom}.`
-    : `Card set: learning ${langFrom}, translations in ${langTo}.`;
+    : sameLanguage
+      ? `Card set: learning ${langFrom} with explanations in ${langFrom} (monolingual). Wherever these instructions say "translation into ${langTo}", write instead a short, simple explanation of the word in ${langFrom} (a learner's dictionary definition, max 12 words) — never just repeat the word. If the source already gives such definitions in ${langFrom}, use them.`
+      : `Card set: learning ${langFrom}, translations in ${langTo}.`;
   const titleLang = subject ? 'the language of the content' : langTo;
   const stopOnText = goal === 'vocab' && !userPrompt;
   const task = userPrompt
