@@ -4,8 +4,9 @@
  *
  * Одна плашка из двух строк: флаг, подпись («Язык слов» / «Язык перевода»), название, стрелка.
  * Между строками справа — круглая кнопка «поменять местами». Нажатие на строку открывает нижний
- * лист со списком языков: выбранный подсвечен и отмечен галочкой, язык другой стороны приглушён
- * с подписью «Уже выбран как …». Значения — те же строки-метки, что и раньше (options.ts).
+ * лист со списком языков: выбранный подсвечен и отмечен галочкой. Обе стороны могут быть одним
+ * языком (англ — англ: слово и объяснение на английском). Значения — те же строки-метки, что и
+ * раньше (options.ts).
  */
 import React, { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -66,8 +67,6 @@ export function LanguagePairPicker({
   const close = useCallback(() => setOpen(null), []);
 
   const selected = sheetSide === 'source' ? source : target;
-  const other = sheetSide === 'source' ? target : source;
-  const otherCaption = (sheetSide === 'source' ? targetCaption : sourceCaption).toLowerCase();
 
   const pick = useCallback(
     (label: string) => {
@@ -166,17 +165,14 @@ export function LanguagePairPicker({
             const lang = langOf(label);
             if (!lang) return null;
             const isSelected = label === selected;
-            const taken = label === other;
             return (
               <Pressable
                 key={label}
                 onPress={() => pick(label)}
-                disabled={taken}
                 accessibilityRole="button"
-                accessibilityState={{ selected: isSelected, disabled: taken }}
+                accessibilityState={{ selected: isSelected }}
                 style={({ pressed }) => [
                   st.option,
-                  taken && st.optionTaken,
                   {
                     backgroundColor: isSelected
                       ? alpha(colors.primary, 10)
@@ -200,11 +196,6 @@ export function LanguagePairPicker({
                       ({lang.code.toUpperCase()})
                     </Text>
                   </Text>
-                  {taken ? (
-                    <Text variant="caption" color="secondary">
-                      Уже выбран как {otherCaption}
-                    </Text>
-                  ) : null}
                 </View>
                 {isSelected ? <Check size={iconSize.s} color={colors.primary} /> : null}
               </Pressable>
@@ -274,8 +265,5 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.s,
-  },
-  optionTaken: {
-    opacity: 0.5,
   },
 });
