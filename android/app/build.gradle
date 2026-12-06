@@ -70,8 +70,12 @@ def isCiKeystoreConfigured = keystorePath && keystorePassword && keystoreAlias &
 
 // versionName берём из package.json (его поднимает «bump version»), versionCode — номер сборки
 // Codemagic: Google Play требует, чтобы он рос с каждой загрузкой.
+// PROJECT_BUILD_NUMBER — общий счётчик всех сборок приложения в Codemagic. BUILD_NUMBER считается
+// отдельно для каждого workflow: после сборок «Android Play Staging» первая сборка «Android Play
+// Release» получала номер меньше уже загруженного, и Play отвечал «не позволяет существующим
+// пользователям обновить наборы App Bundle».
 def appVersionName = new groovy.json.JsonSlurper().parseText(file("../../package.json").text).version
-def appVersionCode = (System.getenv("BUILD_NUMBER") ?: "2").toInteger()
+def appVersionCode = (System.getenv("PROJECT_BUILD_NUMBER") ?: System.getenv("BUILD_NUMBER") ?: "2").toInteger()
 
 android {
     ndkVersion rootProject.ext.ndkVersion
