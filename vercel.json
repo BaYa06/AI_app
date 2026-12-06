@@ -5,7 +5,8 @@
   "installCommand": "npm install",
   "framework": null,
   "crons": [
-    { "path": "/api/progress?action=close-week", "schedule": "30 20 * * *" }
+    { "path": "/api/progress?action=close-week", "schedule": "30 20 * * *" },
+    { "path": "/api/data?action=photo-gc", "schedule": "15 3 * * *" }
   ],
   "functions": {
     "api/ai.js": {
@@ -41,6 +42,25 @@
         { "key": "Access-Control-Allow-Origin", "value": "*" },
         { "key": "Access-Control-Allow-Methods", "value": "GET,OPTIONS,PATCH,DELETE,POST,PUT" },
         { "key": "Access-Control-Allow-Headers", "value": "X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization" }
+      ]
+    },
+    {
+      "source": "/(teach|teach/.*|teach\\.html)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "same-origin" }
+      ]
+    },
+    {
+      "source": "/((?!api|ai|assets|icons|fonts|sounds)[^.]*)",
+      "has": [{ "type": "host", "value": "teach.flashlycards.app" }],
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "same-origin" }
       ]
     },
     {
@@ -147,6 +167,9 @@
     }
   ],
   "rewrites": [
+    { "source": "/teach/:path*", "destination": "/teach.html" },
+    { "source": "/", "has": [{ "type": "host", "value": "teach.flashlycards.app" }], "destination": "/teach.html" },
+    { "source": "/:path((?!api|ai|assets|icons|fonts|sounds)[^.]*)", "has": [{ "type": "host", "value": "teach.flashlycards.app" }], "destination": "/teach.html" },
     { "source": "/api/push/subscribe",            "destination": "/api/push?action=subscribe" },
     { "source": "/api/push/unsubscribe",           "destination": "/api/push?action=unsubscribe" },
     { "source": "/api/library/check-published",    "destination": "/api/library?action=check-published" },

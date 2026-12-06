@@ -24,6 +24,8 @@ export interface ScreenHeaderProps {
   /** Иконка кнопки «назад»: ArrowLeft (по умолчанию) или, например, X для модальных экранов. */
   backIcon?: IconComponent;
   backLabel?: string;
+  /** Вместо «назад» — свой левый элемент (например, «Отмена» в редакторе карточки). */
+  left?: React.ReactNode;
   /** Правое действие — то, что уже есть на экране (кнопка-иконка, текстовая кнопка). */
   right?: React.ReactNode;
   /** Вместо заголовка — свой блок (например, прогресс тренировки). */
@@ -38,6 +40,7 @@ export const ScreenHeader = memo(function ScreenHeader({
   onBack,
   backIcon = ArrowLeft,
   backLabel = 'Назад',
+  left,
   right,
   center,
   variant = 'nested',
@@ -47,9 +50,11 @@ export const ScreenHeader = memo(function ScreenHeader({
   const colors = useThemeColors();
   const isRoot = variant === 'root';
 
-  const back = onBack ? (
-    <Button variant="icon" icon={backIcon} accessibilityLabel={backLabel} onPress={onBack} />
-  ) : null;
+  const back =
+    left ??
+    (onBack ? (
+      <Button variant="icon" icon={backIcon} accessibilityLabel={backLabel} onPress={onBack} />
+    ) : null);
 
   return (
     <GlassControlsContext.Provider value>

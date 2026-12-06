@@ -75,6 +75,8 @@ export type BuildWarning = { code: string; text: string };
 export type ExamDraft = {
   sessionId: string;
   status: string;
+  /** Код входа: только у открытого экзамена (не у черновика) */
+  code?: string | null;
   durationSec: number;
   config: Record<string, unknown> | null;
   items: DraftItem[];
@@ -89,6 +91,8 @@ export type ExamDraft = {
   difficultySource?: 'class' | 'exams' | 'text';
   replacedItemId?: string;
   sameLevel?: boolean;
+  /** Веб-кабинет: сколько вопросов «вставь слово» ждут ИИ (api/_ai/exam-gap.js) */
+  aiPending?: number;
 };
 
 export type ResultStudent = {
@@ -215,6 +219,40 @@ export type MyExam = {
   score: number | null;
 };
 
+/** Строка списка экзаменов учителя (веб-кабинет, Web 12): любой статус, в том числе черновик */
+export type ExamListItem = {
+  sessionId: string;
+  courseId: string | null;
+  courseTitle: string | null;
+  setTitle: string | null;
+  status: 'draft' | 'waiting' | 'active' | 'finished' | string;
+  code: string | null;
+  questionCount: number;
+  durationSec: number;
+  createdAt: string;
+  finishedAt: string | null;
+  participantCount: number;
+  avgScore: number;
+};
+
+/** Событие журнала экзамена (веб-кабинет, Web 22); сервер: api/_exam/events.js */
+export type ExamEvent = {
+  id: string;
+  kind:
+    | 'old_version'
+    | 'away'
+    | 'back'
+    | 'paused'
+    | 'resumed'
+    | 'extra_time'
+    | 'reinstated'
+    | string;
+  userId: string | null;
+  name: string;
+  detail: Record<string, unknown>;
+  at: string;
+};
+
 export type ExamResult<T> = { ok: boolean; status: number; data: T; error?: string };
 
 async function callExam<T>(
@@ -259,6 +297,28 @@ export const ExamApi = {
   draft: (sessionId: string) => callExam<ExamDraft>('exam-draft', 'GET', { sessionId }),
   replace: (sessionId: string, itemId: string) =>
     callExam<ExamDraft>('exam-replace-item', 'POST', { sessionId, itemId }),
+  /** Веб-кабинет: все экзамены учителя (движок 2), новые первыми */
+  list: (courseId?: string) =>
+    callExam<ExamListItem[]>('exam-list', 'GET', courseId ? { courseId } : {}),
+  /** Веб-кабинет: журнал событий (вход со старой версией, выходы, пауза, +время) */
+  events: (sessionId: string) =>
+    callExam<{ events: ExamEvent[] }>('exam-events', 'GET', { sessionId }),
+  /** Веб-кабинет: правка неверных вариантов и предложения «вставь слово» в черновике */
+  editItem: (
+    sessionId: string,
+    itemId: string,
+    patch: {
+      distractors?: string[];
+      sentence?: string;
+      source?: 'ai';
+      doubtful?: boolean;
+    }
+  ) =>
+    callExam<ExamDraft & { editedItemId: string }>('exam-edit-item', 'POST', {
+      sessionId,
+      itemId,
+      ...patch,
+    }),
   create: (sessionId: string, durationSec?: number, exitControl?: boolean) =>
     callExam<{ sessionId: string; code: string; questionCount: number; durationSec: number }>(
       'exam-create',
@@ -309,6 +369,8 @@ export const ExamApi = {
     }>('exam-homework', 'POST', { sessionId, dueAt }),
   retake: (sessionId: string) =>
     callExam<{ sessionId: string }>('exam-retake', 'POST', { sessionId }),
+  /** Удалить черновик (открытый и прошедший так не удалить — 409 not_draft) */
+  remove: (sessionId: string) => callExam<{ ok: boolean }>('exam-delete', 'POST', { sessionId }),
   my: () => callExam<MyExam[]>('exam-my', 'GET'),
   myOne: (sessionId: string) => callExam<StudentReview>('exam-my', 'GET', { sessionId }),
 };

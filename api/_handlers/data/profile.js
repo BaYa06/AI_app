@@ -178,7 +178,17 @@ export async function bootstrap(sql, me) {
       courseSets[course.id] = await courseSetsForStudent(sql, course.id);
     })
   );
-  return { sets, cards, courses, studentCourses, courseSets, stats, serverTime: Date.now() };
+  return {
+    sets,
+    cards,
+    courses,
+    studentCourses,
+    courseSets,
+    stats,
+    serverTime: Date.now(),
+    // Публичный адрес фото карточек (R2): клиент собирает адрес как base + "/" + ключ (card_photos, Photo 6)
+    photoBaseUrl: (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null,
+  };
 }
 
 // ─── Роутер ─────────────────────────────────────────────────────────────────

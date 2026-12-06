@@ -1,5 +1,6 @@
 /** Профиль, онбординг, обратная связь, удаление аккаунта, стартовая загрузка (Clean 9 — методы NeonService без изменений). */
 import type { Card, CardSet } from '@/types';
+import { setPhotoBaseUrl } from '../photos';
 import {
   type EnsureUserArgs,
   callDataApi,
@@ -219,6 +220,7 @@ export const profileApi = {
   async bootstrap(): Promise<BootstrapData> {
     const data = await callDataApi<any>('bootstrap', {}, 'GET', true);
     if (!data) throw new NetworkLoadError('bootstrap');
+    setPhotoBaseUrl(data.photoBaseUrl);
     const courseSets: Record<string, CardSet[]> = {};
     for (const [courseId, rows] of Object.entries(data.courseSets || {})) {
       courseSets[courseId] = (rows as MembershipSetRow[]).map((row) =>

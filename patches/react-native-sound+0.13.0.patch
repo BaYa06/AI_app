@@ -1,5 +1,5 @@
 diff --git a/node_modules/react-native-sound/android/src/main/java/com/zmxv/RNSound/Sound.kt b/node_modules/react-native-sound/android/src/main/java/com/zmxv/RNSound/Sound.kt
-index 749ea14..3316eab 100644
+index 749ea14..3390996 100644
 --- a/node_modules/react-native-sound/android/src/main/java/com/zmxv/RNSound/Sound.kt
 +++ b/node_modules/react-native-sound/android/src/main/java/com/zmxv/RNSound/Sound.kt
 @@ -9,7 +9,7 @@ import android.media.MediaPlayer.OnPreparedListener
@@ -11,6 +11,24 @@ index 749ea14..3316eab 100644
  import com.facebook.react.bridge.Callback
  import com.facebook.react.bridge.ReactApplicationContext
  
+@@ -269,7 +269,7 @@ open class Sound internal constructor(context:ReactApplicationContext):AudioMana
+     }
+ 
+     // Release audio focus in Android system
+-    if (!this.mixWithOthers && key === this.focusedPlayerKey) {
++    if (!this.mixWithOthers && key == this.focusedPlayerKey) {
+       val audioManager = reactContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+       audioManager.abandonAudioFocus(this)
+     }
+@@ -293,7 +293,7 @@ open class Sound internal constructor(context:ReactApplicationContext):AudioMana
+ 
+ 
+       // Release audio focus in Android system
+-      if (!this.mixWithOthers && key === this.focusedPlayerKey) {
++      if (!this.mixWithOthers && key == this.focusedPlayerKey) {
+         val audioManager = reactContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+         audioManager.abandonAudioFocus(this)
+       }
 diff --git a/node_modules/react-native-sound/ios/RNSound.mm b/node_modules/react-native-sound/ios/RNSound.mm
 index 94b2335..b311101 100644
 --- a/node_modules/react-native-sound/ios/RNSound.mm

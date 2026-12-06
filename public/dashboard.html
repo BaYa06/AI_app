@@ -177,6 +177,11 @@
     .fb-tag { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 1px 7px; }
     .fb-msg { font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; margin-bottom: 8px; }
     .fb-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 11px; color: var(--muted); }
+    /* Жалоба на фото карточки (plan/new/card_photos.md, Photo 17) */
+    .fb-photo { display: flex; gap: 12px; align-items: center; margin: 8px 0; }
+    .fb-photo img { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); }
+    .fb-photo button { background: none; border: 1px solid #DC2626; color: #DC2626; border-radius: 8px;
+      padding: 6px 12px; font-size: 12px; cursor: pointer; }
     .fb-read-btn {
       background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 8px;
       padding: 4px 10px; font-size: 11px; cursor: pointer;
@@ -887,8 +892,21 @@
         ? `<div class="fb-sys">Пользователь прочитал ответ · ${fmtDate(t.user_seen_at)}</div>`
         : '<div class="fb-sys">Пользователь ещё не открыл ответ</div>')
       : '';
+    // Жалоба на фото: в тексте «Ключ: p/<uuid>.jpg» и «Фото: <адрес>»
+    const firstText = f.message || '';
+    const photoKey = (firstText.match(/Ключ: (p\/[0-9a-f-]{36}\.jpg)/) || [])[1];
+    const photoUrl = (firstText.match(/Фото: (https:\/\/\S+)/) || [])[1];
+    const photoBlock = photoKey
+      ? `<div class="fb-photo">
+          ${photoUrl ? `<img src="${esc(photoUrl)}" alt="Фото из жалобы">` : ''}
+          ${fbPhotoNote[photoKey]
+            ? `<div class="fb-sys">${esc(fbPhotoNote[photoKey])}</div>`
+            : `<button type="button" onclick="removeReportedPhoto('${esc(photoKey)}', '${id}')">Удалить фото у всех копий</button>`}
+        </div>`
+      : '';
     return `
       <div class="fb-thread">
+        ${photoBlock}
         ${t.read_at ? `<div class="fb-sys">Прочитано · ${fmtDate(t.read_at)} — пользователь видит этот статус</div>` : ''}
         <div class="fb-msgs">${msgs}</div>
         ${seen}
@@ -906,6 +924,19 @@
           </div>
         </div>
       </div>`;
+  }
+
+  const fbPhotoNote = {};
+  async function removeReportedPhoto(key, id) {
+    if (!confirm('Убрать это фото у всех карточек и наборов библиотеки? Файл удалит уборщик через 2 дня.')) return;
+    try {
+      const r = await adminApi('adminRemovePhoto', { method: 'POST', body: { key } });
+      if (!r) return;
+      fbPhotoNote[key] = `Фото убрано: карточек ${r.cards}, в библиотеке ${r.library}`;
+      renderFeedbackList();
+    } catch (e) {
+      alert('Не удалось убрать фото: ' + e.message);
+    }
   }
 
   async function toggleFbThread(id) {

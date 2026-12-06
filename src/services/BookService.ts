@@ -109,6 +109,8 @@ interface OfficialSetsResponse {
     wordForm: string | null;
     wordType: Card['wordType'] | null;
     imageUrl: string | null;
+    /** Нет у старого сервера */
+    backImageUrl?: string | null;
     audioUrl: string | null;
     createdAt: string;
     learningStep: number;
@@ -174,6 +176,7 @@ export const BookService = {
         wordForm: row.wordForm || undefined,
         wordType: row.wordType || undefined,
         frontImage: row.imageUrl || undefined,
+        backImage: row.backImageUrl || undefined,
         frontAudio: row.audioUrl || undefined,
         createdAt,
         updatedAt: createdAt,

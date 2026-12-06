@@ -25,6 +25,7 @@ import {
 import { isWidgetUrl, parseWidgetUrl } from '@/services/widgetLinks';
 import { parseShareUrl, isShareCode, onOpenShareRequest } from '@/services/shareLinks';
 import { markLaunchInterrupted } from '@/services/modalGate';
+import { phReplayForUser } from '@/services/posthog';
 import { navigationRef } from '@/navigation/navigationRef';
 import { resetWidget } from '@/services/WidgetService';
 import { isAppleUser, takeAppleSignInName } from '@/services/appleSignInName';
@@ -35,7 +36,12 @@ import { issueStarterSet, putStarterSetInStores } from '@/services/starterSetIss
 import { setWantsTeacher } from '@/services/joinTeacherCard';
 import { markTeacherStarted } from '@/services/teacherStart';
 import type { CourseInviteInfo } from '@/services/neon/courses';
-import { callDataApi } from '@/services/neon/core';
+import {
+  callDataApi,
+  getLastDataApiFailure,
+  isPermanentDataApiFailure,
+} from '@/services/neon/core';
+import { API_BASE } from '@/config/apiBase';
 import { describeTeacherApiReason } from '@/utils/teacherApiErrors';
 import { CenterService, type CenterCodeResult } from '@/services/CenterService';
 import { openCenterBooks } from '@/components/study/centerSession';
@@ -162,6 +168,9 @@ export default function App() {
   // Здесь — чьи это данные (null — показывать нечего: первый запуск или выход из аккаунта).
   const cachedOwnerRef = useRef<string | null | undefined>(undefined);
   if (cachedOwnerRef.current === undefined) {
+    // Сборку сменили на другой сервер (TestFlight staging ↔ рабочий): данные и очередь на устройстве
+    // относятся к чужой базе — их id новый сервер не знает. Сбрасываем, данные придут с сервера.
+    DatabaseService.dropCacheIfServerChanged(API_BASE);
     cachedOwnerRef.current = DatabaseService.hydrateFromCache();
     // Данные на экране уже этого пользователя: handleSession не должен их очищать и грузить заново
     // (свежие данные подтянет init → loadAll). Другой пользователь — перезагрузка как обычно.
@@ -217,6 +226,16 @@ export default function App() {
     const init = async () => {
       // Очередь отправки (ответы, правки) — сразу: с мгновенным стартом ученик может отвечать ещё до
       // загрузки с сервера, а позже init() очереди заменил бы свежие задачи сохранёнными с диска
+      // Задача не дошла до сервера — в аналитику с причиной последнего отказа api/data
+      SyncQueueService.onTaskFailed((f) => {
+        const api = getLastDataApiFailure();
+        Analytics.syncTaskFailed({ ...f, ...api });
+      });
+      // Сервер отказал этой задаче навсегда (403 «Not your set», 404) — снять её, а не держать очередь
+      SyncQueueService.setRejectionCheck((type, since) => {
+        const api = getLastDataApiFailure();
+        return !!api && api.action === type && api.at >= since && isPermanentDataApiFailure(api);
+      });
       SyncQueueService.init();
       try {
         const loaded = await DatabaseService.loadAll();
@@ -318,6 +337,7 @@ export default function App() {
         Analytics.login(provider as 'google' | 'email');
         const createdAt = new Date((user as any).created_at ?? Date.now()).getTime();
         const daysSince = Math.floor((Date.now() - createdAt) / 86400000);
+        phReplayForUser(user.id, daysSince);
         setAnalyticsUserProperties({
           subscription_tier: 'free',
           language: 'ru',
@@ -792,6 +812,7 @@ export default function App() {
       if (opts.joinedCenter) callDataApi('startCourseStudentTasks').catch(() => {});
       setAnalyticsUserId(currentUserId);
       setCrashUserId(currentUserId);
+      phReplayForUser(currentUserId, 0);
       Analytics.onboardingComplete();
       setAnalyticsUserProperties({
         subscription_tier: 'free',

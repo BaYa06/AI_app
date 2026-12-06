@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { getAuthedUser } from './_auth.js';
+import { getAuthedUser, hasBearerSecret } from './_auth.js';
 import { ensureDatabaseInitialized } from './_db-init.js';
 import { HttpError } from './_access.js';
 import { notifyCoursesChanged } from './_realtime.js';
@@ -62,6 +62,12 @@ import {
 } from './_handlers/data/admin.js';
 import { deleteAccount } from './_handlers/data/account.js';
 
+/** Фото карточек (plan/new/card_photos.md) — модуль с aws4fetch грузим только по запросу. */
+const lazyPhotos =
+  (name) =>
+  async (...args) =>
+    (await import('./_handlers/data/photos.js'))[name](...args);
+
 /**
  * API данных пользователя: профиль, наборы, карточки, курсы, прогресс, серия.
  *
@@ -81,6 +87,9 @@ import { deleteAccount } from './_handlers/data/account.js';
  */
 
 const ACTIONS = {
+  photoUploadUrl: lazyPhotos('photoUploadUrl'),
+  reportPhoto: lazyPhotos('reportPhoto'),
+  adminRemovePhoto: lazyPhotos('adminRemovePhoto'),
   ensureUserExists,
   getProfile,
   updateDisplayName,
@@ -191,6 +200,23 @@ export default async function handler(req, res) {
       return res.status(200).json({ data: await getPublicNews(sql) });
     } catch (error) {
       log.error('data', 'news failed', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+  // Уборщик фото (plan/new/card_photos.md, Photo 5) — Vercel Cron раз в сутки, только с CRON_SECRET
+  if (action === 'photo-gc') {
+    if (!hasBearerSecret(req, process.env.CRON_SECRET)) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    try {
+      const sql = neon(process.env.POSTGRES_URL);
+      await ensureDatabaseInitialized(sql);
+      const { photoGc } = await import('./_handlers/data/photos.js');
+      const data = await photoGc(sql);
+      log.info('data', `photo-gc ${JSON.stringify(data)}`);
+      return res.status(200).json({ data });
+    } catch (error) {
+      log.error('data', 'photo-gc failed', error);
       return res.status(500).json({ error: 'Internal server error' });
     }
   }

@@ -135,6 +135,33 @@ export function getStatusFromStep(learningStep: number): CardStatus {
   return 'mature';
 }
 
+/** Последний неудачный вызов api/data.js — для аналитики очереди отправки (почему задача не прошла) */
+export interface DataApiFailure {
+  action: string;
+  /** HTTP-код; 0 — ответа не было (сеть/таймаут), -1 — нет сессии */
+  status: number;
+  error: string;
+  /** Когда случился отказ (мс) — очередь учитывает только отказы своей попытки */
+  at: number;
+}
+let lastDataApiFailure: DataApiFailure | null = null;
+export function getLastDataApiFailure(): DataApiFailure | null {
+  return lastDataApiFailure;
+}
+function noteFailure(action: string, status: number, error: unknown): void {
+  lastDataApiFailure = { action, status, error: String(error ?? '').slice(0, 120), at: Date.now() };
+}
+
+/**
+ * Сервер отказал так, что повтор не поможет: нет прав (403 «Not your set»), записи нет (404),
+ * неверные данные (400, 422). Не окончательные: нет сессии (-1), сеть (0), 401 (сессия обновится),
+ * 408/429/5xx, и 400 «Unknown action» — сервер старше клиента, после его обновления задача пройдёт.
+ */
+export function isPermanentDataApiFailure(f: Pick<DataApiFailure, 'status' | 'error'>): boolean {
+  if (f.status === 400) return !isUnknownAction(f.status, f.error);
+  return f.status === 403 || f.status === 404 || f.status === 410 || f.status === 422;
+}
+
 /**
  * Вызов api/data.js. userId сервер берёт из Supabase JWT — параметры userId у методов ниже
  * оставлены только ради совместимости сигнатур вызывающего кода.
@@ -147,7 +174,10 @@ export async function callDataApi<T = any>(
   strict = false
 ): Promise<T | null> {
   const token = await getAccessToken();
-  if (!token) return null;
+  if (!token) {
+    noteFailure(action, -1, 'no session');
+    return null;
+  }
   try {
     const query = new URLSearchParams({ action });
     if (method === 'GET') {
@@ -164,6 +194,7 @@ export async function callDataApi<T = any>(
     });
     if (!res.response) {
       log.warn('Neon', `Data API ${action} network error`, res.error.original);
+      noteFailure(action, 0, res.error.code);
       if (strict) throw new NetworkLoadError(action);
       return null;
     }
@@ -175,6 +206,7 @@ export async function callDataApi<T = any>(
         res.status,
         json?.error
       );
+      noteFailure(action, res.status, json?.error);
       if (strict) throw new NetworkLoadError(action, res.status);
       return null;
     }
@@ -182,6 +214,7 @@ export async function callDataApi<T = any>(
   } catch (error) {
     if (error instanceof NetworkLoadError) throw error;
     log.warn('Neon', `Data API ${action} network error`, error);
+    noteFailure(action, 0, (error as Error)?.message);
     if (strict) throw new NetworkLoadError(action);
     return null;
   }
@@ -320,7 +353,7 @@ export function mapCardRow(card: any): Card {
     wordForm: card.word_form || undefined,
     wordType: card.word_type || undefined,
     frontImage: card.image_url,
-    backImage: undefined,
+    backImage: card.back_image_url || undefined,
     frontAudio: card.audio_url,
     backAudio: undefined,
     createdAt: new Date(card.created_at).getTime(),

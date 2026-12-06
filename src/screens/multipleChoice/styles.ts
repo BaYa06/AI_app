@@ -63,6 +63,30 @@ export const styles = StyleSheet.create({
   optionsBlock: {
     gap: spacing.s,
   },
+  // Варианты-картинки 2×2 (plan/new/card_photos.md, Photo 12)
+  pictureGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.s,
+  },
+  pictureOption: {
+    width: '48%',
+    flexGrow: 1,
+    aspectRatio: 1,
+    borderRadius: borderRadius.xl,
+    padding: spacing.xxs,
+    overflow: 'hidden',
+  },
+  pictureMark: {
+    position: 'absolute',
+    top: spacing.s,
+    right: spacing.s,
+    width: 32,
+    height: 32,
+    borderRadius: borderRadius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

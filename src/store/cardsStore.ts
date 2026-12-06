@@ -11,13 +11,39 @@ import { NeonService } from '@/services/NeonService';
 import { DatabaseService } from '@/services/DatabaseService';
 import { SyncQueueService } from '@/services/SyncQueueService';
 import { log } from '@/utils/logger';
+import { isLocalPhoto } from '@/services/photos';
+import {
+  queueCardPhotoUpload,
+  cancelCardPhotoUpload,
+  registerCardPhotoApplier,
+} from './cardPhotoQueue';
 
 // ==================== SYNC QUEUE EXECUTORS ====================
 
-SyncQueueService.registerExecutor('createCard', (p) => NeonService.createCard(p as Card));
+/** Локальный адрес фото (file://, blob:) серверу не нужен — ключ придёт задачей uploadCardPhoto */
+function withoutLocalPhoto<T extends { frontImage?: string; backImage?: string }>(card: T): T {
+  const front = isLocalPhoto(card.frontImage);
+  const back = isLocalPhoto(card.backImage);
+  if (!front && !back) return card;
+  return {
+    ...card,
+    ...(front ? { frontImage: undefined } : {}),
+    ...(back ? { backImage: undefined } : {}),
+  };
+}
+
+/** Фото, выбранные на устройстве, — в очередь загрузки (обе стороны) */
+function queueLocalPhotos(card: { id: string; frontImage?: string; backImage?: string }): void {
+  if (isLocalPhoto(card.frontImage)) queueCardPhotoUpload(card.id, card.frontImage, 'front');
+  if (isLocalPhoto(card.backImage)) queueCardPhotoUpload(card.id, card.backImage, 'back');
+}
+
+SyncQueueService.registerExecutor('createCard', (p) =>
+  NeonService.createCard(withoutLocalPhoto(p as Card))
+);
 
 SyncQueueService.registerExecutor('createCardsBatch', (p) =>
-  NeonService.createCardsBatch(p as Card[])
+  NeonService.createCardsBatch((p as Card[]).map(withoutLocalPhoto))
 );
 
 SyncQueueService.registerExecutor('updateCard', (p) => {
@@ -146,25 +172,39 @@ export const useCardsStore = create<CardsState & CardsActions>()(
 
       if (NeonService.isEnabled()) {
         SyncQueueService.enqueue('createCard', card);
+        queueLocalPhotos(card);
       }
 
       return card;
     },
 
     updateCard: (cardId, input) => {
+      const { removeImage, removeBackImage, ...fields } = input;
       set((state) => {
         const card = state.cards[cardId];
         if (card) {
-          Object.assign(card, input, { updatedAt: Date.now() });
+          Object.assign(card, fields, { updatedAt: Date.now() });
+          if (removeImage) card.frontImage = undefined;
+          if (removeBackImage) card.backImage = undefined;
         }
       });
 
       // Сохраняем изменения локально сразу
       DatabaseService.saveCards();
 
-      // Синхронизируем изменения с Neon (через очередь с retry)
+      // Синхронизируем изменения с Neon (через очередь с retry).
+      // Новое фото с устройства — отдельной задачей загрузки; на сервер уходит уже ключ R2.
       if (NeonService.isEnabled()) {
-        SyncQueueService.enqueue('updateCard', { cardId, input });
+        const localFront = isLocalPhoto(fields.frontImage) ? fields.frontImage : null;
+        const localBack = isLocalPhoto(fields.backImage) ? fields.backImage : null;
+        const serverInput: UpdateCardInput = withoutLocalPhoto(input);
+        if (removeImage) cancelCardPhotoUpload(cardId, 'front');
+        if (removeBackImage) cancelCardPhotoUpload(cardId, 'back');
+        if (Object.values(serverInput).some((v) => v !== undefined)) {
+          SyncQueueService.enqueue('updateCard', { cardId, input: serverInput });
+        }
+        if (localFront) queueCardPhotoUpload(cardId, localFront, 'front');
+        if (localBack) queueCardPhotoUpload(cardId, localBack, 'back');
       }
     },
 
@@ -195,6 +235,7 @@ export const useCardsStore = create<CardsState & CardsActions>()(
 
         // Удаляем из Neon (через очередь с retry)
         if (NeonService.isEnabled()) {
+          cancelCardPhotoUpload(cardId);
           SyncQueueService.enqueue('deleteCard', cardId);
         }
       }
@@ -228,6 +269,7 @@ export const useCardsStore = create<CardsState & CardsActions>()(
 
       if (NeonService.isEnabled()) {
         SyncQueueService.enqueue('createCardsBatch', newCards);
+        for (const card of newCards) queueLocalPhotos(card);
       }
 
       return newCards;
@@ -373,3 +415,14 @@ export const selectSetStats = (setId: string) => {
     reviewCount: dueCount, // Для совместимости
   };
 };
+
+// Ключ загруженного фото → в локальную карточку (без новой задачи: сервер уже записал)
+registerCardPhotoApplier((cardId, key, side) => {
+  useCardsStore.setState((state) => {
+    const card = state.cards[cardId];
+    if (!card) return;
+    if (side === 'back') card.backImage = key;
+    else card.frontImage = key;
+  });
+  DatabaseService.saveCards();
+});

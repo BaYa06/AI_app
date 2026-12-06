@@ -12,4 +12,11 @@ export type ChallengeResult = {
 } | null;
 
 export type OptionState = 'neutral' | 'correct' | 'wrong';
-export type Option = { id: string; label: string; text: string; isCorrect: boolean };
+export type Option = {
+  id: string;
+  label: string;
+  text: string;
+  isCorrect: boolean;
+  /** Вопрос с ответом-картинкой: frontImage варианта (plan/new/card_photos.md, Photo 12) */
+  photo?: string;
+};

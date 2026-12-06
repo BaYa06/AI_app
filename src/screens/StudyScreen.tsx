@@ -21,7 +21,7 @@ import {
   selectSetStats,
 } from '@/store';
 import { Text, Loading } from '@/components/common';
-import { Button } from '@/components/ui';
+import { Button, hasCardPhoto, prefetchCardPhotos } from '@/components/ui';
 import { StageLayout, sessionStageProgress } from '@/components/study/StageLayout';
 import { buildStudyQueue, getCardStatus } from '@/services/SRSService';
 import { StatusBadge } from '@/components/cards';
@@ -43,7 +43,7 @@ import {
 } from '@/utils/speech';
 import { triggerHaptic } from '@/utils/haptic';
 import { fitText, fitWordWithExample } from '@/utils/fitText';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOverlayInsets } from '@/hooks/useOverlayInsets';
 import ReAnimated, {
   useSharedValue,
   useAnimatedStyle,
@@ -62,6 +62,7 @@ import { cardFront, cardBack } from '@/utils/cardText';
 import {
   CARD_WIDTH,
   DEFAULT_TEXT_BOX,
+  cardSizeFor,
   WORD_FIT,
   EXAMPLE_FIT,
   EXAMPLE_GAP,
@@ -96,7 +97,7 @@ export function StudyScreen({ navigation, route }: Props) {
     session: sessionRoute,
   } = route.params;
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const insets = useOverlayInsets();
   const settings = useSettingsStore((s) => s.settings);
   const incrementTodayCards = useSettingsStore((s) => s.incrementTodayCards);
   const finishStudySession = useSettingsStore((s) => s.finishStudySession);
@@ -157,6 +158,9 @@ export function StudyScreen({ navigation, route }: Props) {
   // Локальное состояние
   const [currentCard, setCurrentCard] = useState<Card | null>(null);
   const [textBox, setTextBox] = useState(DEFAULT_TEXT_BOX);
+  // Свободное место под карточку — по нему её размер (study/layout.ts, cardSizeFor)
+  const [cardArea, setCardArea] = useState<{ width: number; height: number } | null>(null);
+  const cardSize = cardArea ? cardSizeFor(cardArea) : null;
   const [errorCards, setErrorCards] = useState<
     Array<{ id: string; front: string; back: string; rating: number }>
   >([]);
@@ -313,6 +317,8 @@ export function StudyScreen({ navigation, route }: Props) {
       return;
     }
 
+    // Фото порции — заранее, чтобы на карточке не было пустой рамки (card_photos, Photo 10)
+    prefetchCardPhotos(queue.flatMap((c) => [c.frontImage, c.backImage]));
     baseQueueLengthRef.current = queue.length;
     sessionRetryIdsRef.current = new Set();
     setSessionRetryCount(0);
@@ -442,6 +448,7 @@ export function StudyScreen({ navigation, route }: Props) {
           timeSpentMs: Date.now() - cardShownAtRef.current,
           mode: 'flashcard',
           input,
+          hasPhoto: hasCardPhoto(reverseEnabled ? currentCard.backImage : currentCard.frontImage),
         });
       }
 
@@ -630,6 +637,7 @@ export function StudyScreen({ navigation, route }: Props) {
     },
     [
       currentCard,
+      reverseEnabled,
       incrementTodayCards,
       session,
       setId,
@@ -976,33 +984,46 @@ export function StudyScreen({ navigation, route }: Props) {
       }
     >
       {/* Основной контент */}
-      <View style={styles.mainContent}>
-        {/* Флеш-карточка */}
-        <GestureDetector gesture={cardSwipeGesture}>
-          <ReAnimated.View style={swipeStyle}>
-            <FlashcardFace
-              colors={colors}
-              session={session}
-              isFlipped={isFlipped}
-              handleToggleCard={handleToggleCard}
-              handleSpeak={handleSpeak}
-              renderCardTop={renderCardTop}
-              measureTextBox={measureTextBox}
-              questionText={questionText}
-              answerText={answerText}
-              example={example}
-              questionLang={questionLang}
-              answerLang={answerLang}
-              questionFit={questionFit}
-              answerFit={answerFit}
-              frontAnimStyle={frontAnimStyle}
-              backAnimStyle={backAnimStyle}
-              swipeLeftStyle={swipeLeftStyle}
-              swipeRightStyle={swipeRightStyle}
-              showSwipeHint={showSwipeHint}
-            />
-          </ReAnimated.View>
-        </GestureDetector>
+      <View
+        style={styles.mainContent}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setCardArea((a) =>
+            a && a.width === width && a.height === height ? a : { width, height }
+          );
+        }}
+      >
+        {/* Флеш-карточка — после первого замера, чтобы не прыгала с маленькой на большую */}
+        {cardSize && (
+          <GestureDetector gesture={cardSwipeGesture}>
+            <ReAnimated.View style={swipeStyle}>
+              <FlashcardFace
+                size={cardSize}
+                colors={colors}
+                session={session}
+                isFlipped={isFlipped}
+                handleToggleCard={handleToggleCard}
+                handleSpeak={handleSpeak}
+                renderCardTop={renderCardTop}
+                measureTextBox={measureTextBox}
+                questionText={questionText}
+                answerText={answerText}
+                example={example}
+                questionLang={questionLang}
+                answerLang={answerLang}
+                questionFit={questionFit}
+                answerFit={answerFit}
+                frontAnimStyle={frontAnimStyle}
+                backAnimStyle={backAnimStyle}
+                swipeLeftStyle={swipeLeftStyle}
+                swipeRightStyle={swipeRightStyle}
+                showSwipeHint={showSwipeHint}
+                questionPhoto={reverseEnabled ? currentCard?.backImage : currentCard?.frontImage}
+                answerPhoto={reverseEnabled ? currentCard?.frontImage : currentCard?.backImage}
+              />
+            </ReAnimated.View>
+          </GestureDetector>
+        )}
       </View>
 
       <StudySettingsModal

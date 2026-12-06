@@ -56,4 +56,24 @@ export const contentEvents = {
    * Карточка создана через AI-генерацию.
    */
   cardCreatedAI: () => log('card_created_ai'),
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ФОТО НА КАРТОЧКАХ (plan/new/card_photos.md, Photo 18)
+  // Зачем: доля пользователей, добавивших фото, и где загрузка ломается.
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /** Фото выбрано в редакторе карточки (до сохранения); side — с Editor 7 (card_editor.md) */
+  cardPhotoAdded: (p: {
+    source: 'camera' | 'gallery';
+    replaced: boolean;
+    side?: 'front' | 'back';
+  }) =>
+    log('card_photo_added', { source: p.source, replaced: p.replaced, side: p.side ?? 'front' }),
+
+  /** Фото убрано с карточки */
+  cardPhotoRemoved: (p?: { side?: 'front' | 'back' }) =>
+    log('card_photo_removed', { side: p?.side ?? 'front' }),
+
+  /** Загрузка не удалась и снята из очереди (повтор не поможет) */
+  photoUploadFailed: (reason: string) => log('photo_upload_failed', { reason }),
 };

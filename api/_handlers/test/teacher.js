@@ -4,6 +4,8 @@
 import { broadcast, broadcastTestFinished, AWAY_GRACE_SEC, sessionCardStats } from './_shared.js';
 import { courseSetIdsSql } from '../../_course.js';
 import { finishExpired } from './exam.js';
+import { logExamEvent } from '../../_exam/events.js';
+import { closeIdleLobbies } from './lobby.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /** Больше слов в одном тесте не бывает (защита от случайно огромного списка) */
@@ -190,6 +192,10 @@ export async function monitorTest(req, res, sql, userId) {
   if (!sessionId) {
     return res.status(400).json({ error: 'sessionId is required' });
   }
+
+  // Лобби, в которое 10 минут никто не зашёл, закрывается само (lobby.js): экзамен → черновик,
+  // быстрый тест удаляется (тогда ниже — 404)
+  await closeIdleLobbies(sql, { sessionId });
 
   const session = await sql`
     SELECT status, started_at, time_per_question, question_count, teacher_id, exit_control,
@@ -500,6 +506,60 @@ export async function getHistory(req, res, sql, userId) {
 
 // ─── Контроль выхода из приложения (plan/done/exam_lockdown.md) ───
 
+/** Лобби без старта дольше этого — «забытая» сессия, плашку не показываем */
+export const ACTIVE_WAITING_MAX_HOURS = 6;
+/** Идущий тест дольше этого — тоже забытый (учитель закрыл приложение и не завершил) */
+export const ACTIVE_RUNNING_MAX_HOURS = 12;
+
+/**
+ * GET ?action=active
+ * Незавершённые тесты этого учителя (лобби и идущие) — чтобы вернуться в лобби или монитор,
+ * если учитель вышел на главную (plan/new/live_test_return.md, LiveReturn 1).
+ * Экзамен, у которого вышло время, но статус ещё active, остаётся в списке: учителю нужно
+ * нажать «Завершить».
+ */
+export async function getActiveSessions(req, res, sql, userId) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  // Пустые лобби старше 10 минут — не «идущие»: закрываем, прежде чем показать список
+  await closeIdleLobbies(sql, { teacherId: userId });
+
+  const rows = await sql`
+    SELECT
+      ts.id             AS "sessionId",
+      ts.course_id      AS "courseId",
+      c.title           AS "courseTitle",
+      cs.title          AS "setTitle",
+      ts.status         AS "status",
+      ts.code           AS "code",
+      ts.test_mode      AS "testMode",
+      ts.purpose        AS "purpose",
+      ts.engine         AS "engine",
+      ts.started_at     AS "startedAt",
+      ts.created_at     AS "createdAt",
+      ts.duration_sec   AS "durationSec",
+      ts.question_count AS "questionCount",
+      ts.time_per_question AS "timePerQuestion",
+      (SELECT COUNT(*)::int FROM test_participants tp WHERE tp.session_id = ts.id)
+                        AS "participantCount"
+    FROM test_sessions ts
+    LEFT JOIN courses c ON c.id = ts.course_id
+    LEFT JOIN card_sets cs ON cs.id = ts.set_id
+    WHERE ts.teacher_id = ${userId}::uuid
+      AND (
+        (ts.status = 'waiting'
+          AND ts.created_at > NOW() - make_interval(hours => ${ACTIVE_WAITING_MAX_HOURS}::int))
+        OR
+        (ts.status = 'active'
+          AND COALESCE(ts.started_at, ts.created_at)
+              > NOW() - make_interval(hours => ${ACTIVE_RUNNING_MAX_HOURS}::int))
+      )
+    ORDER BY COALESCE(ts.started_at, ts.created_at) DESC
+    LIMIT 20
+  `;
+
+  return res.status(200).json(rows);
+}
+
 /**
  * POST ?action=reinstate
  * Body: { sessionId, userId }  — userId ученика (как в monitor/progress_update)
@@ -542,6 +602,7 @@ export async function reinstateParticipant(req, res, sql, userId) {
   const p = rows[0];
   const total = p.question_order?.length || 0;
 
+  await logExamEvent(sql, { sessionId, userId: p.user_id, kind: 'reinstated' });
   await broadcast(sessionId, 'reinstated', { userId: p.user_id, answered: p.answer_count });
   await broadcast(sessionId, 'progress_update', {
     userId: p.user_id,

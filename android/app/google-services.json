@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "509047998599",
+    "project_id": "flashly-84e0a",
+    "storage_bucket": "flashly-84e0a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:509047998599:android:8130497112d9fd6b185022",
+        "android_client_info": {
+          "package_name": "com.baiirbek.flashly"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "509047998599-6a67ehf8k077hk2bt513i2lh67r2bnb1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDNSILYJNZMDgkP7GseHJfdZu6ieOrTW0A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "509047998599-6a67ehf8k077hk2bt513i2lh67r2bnb1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

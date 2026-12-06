@@ -6,10 +6,28 @@ import React from 'react';
 import { View, Pressable, type LayoutChangeEvent } from 'react-native';
 import { useStudyStore, useThemeColors } from '@/store';
 import { Text } from '@/components/common';
-import { alpha } from '@/constants';
+import { Snowflake } from 'lucide-react-native';
+import { alpha, iconSize, spacing } from '@/constants';
+import { isNewYearSeason } from '@/utils/newYear';
 import { fitText, fitWordWithExample } from '@/utils/fitText';
+import { CardPhoto, hasCardPhoto, usePhotoBaseUrl } from '@/components/ui';
 import ReAnimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { styles } from './styles';
+
+/** Новогодние снежинки в нижних углах карточки (src/utils/newYear.ts) */
+function CornerFlakes({ color }: { color: string }) {
+  return (
+    <>
+      <Snowflake size={iconSize.s} color={color} style={cornerStyle.left} pointerEvents="none" />
+      <Snowflake size={iconSize.s} color={color} style={cornerStyle.right} pointerEvents="none" />
+    </>
+  );
+}
+
+const cornerStyle = {
+  left: { position: 'absolute', left: spacing.m, bottom: spacing.m },
+  right: { position: 'absolute', right: spacing.m, bottom: spacing.m },
+} as const;
 
 type Props = {
   colors: ReturnType<typeof useThemeColors>;
@@ -31,6 +49,15 @@ type Props = {
   swipeLeftStyle: ReturnType<typeof useAnimatedStyle>;
   swipeRightStyle: ReturnType<typeof useAnimatedStyle>;
   showSwipeHint: boolean;
+  /**
+   * Фото стороны вопроса и стороны ответа (plan/new/card_photos.md, Photo 10;
+   * plan/new/card_editor.md, Editor 6). Прямое направление: вопрос — frontImage, ответ —
+   * backImage; обратное (reverseCards) — наоборот.
+   */
+  questionPhoto?: string;
+  answerPhoto?: string;
+  /** Размер карточки по свободному месту на экране (layout.ts, cardSizeFor) */
+  size: { width: number; height: number };
 };
 
 export function FlashcardFace({
@@ -53,17 +80,31 @@ export function FlashcardFace({
   swipeLeftStyle,
   swipeRightStyle,
   showSwipeHint,
+  questionPhoto,
+  answerPhoto,
+  size,
 }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
+  const withPhoto = hasCardPhoto(questionPhoto);
+  // Оборот показывает только своё фото; фото лица на обороте не повторяем
+  const withAnswerPhoto = hasCardPhoto(answerPhoto);
+  // Сторона из одной картинки (без слова) — фото на всю карточку вместо текста
+  const questionPhotoOnly = withPhoto && !questionText.trim();
+  const answerPhotoOnly = withAnswerPhoto && !answerText.trim() && !example;
+  const flakeColor = isNewYearSeason() ? alpha(colors.primary, 40) : null;
+  // Фото — над словом; на низкой карточке ниже, чтобы слову хватило места
+  const photoHeight = Math.max(140, Math.min(320, Math.round(size.height * 0.42)));
   return (
     <Pressable
       onPress={handleToggleCard}
       accessibilityRole="button"
       accessibilityLabel={
         isFlipped
-          ? `Ответ: ${answerText}. Нажми, чтобы перевернуть`
-          : `${questionText}. Нажми, чтобы перевернуть`
+          ? `Ответ: ${answerText || 'фото'}. Нажми, чтобы перевернуть`
+          : `${questionText || 'Фото'}. Нажми, чтобы перевернуть`
       }
-      style={styles.cardWrapper}
+      style={[styles.cardWrapper, size]}
     >
       {/* Передняя сторона (вопрос) */}
       <ReAnimated.View
@@ -76,24 +117,43 @@ export function FlashcardFace({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
+          {flakeColor ? <CornerFlakes color={flakeColor} /> : null}
           {renderCardTop(() => handleSpeak(questionText, questionLang, answerText))}
 
-          <View style={styles.cardContent} onLayout={measureTextBox('front')}>
-            <Text
-              variant="h2"
-              numberOfLines={questionFit.numberOfLines}
-              style={[
-                styles.cardWord,
-                {
-                  color: colors.textPrimary,
-                  fontSize: questionFit.fontSize,
-                  lineHeight: questionFit.lineHeight,
-                },
-              ]}
-            >
-              {questionText}
-            </Text>
-          </View>
+          {withPhoto && !questionPhotoOnly && (
+            <CardPhoto
+              value={questionPhoto}
+              height={photoHeight}
+              accessibilityLabel={`Фото: ${questionText}`}
+              style={styles.frontPhoto}
+            />
+          )}
+
+          {questionPhotoOnly ? (
+            <CardPhoto
+              value={questionPhoto}
+              fill
+              accessibilityLabel="Фото"
+              style={styles.fullPhoto}
+            />
+          ) : (
+            <View style={styles.cardContent} onLayout={measureTextBox('front')}>
+              <Text
+                variant="h2"
+                numberOfLines={questionFit.numberOfLines}
+                style={[
+                  styles.cardWord,
+                  {
+                    color: colors.textPrimary,
+                    fontSize: questionFit.fontSize,
+                    lineHeight: questionFit.lineHeight,
+                  },
+                ]}
+              >
+                {questionText}
+              </Text>
+            </View>
+          )}
 
           <View style={styles.cardBottom}>
             <Text variant="bodySmall" align="center" style={{ color: colors.textSecondary }}>
@@ -116,39 +176,58 @@ export function FlashcardFace({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
+          {flakeColor ? <CornerFlakes color={flakeColor} /> : null}
           {renderCardTop(() => handleSpeak(answerText, answerLang, questionText))}
 
-          <View style={styles.cardContent} onLayout={measureTextBox('back')}>
-            <Text
-              variant="h2"
-              numberOfLines={answerFit.word.numberOfLines}
-              style={[
-                styles.cardWord,
-                {
-                  color: colors.textPrimary,
-                  fontSize: answerFit.word.fontSize,
-                  lineHeight: answerFit.word.lineHeight,
-                },
-              ]}
-            >
-              {answerText}
-            </Text>
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
-            {example ? (
+          {withAnswerPhoto && !answerPhotoOnly && (
+            <CardPhoto
+              value={answerPhoto}
+              height={photoHeight}
+              accessibilityLabel={`Фото: ${answerText}`}
+              style={styles.frontPhoto}
+            />
+          )}
+
+          {answerPhotoOnly ? (
+            <CardPhoto
+              value={answerPhoto}
+              fill
+              accessibilityLabel="Фото"
+              style={styles.fullPhoto}
+            />
+          ) : (
+            <View style={styles.cardContent} onLayout={measureTextBox('back')}>
               <Text
-                variant="bodyLarge"
-                align="center"
-                numberOfLines={answerFit.example.numberOfLines}
-                style={{
-                  color: colors.textSecondary,
-                  fontSize: answerFit.example.fontSize,
-                  lineHeight: answerFit.example.lineHeight,
-                }}
+                variant="h2"
+                numberOfLines={answerFit.word.numberOfLines}
+                style={[
+                  styles.cardWord,
+                  {
+                    color: colors.textPrimary,
+                    fontSize: answerFit.word.fontSize,
+                    lineHeight: answerFit.word.lineHeight,
+                  },
+                ]}
               >
-                {example}
+                {answerText}
               </Text>
-            ) : null}
-          </View>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              {example ? (
+                <Text
+                  variant="bodyLarge"
+                  align="center"
+                  numberOfLines={answerFit.example.numberOfLines}
+                  style={{
+                    color: colors.textSecondary,
+                    fontSize: answerFit.example.fontSize,
+                    lineHeight: answerFit.example.lineHeight,
+                  }}
+                >
+                  {example}
+                </Text>
+              ) : null}
+            </View>
+          )}
 
           <View style={styles.cardBottom} />
         </View>

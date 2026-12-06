@@ -4,7 +4,7 @@
  * Native (Android/iOS): react-native-sound from assets
  */
 
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import { useSettingsStore } from '@/store/settingsStore';
 import { log } from '@/utils/logger';
 
@@ -19,6 +19,21 @@ if (Platform.OS !== 'web') {
 }
 
 const isNative = Platform.OS !== 'web';
+
+/**
+ * Android: короткие звуки на SoundPool (android/.../SfxModule.kt, plan/new/android_native.md,
+ * Kotlin 2) — без задержки MediaPlayer. В старых сборках модуля нет — react-native-sound.
+ * Имя — файл в assets: «session_correct.wav».
+ */
+const Sfx:
+  | {
+      preload(name: string): void;
+      play(name: string, volume: number): void;
+      stop(name: string): void;
+    }
+  | undefined = Platform.OS === 'android' ? NativeModules.Sfx : undefined;
+
+const sfxFileName = (url: string) => url.replace(/^\//, '');
 const canUseNativeSound = Boolean(Sound && typeof Sound.setCategory === 'function');
 
 // Enable playback in silence mode (iOS). Без mixWithOthers: react-native-sound добавляет к нему
@@ -135,6 +150,10 @@ function playNativeSound(assetName: string, volume: number): Promise<void> {
 // ----------------- Public API -----------------
 
 export function preloadSound(url: string): void {
+  if (Sfx) {
+    Sfx.preload(sfxFileName(url));
+    return;
+  }
   if (isNative) {
     if (!canUseNativeSound) {
       log.warn('Sound', 'react-native-sound is unavailable, skip preload', url);
@@ -169,6 +188,10 @@ export function preloadSound(url: string): void {
 export async function playSound(url: string, volume = 0.7): Promise<void> {
   if (!useSettingsStore.getState().settings.soundEnabled) return;
 
+  if (Sfx) {
+    Sfx.play(sfxFileName(url), Math.max(0, Math.min(1, volume)));
+    return;
+  }
   if (isNative) {
     const assetName = urlToAssetName(url);
     return playNativeSound(assetName, volume);
@@ -237,7 +260,9 @@ export function playSessionSfx(name: SessionSfx, volume = 0.7): void {
 export function stopSessionSfx(names: SessionSfx[]): void {
   for (const name of names) {
     const url = sessionSfxUrl(name);
-    if (isNative) {
+    if (Sfx) {
+      Sfx.stop(sfxFileName(url));
+    } else if (isNative) {
       nativeSoundCache.get(urlToAssetName(url))?.stop();
     } else {
       audioCache.get(url)?.pause();

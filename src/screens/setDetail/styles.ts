@@ -145,6 +145,17 @@ export const styles = StyleSheet.create({
   iconButton: {
     padding: spacing.xs,
   },
+  cardTextRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.s,
+  },
+  cardThumb: {
+    marginTop: spacing.xxs,
+  },
+  cardTexts: {
+    flex: 1,
+  },
   cardFront: {
     marginBottom: spacing.xs,
   },

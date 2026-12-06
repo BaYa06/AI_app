@@ -5,7 +5,8 @@
  * не видит: ошибки, пойманные ErrorBoundary, и кто/где упал (UUID пользователя, сервер).
  * Тот же API, что у веб-заглушки crashReporting.ts: Metro берёт этот файл на iOS/Android.
  *
- * Пока только iOS: на Android нет google-services.json (как и у аналитики/push).
+ * iOS и Android (на Android — когда в сборке есть android/app/google-services.json; без него
+ * Firebase не запущен, и вызовы молча пропускаются).
  * В режиме разработки отчёты не собираются (firebase.json: crashlytics_debug_enabled=false).
  */
 import { Platform } from 'react-native';
@@ -18,7 +19,17 @@ import {
 } from '@react-native-firebase/crashlytics';
 import { IS_STAGING } from '@/config/apiBase';
 
-const enabled = Platform.OS === 'ios';
+const enabled = (() => {
+  if (Platform.OS === 'ios') return true;
+  if (Platform.OS !== 'android') return false;
+  // Без google-services.json приложение Firebase не создано — getCrashlytics() бросит
+  try {
+    getCrashlytics();
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 /** Один раз при запуске: метка сервера, чтобы падения тестовых сборок не смешивались с рабочими. */
 export function initCrashReporting() {

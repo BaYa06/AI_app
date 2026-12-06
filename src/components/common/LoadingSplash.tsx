@@ -5,10 +5,13 @@
  * надпись «flashly» в 64 pt от низа. Поэтому переход от системного экрана к этому незаметен.
  * Не зависит от темы. Надпись — контур шрифта Nunito Black 44 px (letter-spacing −1), чтобы не
  * встраивать шрифт; PNG для storyboard сделаны из тех же векторов.
+ * Новый год 2026/27: на логотипе шапка. Под неё холст выше на HAT_SPACE сверху (168×188),
+ * а центр карточки остаётся в центре экрана — как в storyboard (высота 188, сдвиг −10).
+ * В январе убрать шапку здесь, в SplashLogo.imageset и в LaunchScreen.storyboard.
  */
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import Svg, { G, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SPLASH_COLORS } from '@/constants';
 
@@ -16,6 +19,8 @@ import { SPLASH_COLORS } from '@/constants';
 export const SPLASH_BACKGROUND = SPLASH_COLORS.background;
 
 const LOGO_SIZE = 168;
+/** Место сверху под новогоднюю шапку */
+const HAT_SPACE = 20;
 const WORDMARK_WIDTH = 139;
 const WORDMARK_HEIGHT = 60.02;
 const WORDMARK_BOTTOM = 64;
@@ -30,7 +35,12 @@ export function LoadingSplash() {
 
   return (
     <View style={[styles.container, { top: -top }]} accessibilityLabel="Загрузка Flashly">
-      <Svg width={LOGO_SIZE} height={LOGO_SIZE} viewBox="0 0 168 168">
+      <Svg
+        width={LOGO_SIZE}
+        height={LOGO_SIZE + HAT_SPACE}
+        viewBox={`0 ${-HAT_SPACE} ${LOGO_SIZE} ${LOGO_SIZE + HAT_SPACE}`}
+        style={styles.logo}
+      >
         <G transform="rotate(-10 84 84)">
           <Rect x={40} y={22} width={92} height={124} rx={20} fill={SPLASH_COLORS.cardBack} />
         </G>
@@ -39,6 +49,19 @@ export function LoadingSplash() {
           <Rect x={56} y={46} width={19} height={76} rx={9.5} fill={SPLASH_COLORS.letter} />
           <Rect x={56} y={46} width={52} height={19} rx={9.5} fill={SPLASH_COLORS.letter} />
           <Rect x={50} y={80} width={38} height={15} rx={7.5} fill={SPLASH_COLORS.accent} />
+          {/* Новогодняя шапка */}
+          <Path d="M60 22 A28 22 0 0 1 116 22 Z" fill={SPLASH_COLORS.hat} />
+          <Rect
+            x={51.5}
+            y={14.5}
+            width={73}
+            height={14}
+            rx={7}
+            fill={SPLASH_COLORS.cardFront}
+            stroke={SPLASH_COLORS.hatEdge}
+            strokeWidth={1}
+          />
+          <Circle cx={123} cy={2} r={7} fill={SPLASH_COLORS.cardFront} />
         </G>
       </Svg>
 
@@ -64,6 +87,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: SPLASH_BACKGROUND,
+  },
+  // Центр карточки — в центре экрана, шапка уходит вверх
+  logo: {
+    marginTop: -HAT_SPACE,
   },
   wordmark: {
     position: 'absolute',

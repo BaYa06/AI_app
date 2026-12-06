@@ -1,9 +1,11 @@
 buildscript {
     ext {
         buildToolsVersion = "34.0.0"
-        minSdkVersion = 23
-        compileSdkVersion = 34
-        targetSdkVersion = 34
+        minSdkVersion = 24
+        compileSdkVersion = 35
+        // Google Play требует targetSdk 36. compileSdk остаётся 35: AGP 8.1.1 (RN 0.73) с SDK 36
+        // не проверен, а для targetSdk он не обязан совпадать.
+        targetSdkVersion = 36
         ndkVersion = "25.1.8937393"
         kotlinVersion = "1.9.22"
     }
@@ -14,8 +16,23 @@ buildscript {
     dependencies {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+        // Версия явно: без неё берётся Kotlin 1.8.0 из RN 0.73, а он не читает библиотеки,
+        // собранные Kotlin 2.0 (posthog-android) — сборка Android падала.
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
+        // Firebase на Android: Crashlytics (нативные падения + NDK). Подключаются в app/build.gradle,
+        // только если есть android/app/google-services.json.
+        classpath("com.google.gms:google-services:4.4.2")
+        classpath("com.google.firebase:firebase-crashlytics-gradle:3.0.2")
     }
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Kotlin 1.9 (наш компилятор, RN 0.73) не читает библиотеки, собранные Kotlin 2.1:
+// posthog-android 3.40 тянет kotlin-stdlib 2.1.10. Код при этом совместим, мешает только
+// проверка версии метаданных — отключаем её. Убрать после обновления RN (plan/new/rn_upgrade.md).
+subprojects {
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        kotlinOptions.freeCompilerArgs += ["-Xskip-metadata-version-check"]
+    }
+}

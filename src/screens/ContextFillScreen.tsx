@@ -6,7 +6,15 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { Dumbbell, PartyPopper, ThumbsUp } from 'lucide-react-native';
 import { Text } from '@/components/common';
-import { Button, ScreenHeader, toast } from '@/components/ui';
+import {
+  Button,
+  CardPhoto,
+  ScreenHeader,
+  hasCardPhoto,
+  usePhotoBaseUrl,
+  prefetchCardPhotos,
+  toast,
+} from '@/components/ui';
 import { useThemeColors, useCardsStore, useContextFillStore, useSetsStore } from '@/store';
 import { spacing, borderRadius, iconSize, alpha } from '@/constants';
 import { NeonService } from '@/services/NeonService';
@@ -60,6 +68,8 @@ function blankWord(example: string, word: string, wordForm?: string): string {
 }
 
 export function ContextFillScreen({ navigation, route }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
   const { setId, cardLimit, dueCardIds, session } = route.params;
   const colors = useThemeColors();
 
@@ -81,6 +91,8 @@ export function ContextFillScreen({ navigation, route }: Props) {
   const [optionState, setOptionState] = useState<OptionState>('neutral');
   const [correctCount, setCorrectCount] = useState(0);
   const [finished, setFinished] = useState(false);
+  // Фото-подсказка размыта, пока её не открыли (plan/new/card_photos.md, Photo 15)
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   const advanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const correctIdsRef = useRef<string[]>([]);
@@ -185,6 +197,7 @@ export function ContextFillScreen({ navigation, route }: Props) {
       return;
     }
 
+    prefetchCardPhotos(ready.map((c) => c.frontImage));
     setQuestions(ready);
     setPrepLoading(false);
   }, [
@@ -257,6 +270,7 @@ export function ContextFillScreen({ navigation, route }: Props) {
       return;
     }
     setCurrentIndex(next);
+    setPhotoOpen(false);
     setSelectedOption(null);
     setOptionState('neutral');
   }, [currentIndex, questions.length, recordSession, session, finishSessionStage]);
@@ -349,6 +363,7 @@ export function ContextFillScreen({ navigation, route }: Props) {
   const sentenceWithBlank = currentCard
     ? blankWord(currentCard.example || '', currentCard.frontText, currentCard.wordForm)
     : '';
+  const photoShown = photoOpen || selectedOption !== null;
 
   return (
     <StageLayout
@@ -384,6 +399,36 @@ export function ContextFillScreen({ navigation, route }: Props) {
           {sentenceWithBlank}
         </Text>
       </View>
+
+      {currentCard && hasCardPhoto(currentCard.frontImage) ? (
+        <View style={[styles.photoHint, { backgroundColor: colors.surfaceMuted }]}>
+          <CardPhoto
+            value={currentCard.frontImage}
+            size={72}
+            radius="m"
+            blurred={!photoShown}
+            accessibilityLabel={photoShown ? `Фото: ${currentCard.frontText}` : null}
+          />
+          <View style={styles.photoHintText}>
+            <Text variant="label" color="primary">
+              Подсказка-картинка
+            </Text>
+            <Text variant="caption" color="secondary">
+              {photoShown
+                ? 'Открывай, только если совсем не вспоминается'
+                : 'Размыта, чтобы не выдать ответ'}
+            </Text>
+          </View>
+          {selectedOption === null ? (
+            <Button
+              size="s"
+              variant={photoOpen ? 'secondary' : 'primary'}
+              title={photoOpen ? 'Скрыть' : 'Показать'}
+              onPress={() => setPhotoOpen((v) => !v)}
+            />
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Options */}
       {optionsLoading ? (
@@ -495,6 +540,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: spacing.l,
     gap: spacing.m,
+  },
+  photoHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    padding: spacing.s,
+    borderRadius: borderRadius.l,
+  },
+  photoHintText: {
+    flex: 1,
+    gap: spacing.xxs,
   },
   optionsLoading: {
     paddingVertical: spacing.xl,

@@ -13,6 +13,7 @@ import {
   selectSetStats,
 } from '@/store';
 import { Text, Loading } from '@/components/common';
+import { CardPhoto, hasCardPhoto, prefetchCardPhotos, usePhotoBaseUrl } from '@/components/ui';
 import {
   StageLayout,
   AnswerPanel,
@@ -49,6 +50,8 @@ const shuffleArray = <T,>(items: T[]): T[] => {
 };
 
 export function WordBuilderScreen({ navigation, route }: Props) {
+  // Адрес фото может прийти, пока экран открыт — перерисоваться и показать фото сразу
+  usePhotoBaseUrl();
   const {
     setId,
     cardLimit,
@@ -158,6 +161,7 @@ export function WordBuilderScreen({ navigation, route }: Props) {
     }
 
     currentTotalPhaseCards.current = totalPhaseCards || queue.length;
+    prefetchCardPhotos(queue.map((c) => c.frontImage));
     setCardsQueue(queue);
     baseWordsRef.current = queue.length;
     sessionRetryIdsRef.current = new Set();
@@ -602,6 +606,14 @@ export function WordBuilderScreen({ navigation, route }: Props) {
           },
         ]}
       >
+        {/* Фото — подсказка, какое слово собирать (plan/new/card_photos.md, Photo 14) */}
+        {hasCardPhoto(currentCard.frontImage) && (
+          <CardPhoto
+            value={currentCard.frontImage}
+            height={200}
+            accessibilityLabel={`Фото: ${promptText}`}
+          />
+        )}
         <View style={styles.wordBlock}>
           <Text variant="h1" style={[styles.word, { color: colors.textPrimary }]}>
             {promptText}

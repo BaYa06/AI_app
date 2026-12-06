@@ -2,7 +2,8 @@
  * Контроль выхода из приложения во время живого теста (plan/done/exam_lockdown.md, Exam 2).
  *
  * Запретить выход на iOS нельзя, поэтому хук только сообщает серверу:
- * - `away` — приложение ушло в фон (или открыто рядом с другим в iPad Split View);
+ * - `away` — приложение ушло в фон (или открыто рядом с другим: iPad Split View, разделённый
+ *   экран и плавающее окно на Android);
  * - `back` — вернулось. Сколько ученик отсутствовал, считает сервер: до 3 с прощается,
  *   дольше — попытка завершена, и хук вызывает onLeft с итогом.
  *
@@ -17,6 +18,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Dimensions,
+  NativeEventEmitter,
+  NativeModules,
   Platform,
   useWindowDimensions,
   type AppStateStatus,
@@ -37,8 +40,18 @@ export type ExamAttemptSummary = {
   score: number;
 };
 
-/** Окно уже экрана — значит рядом открыто другое приложение (iPad Split View, Android). */
+/** Окно уже экрана — значит рядом открыто другое приложение (iPad Split View). */
 const SPLIT_WIDTH_RATIO = 0.8;
+/**
+ * Запасная проверка для Android без нативного модуля: на телефоне окна стоят сверху и снизу,
+ * меняется высота. Порог ниже ширины — высоту окна и так съедают строка состояния и панель
+ * навигации (до ~15 %), а половина экрана — это ~50 %.
+ */
+const SPLIT_HEIGHT_RATIO = 0.6;
+
+/** android/.../MultiWindowModule.kt — есть только в сборках с ним, в старых undefined. */
+const MultiWindow: { isInMultiWindowMode(): Promise<boolean> } | undefined =
+  Platform.OS === 'android' ? NativeModules.MultiWindow : undefined;
 
 /** Сколько ждать уже отправленный `away`, прежде чем слать `back` (иначе `back` может прийти первым). */
 const AWAY_WAIT_MS = 3000;
@@ -61,11 +74,43 @@ export function leaveExam(participantId: string): Promise<ExamAttemptSummary> {
   return postExam('leave', { participantId });
 }
 
+/** Android: разделённый экран / плавающее окно по данным системы (Activity.isInMultiWindowMode). */
+function useAndroidMultiWindow(enabled: boolean) {
+  const [inMultiWindow, setInMultiWindow] = useState(false);
+
+  useEffect(() => {
+    if (!enabled || !MultiWindow) return;
+    let alive = true;
+    const check = () =>
+      MultiWindow.isInMultiWindowMode()
+        .then((v) => alive && setInMultiWindow(v))
+        .catch(() => {});
+    check(); // ученик мог открыть тест уже в разделённом экране
+    const emitter = new NativeEventEmitter(NativeModules.MultiWindow);
+    const sub = emitter.addListener('multiWindowChanged', (e: { inMultiWindow: boolean }) =>
+      setInMultiWindow(e.inMultiWindow)
+    );
+    // Событие могло прийти, пока JS спал в фоне, — перепроверить при возврате.
+    const appSub = AppState.addEventListener('change', (next) => next === 'active' && check());
+    return () => {
+      alive = false;
+      sub.remove();
+      appSub.remove();
+    };
+  }, [enabled]);
+
+  return enabled && inMultiWindow;
+}
+
 function useSplitView(enabled: boolean) {
   const window = useWindowDimensions();
+  const androidMultiWindow = useAndroidMultiWindow(enabled);
   // На вебе окно браузера почти всегда уже экрана — там это не признак Split View.
   if (!enabled || Platform.OS === 'web') return false;
-  return window.width < Dimensions.get('screen').width * SPLIT_WIDTH_RATIO;
+  if (MultiWindow) return androidMultiWindow;
+  const screen = Dimensions.get('screen');
+  if (window.width < screen.width * SPLIT_WIDTH_RATIO) return true;
+  return Platform.OS === 'android' && window.height < screen.height * SPLIT_HEIGHT_RATIO;
 }
 
 type Options = {

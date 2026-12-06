@@ -10,13 +10,18 @@ import {
   finishTest,
   getResults,
   getHistory,
+  getActiveSessions,
   reinstateParticipant,
 } from './_handlers/test/teacher.js';
 import { markAway, markBack, leaveTest } from './_handlers/test/exitControl.js';
+import { cancelTest, examDelete } from './_handlers/test/lobby.js';
 import {
   examBuild,
   examDraft,
   examReplaceItem,
+  examEditItem,
+  examList,
+  examEvents,
   examCreate,
   examState,
   examAnswer,
@@ -50,9 +55,11 @@ import { SUPABASE_URL } from './_handlers/test/_shared.js';
  * POST /api/test?action=answer        — ученик отправляет ответ
  * GET  /api/test?action=monitor       — учитель или участник получает прогресс
  * POST /api/test?action=finish        — учитель завершает тест
+ * POST /api/test?action=cancel        — учитель закрывает лобби (экзамен → черновик, тест удаляется)
  * GET  /api/test?action=results       — итоговые результаты (только учитель — владелец сессии)
  * POST /api/test?action=get-question  — ученик запрашивает вопрос с вариантами
  * GET  /api/test?action=history       — учитель получает историю тестов курса
+ * GET  /api/test?action=active        — незавершённые тесты учителя (вернуться в лобби/монитор)
  * POST /api/test?action=away          — ученик ушёл в фон (контроль выхода, plan/done/exam_lockdown.md)
  * POST /api/test?action=back          — ученик вернулся: продолжить или завершить попытку
  * POST /api/test?action=leave         — ученик сам завершил тест досрочно
@@ -63,7 +70,7 @@ import { SUPABASE_URL } from './_handlers/test/_shared.js';
  * слово · POST exam-create — открыть черновик (код) · POST exam-state / exam-answer / exam-submit —
  * ученик · POST exam-pause / exam-extra-time — во время экзамена · GET exam-results / exam-question
  * — итоги и разбор · POST exam-decide / exam-override / exam-undo / exam-release — оценки ·
- * GET exam-my — мои экзамены ученика
+ * GET exam-my — мои экзамены ученика · POST exam-delete — удалить черновик
  */
 
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
@@ -110,9 +117,11 @@ export default async function handler(req, res) {
     if (action === 'answer') return await answerQuestion(req, res, sql, userId);
     if (action === 'monitor') return await monitorTest(req, res, sql, userId);
     if (action === 'finish') return await finishTest(req, res, sql, userId);
+    if (action === 'cancel') return await cancelTest(req, res, sql, userId);
     if (action === 'results') return await getResults(req, res, sql, userId);
     if (action === 'get-question') return await getQuestion(req, res, sql, userId);
     if (action === 'history') return await getHistory(req, res, sql, userId);
+    if (action === 'active') return await getActiveSessions(req, res, sql, userId);
     if (action === 'away') return await markAway(req, res, sql, userId);
     if (action === 'back') return await markBack(req, res, sql, userId);
     if (action === 'leave') return await leaveTest(req, res, sql, userId);
@@ -122,6 +131,9 @@ export default async function handler(req, res) {
       'exam-build': examBuild,
       'exam-draft': examDraft,
       'exam-replace-item': examReplaceItem,
+      'exam-edit-item': examEditItem,
+      'exam-list': examList,
+      'exam-events': examEvents,
       'exam-create': examCreate,
       'exam-state': examState,
       'exam-answer': examAnswer,
@@ -138,12 +150,13 @@ export default async function handler(req, res) {
       'exam-student': examStudent,
       'exam-homework': examHomework,
       'exam-retake': examRetake,
+      'exam-delete': examDelete,
     }[action];
     if (exam) return await exam(req, res, sql, userId);
 
     return res.status(400).json({
       error:
-        'Unknown action. Use: create, join, start, answer, monitor, finish, results, get-question, history, away, back, leave, reinstate',
+        'Unknown action. Use: create, join, start, answer, monitor, finish, results, get-question, history, active, away, back, leave, reinstate',
     });
   } catch (error) {
     log.error('test', 'Test API error', error);

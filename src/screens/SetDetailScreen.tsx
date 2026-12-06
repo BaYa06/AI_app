@@ -24,10 +24,19 @@ import {
   type StudyMode,
 } from '@/components/study/StudyModeSheet';
 import { currentSetSessionPlan, startSetSession } from '@/components/study/setSession';
-import { afterManualCard } from '@/services/photoHint';
 import { isModeAllowedForSets } from '@/utils/setKind';
 import { spacing, iconSize, alpha } from '@/constants';
-import { BottomBar, EmptyState, ProgressBar, toast } from '@/components/ui';
+import {
+  BottomBar,
+  CardPhoto,
+  EmptyState,
+  ProgressBar,
+  hasCardPhoto,
+  usePhotoBaseUrl,
+  confirmDialog,
+  toast,
+} from '@/components/ui';
+import { reportCardPhoto } from '@/services/photos';
 import type { RootStackScreenProps } from '@/types/navigation';
 import type { Card } from '@/types';
 import { DatabaseService, LibraryService, Analytics, NeonService, BookService } from '@/services';
@@ -52,13 +61,14 @@ import { FilterPill } from './setDetail/FilterPill';
 import { MissingSet } from './setDetail/MissingSet';
 import { CardPreviewModal } from './setDetail/CardPreviewModal';
 import { PublishSetModal } from './setDetail/PublishSetModal';
-import { AddCardSheet } from './setDetail/AddCardSheet';
 import { CardActionSheet } from './setDetail/CardActionSheet';
 
 type Props = RootStackScreenProps<'SetDetail'>;
 type Filter = 'all' | 'mastered' | 'unmastered';
 
 export function SetDetailScreen({ navigation, route }: Props) {
+  // Адрес фото может прийти, пока экран открыт — миниатюры перерисуются (renderCard зависит от него)
+  const photoBaseUrl = usePhotoBaseUrl();
   const { setId } = route.params;
   const colors = useThemeColors();
   const theme = useSettingsStore((s) => s.resolvedTheme);
@@ -69,7 +79,6 @@ export function SetDetailScreen({ navigation, route }: Props) {
   const updateSetStats = useSetsStore((s) => s.updateSetStats);
   const decrementCardCount = useSetsStore((s) => s.decrementCardCount);
   const cards = useCardsStore((s) => s.getCardsBySet(setId), shallow);
-  const addCard = useCardsStore((s) => s.addCard);
   const deleteCard = useCardsStore((s) => s.deleteCard);
 
   const isReadOnly = set?.isReadOnly === true;
@@ -80,11 +89,6 @@ export function SetDetailScreen({ navigation, route }: Props) {
   const [setMissing, setSetMissing] = useState(false);
   const [search, setSearch] = useState('');
   const [actionCardId, setActionCardId] = useState<string | null>(null);
-  const [showAddCard, setShowAddCard] = useState(false);
-  const [newFront, setNewFront] = useState('');
-  const [newBack, setNewBack] = useState('');
-  const [newExample, setNewExample] = useState('');
-  const [isAdding, setIsAdding] = useState(false);
   const [showStudySheet, setShowStudySheet] = useState(false);
   const [onlyHard, setOnlyHard] = useState(false);
   const [previewCard, setPreviewCard] = useState<Card | null>(null);
@@ -375,10 +379,25 @@ export function SetDetailScreen({ navigation, route }: Props) {
     [showStudySheet, setId]
   );
 
-  const openAddCardSheet = useCallback(() => {
-    setNewFront('');
-    setNewBack('');
-    setShowAddCard(true);
+  // «Добавить вручную» — экран редактора карточки (plan/new/card_editor.md, Editor 9)
+  const openCardEditor = useCallback(() => {
+    navigation.navigate('CardEditor', { setId });
+  }, [navigation, setId]);
+
+  // Жалоба на фото в чужом наборе: поделились, из библиотеки, курс учителя (card_photos, Photo 17)
+  const canReportPhoto = isReadOnly || set?.origin === 'share' || set?.origin === 'library';
+  const handleReportPhoto = useCallback(async (card: Card, side: 'front' | 'back') => {
+    const ok = await confirmDialog({
+      title: 'Пожаловаться на фото?',
+      message: 'Мы проверим фото и уберём его, если оно нарушает правила',
+      confirmText: 'Пожаловаться',
+    });
+    if (!ok) return;
+    const result = await reportCardPhoto(card.id, side);
+    if (result === true) toast.success('Спасибо! Мы проверим фото');
+    else if (result === 'limit') toast.error('Сегодня уже много обращений. Попробуй завтра');
+    else toast.error('Не удалось отправить. Проверь интернет');
+    setPreviewCard(null);
   }, []);
 
   const handleEditCard = useCallback(
@@ -404,39 +423,6 @@ export function SetDetailScreen({ navigation, route }: Props) {
     });
     setActionCardId(null);
   }, [actionCardId, deleteCard, decrementCardCount, setId, updateSetStats]);
-
-  const handleCreateCard = useCallback(() => {
-    const front = newFront.trim();
-    const back = newBack.trim();
-    const example = newExample.trim();
-    if (!front || !back) return;
-    setIsAdding(true);
-    try {
-      addCard({
-        setId,
-        frontText: front,
-        backText: back,
-        example: example || undefined,
-      });
-      const statsSnapshot = selectSetStats(setId);
-      updateSetStats(setId, {
-        cardCount: statsSnapshot.total,
-        newCount: statsSnapshot.newCount,
-        learningCount: statsSnapshot.learningCount,
-        youngCount: statsSnapshot.youngCount,
-        matureCount: statsSnapshot.matureCount,
-        reviewCount: statsSnapshot.reviewCount,
-        masteredCount: statsSnapshot.masteredCount,
-      });
-      setShowAddCard(false);
-      setNewFront('');
-      setNewBack('');
-      setNewExample('');
-      afterManualCard(() => navigation.navigate('ImportFiles', { setId }));
-    } finally {
-      setIsAdding(false);
-    }
-  }, [addCard, newFront, newBack, newExample, setId, updateSetStats, navigation]);
 
   const handleEditSet = useCallback(() => {
     navigation.navigate('SetEditor', { setId });
@@ -614,16 +600,31 @@ export function SetDetailScreen({ navigation, route }: Props) {
           )}
         </View>
 
-        <Text
-          variant="h3"
-          style={[styles.cardFront, { color: colors.textPrimary }]}
-          numberOfLines={2}
-        >
-          {item.frontText ?? (item as LegacyCard).front}
-        </Text>
-        <Text variant="bodySmall" color="secondary" numberOfLines={2} style={styles.cardBack}>
-          {item.backText ?? (item as LegacyCard).back}
-        </Text>
+        {/* Миниатюра фото 40 px слева от слова (plan/new/card_photos.md, Photo 9):
+            фото лица, нет его — фото оборота (plan/new/card_editor.md, Editor 6) */}
+        <View style={styles.cardTextRow}>
+          {hasCardPhoto(item.frontImage || item.backImage) && (
+            <CardPhoto
+              value={item.frontImage || item.backImage}
+              size={40}
+              radius="m"
+              accessibilityLabel={null}
+              style={styles.cardThumb}
+            />
+          )}
+          <View style={styles.cardTexts}>
+            <Text
+              variant="h3"
+              style={[styles.cardFront, { color: colors.textPrimary }]}
+              numberOfLines={2}
+            >
+              {item.frontText ?? (item as LegacyCard).front}
+            </Text>
+            <Text variant="bodySmall" color="secondary" numberOfLines={2} style={styles.cardBack}>
+              {item.backText ?? (item as LegacyCard).back}
+            </Text>
+          </View>
+        </View>
 
         {!isReadOnly && (
           <Pressable
@@ -638,7 +639,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
         )}
       </Pressable>
     ),
-    [colors, handleEditCard, isReadOnly]
+    [colors, handleEditCard, isReadOnly, photoBaseUrl]
   );
 
   const keyExtractor = useCallback((item: Card) => item.id, []);
@@ -799,7 +800,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
       colors,
       filteredCards.length,
       navigation,
-      openAddCardSheet,
+      openCardEditor,
       handleSetMenu,
       filter,
       search,
@@ -832,10 +833,10 @@ export function SetDetailScreen({ navigation, route }: Props) {
             icon: Library,
             onPress: () => navigation.navigate('Main', { screen: 'Library' }),
           }}
-          tertiaryAction={{ label: 'Добавить вручную', onPress: openAddCardSheet }}
+          tertiaryAction={{ label: 'Добавить вручную', onPress: openCardEditor }}
         />
       ),
-    [openAddCardSheet, isReadOnly, navigation, setId]
+    [openCardEditor, isReadOnly, navigation, setId]
   );
 
   if (!set) {
@@ -875,7 +876,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
           accessibilityRole="button"
           onPress={() => {
             triggerHaptic('selection');
-            openAddCardSheet();
+            openCardEditor();
           }}
           style={[styles.secondaryAction, { borderColor: colors.border }]}
         >
@@ -912,30 +913,6 @@ export function SetDetailScreen({ navigation, route }: Props) {
         />
       )}
 
-      {showAddCard && (
-        <AddCardSheet
-          colors={colors}
-          backdropColor={backdropColor}
-          modalSurface={modalSurface}
-          modalBorder={modalBorder}
-          modalTextPrimary={modalTextPrimary}
-          modalTextSecondary={modalTextSecondary}
-          modalInputBg={modalInputBg}
-          modalPlaceholder={modalPlaceholder}
-          setShowAddCard={setShowAddCard}
-          handleCreateCard={handleCreateCard}
-          isAdding={isAdding}
-          newFront={newFront}
-          setNewFront={setNewFront}
-          newBack={newBack}
-          setNewBack={setNewBack}
-          newExample={newExample}
-          setNewExample={setNewExample}
-          navigation={navigation}
-          setId={setId}
-        />
-      )}
-
       <StudyModeSheet
         visible={showStudySheet}
         onClose={() => setShowStudySheet(false)}
@@ -953,7 +930,7 @@ export function SetDetailScreen({ navigation, route }: Props) {
                 },
                 onAddWords: () => {
                   setShowStudySheet(false);
-                  openAddCardSheet();
+                  openCardEditor();
                 },
               }
             : undefined
@@ -994,6 +971,8 @@ export function SetDetailScreen({ navigation, route }: Props) {
         setPreviewCard={setPreviewCard}
         colors={colors}
         theme={theme}
+        canReportPhoto={canReportPhoto}
+        onReportPhoto={handleReportPhoto}
       />
     </Container>
   );

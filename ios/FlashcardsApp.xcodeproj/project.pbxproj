@@ -31,6 +31,8 @@
 		434213A3719B8722F951511C /* GlassTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F91CDF434213A3719B8722 /* GlassTabBar.swift */; };
 		2639B0F79BDBFFB7C55848E9 /* GlassView.m in Sources */ = {isa = PBXBuildFile; fileRef = 9CD85F392639B0F79BDBFFB7 /* GlassView.m */; };
 		B5949B2B457FFBFC2C5DE380 /* GlassView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01453A1AB5949B2B457FFBFC /* GlassView.swift */; };
+		1441526C420517037C200AC6 /* NativeMenuButton.m in Sources */ = {isa = PBXBuildFile; fileRef = 455B62FD67625737E3840ADD /* NativeMenuButton.m */; };
+		01E248F54D785DE30D846FC5 /* NativeMenuButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11DD8122BFD33EF1C12A79F1 /* NativeMenuButton.swift */; };
 		47EF294445E7B26BAF70668A /* FlashlyWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D7608701811AA6E686C4B5 /* FlashlyWidgetBridge.swift */; };
 		761780ED2CA45674006654EE /* AppDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.mm */; };
 		761780EE2CA45674006654EF /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 761780EB2CA45674006654EF /* main.m */; };
@@ -106,6 +108,8 @@
 		69F91CDF434213A3719B8722 /* GlassTabBar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlashcardsApp/GlassTabBar.swift; sourceTree = "<group>"; };
 		9CD85F392639B0F79BDBFFB7 /* GlassView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = FlashcardsApp/GlassView.m; sourceTree = "<group>"; };
 		01453A1AB5949B2B457FFBFC /* GlassView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlashcardsApp/GlassView.swift; sourceTree = "<group>"; };
+		455B62FD67625737E3840ADD /* NativeMenuButton.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = FlashcardsApp/NativeMenuButton.m; sourceTree = "<group>"; };
+		11DD8122BFD33EF1C12A79F1 /* NativeMenuButton.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlashcardsApp/NativeMenuButton.swift; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-FlashcardsApp.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-FlashcardsApp.release.xcconfig"; path = "Target Support Files/Pods-FlashcardsApp/Pods-FlashcardsApp.release.xcconfig"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-FlashcardsApp.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-FlashcardsApp.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EA2CA45674006654EF /* AppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AppDelegate.h; path = FlashcardsApp/AppDelegate.h; sourceTree = "<group>"; };
@@ -200,6 +204,8 @@
 				69F91CDF434213A3719B8722 /* GlassTabBar.swift */,
 				9CD85F392639B0F79BDBFFB7 /* GlassView.m */,
 				01453A1AB5949B2B457FFBFC /* GlassView.swift */,
+				455B62FD67625737E3840ADD /* NativeMenuButton.m */,
+				11DD8122BFD33EF1C12A79F1 /* NativeMenuButton.swift */,
 				A7D72821F52AE455224D6A08 /* FlashcardsApp-Bridging-Header.h */,
 			);
 			name = FlashcardsApp;
@@ -509,6 +515,8 @@
 				434213A3719B8722F951511C /* GlassTabBar.swift in Sources */,
 				2639B0F79BDBFFB7C55848E9 /* GlassView.m in Sources */,
 				B5949B2B457FFBFC2C5DE380 /* GlassView.swift in Sources */,
+				1441526C420517037C200AC6 /* NativeMenuButton.m in Sources */,
+				01E248F54D785DE30D846FC5 /* NativeMenuButton.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -540,7 +548,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = FlashcardsApp/FlashcardsApp.entitlements;
-				CURRENT_PROJECT_VERSION = 113;
+				CURRENT_PROJECT_VERSION = 139;
 				DEVELOPMENT_TEAM = QY39YM9ZQ2;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = FlashcardsApp/Info.plist;
@@ -549,7 +557,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.3.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -572,7 +580,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = FlashcardsApp/FlashcardsApp.entitlements;
-				CURRENT_PROJECT_VERSION = 113;
+				CURRENT_PROJECT_VERSION = 139;
 				DEVELOPMENT_TEAM = QY39YM9ZQ2;
 				INFOPLIST_FILE = FlashcardsApp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
@@ -580,7 +588,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.3.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -756,7 +764,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CODE_SIGN_ENTITLEMENTS = FlashlyWidget/FlashlyWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 113;
+				CURRENT_PROJECT_VERSION = 139;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = QY39YM9ZQ2;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -772,7 +780,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.3.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.baiirbek.flashly.widget;
@@ -801,7 +809,7 @@
 				CODE_SIGN_ENTITLEMENTS = FlashlyWidget/FlashlyWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 113;
+				CURRENT_PROJECT_VERSION = 139;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = QY39YM9ZQ2;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -817,7 +825,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.3.0;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.baiirbek.flashly.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";

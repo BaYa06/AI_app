@@ -99,6 +99,13 @@ export const styles = StyleSheet.create({
   cardBottom: {
     paddingTop: spacing.l,
   },
+  frontPhoto: {
+    marginTop: spacing.s,
+  },
+  // Сторона из одной картинки — фото на всю карточку
+  fullPhoto: {
+    marginTop: spacing.s,
+  },
 
   // Bottom panel
   rateHint: {

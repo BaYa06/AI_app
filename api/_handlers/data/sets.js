@@ -3,6 +3,7 @@
  */
 import { HttpError, uuid, assertReadableSet } from '../../_access.js';
 import { optString, isoOrNull } from './_shared.js';
+import { optPhotoKey } from '../../_photoKey.js';
 
 /** Тип набора (plan/new/set_kind.md): нет поля → null (не менять), неизвестное значение → 400. */
 /** Откуда набор (Teacher 31). Старый клиент поле не шлёт — NULL. */
@@ -51,7 +52,7 @@ export async function loadCardsBySet(sql, me, p) {
   const setId = uuid(p.setId, 'setId');
   await assertReadableSet(sql, me, setId);
   return sql`
-    SELECT id, set_id, front, back, example, word_form, word_type, image_url, audio_url,
+    SELECT id, set_id, front, back, example, word_form, word_type, image_url, back_image_url, audio_url,
            created_at, learning_step, next_review, last_reviewed, status
     FROM cards
     WHERE set_id = ${setId}::uuid
@@ -62,7 +63,7 @@ export async function loadCardsBySet(sql, me, p) {
 export async function loadAllCards(sql, me) {
   return sql`
     SELECT
-      c.id, c.set_id, c.front, c.back, c.example, c.word_form, c.word_type, c.image_url, c.audio_url, c.created_at,
+      c.id, c.set_id, c.front, c.back, c.example, c.word_form, c.word_type, c.image_url, c.back_image_url, c.audio_url, c.created_at,
       CASE WHEN s.user_id = ${me}::uuid THEN COALESCE(cp.learning_step, c.learning_step)
            ELSE COALESCE(cp.learning_step, 0) END AS learning_step,
       CASE WHEN s.user_id = ${me}::uuid THEN COALESCE(cp.next_review, c.next_review)
@@ -92,7 +93,10 @@ export async function updateCard(sql, me, p) {
         example = COALESCE(${optString(d.example, 4000)}, c.example),
         word_form = COALESCE(${optString(d.wordForm, 100)}, c.word_form),
         word_type = COALESCE(${optString(d.wordType, 20)}, c.word_type),
-        image_url = COALESCE(${optString(d.frontImage, 2000)}, c.image_url),
+        image_url = CASE WHEN ${d.removeImage === true}::boolean THEN NULL
+                         ELSE COALESCE(${optPhotoKey(d.frontImage)}, c.image_url) END,
+        back_image_url = CASE WHEN ${d.removeBackImage === true}::boolean THEN NULL
+                              ELSE COALESCE(${optPhotoKey(d.backImage)}, c.back_image_url) END,
         audio_url = COALESCE(${optString(d.frontAudio, 2000)}, c.audio_url)
     FROM card_sets s
     WHERE c.id = ${cardId}::uuid AND s.id = c.set_id AND s.user_id = ${me}::uuid
@@ -135,7 +139,8 @@ export async function insertCards(sql, me, cards) {
     example: optString(c.example, 4000),
     word_form: optString(c.wordForm, 100),
     word_type: optString(c.wordType, 20),
-    image_url: optString(c.frontImage, 2000),
+    image_url: optPhotoKey(c.frontImage),
+    back_image_url: optPhotoKey(c.backImage),
     audio_url: optString(c.frontAudio, 2000),
     created_at: isoOrNull(c.createdAt) || new Date().toISOString(),
     next_review: isoOrNull(c.nextReviewDate) || new Date().toISOString(),
@@ -148,12 +153,12 @@ export async function insertCards(sql, me, cards) {
   if (own.length !== setIds.length) throw new HttpError(403, 'Not your set');
 
   const inserted = await sql`
-    INSERT INTO cards (id, set_id, front, back, example, word_form, word_type, image_url, audio_url,
+    INSERT INTO cards (id, set_id, front, back, example, word_form, word_type, image_url, back_image_url, audio_url,
                        created_at, next_review, last_reviewed, status)
-    SELECT id, set_id, front, back, example, word_form, word_type, image_url, audio_url,
+    SELECT id, set_id, front, back, example, word_form, word_type, image_url, back_image_url, audio_url,
            created_at, next_review, last_reviewed, status
     FROM json_to_recordset(${JSON.stringify(rows)}::json) AS r(
-      id uuid, set_id uuid, front text, back text, example text, word_form varchar, word_type varchar, image_url text,
+      id uuid, set_id uuid, front text, back text, example text, word_form varchar, word_type varchar, image_url text, back_image_url text,
       audio_url text, created_at timestamptz, next_review timestamptz, last_reviewed timestamptz, status varchar
     )
     ON CONFLICT (id) DO NOTHING

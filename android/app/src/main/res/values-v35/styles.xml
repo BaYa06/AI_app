@@ -1,0 +1,15 @@
+<resources>
+
+    <!--
+      Android 15+ при targetSdk 35 по умолчанию рисует приложение под статус-баром и
+      навигацией (edge-to-edge), а adjustResize перестаёт поднимать экран над клавиатурой.
+      RN 0.73 к этому не готов, поэтому отказываемся, пока не обновим RN (plan/new/rn_upgrade.md).
+      На Android 16+ при targetSdk 36 флаг игнорируется — там отступы ставит MainActivity.onCreate.
+    -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+
+</resources>

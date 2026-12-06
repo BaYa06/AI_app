@@ -9,15 +9,19 @@
 import React, { memo } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { Check, Trophy } from 'lucide-react-native';
+import { Check, Snowflake, Trophy } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common/Text';
+import { NewYearSnow } from '@/components/common/NewYearSnow';
 import { Button, Card } from '@/components/ui';
+import { isNewYearSeason } from '@/utils/newYear';
 import { alpha, borderRadius, heights, iconSize, spacing } from '@/constants';
 import type { LessonCardContent } from './lessonText';
 
 const RING_SIZE = 56;
 const RING_STROKE = 6;
+/** Крупная бледная снежинка в углу новогодней карточки */
+const SNOWFLAKE_SIZE = 112;
 
 interface Props {
   content: LessonCardContent;
@@ -86,13 +90,26 @@ export const LessonCard = memo(function LessonCard({
   const colors = useThemeColors();
   const { calm, overline, title, meta, hint, action, kind, progress, secondary } = content;
   const a11yLabel = [title, meta, hint, action].filter(Boolean).join('. ');
+  // Новогоднее оформление: снег и снежинка в углу (src/utils/newYear.ts)
+  const festive = isNewYearSeason();
 
   if (calm) {
     const Icon = kind === 'findSet' ? Trophy : Check;
     const tint = kind === 'findSet' ? colors.star : colors.success;
     const iconColor = kind === 'findSet' ? colors.warningText : colors.successText;
     return (
-      <Card style={[styles.gap, style]}>
+      <Card style={[styles.gap, festive && styles.clip, style]}>
+        {festive ? (
+          <>
+            <Snowflake
+              size={SNOWFLAKE_SIZE}
+              color={alpha(colors.primary, 10)}
+              style={styles.bigFlake}
+              pointerEvents="none"
+            />
+            <NewYearSnow color={alpha(colors.primary, 20)} count={10} />
+          </>
+        ) : null}
         <View style={styles.row}>
           <View style={styles.texts}>
             <Text variant="overline" color="secondary">
@@ -121,7 +138,26 @@ export const LessonCard = memo(function LessonCard({
 
   const on = colors.onPrimary;
   return (
-    <View style={[styles.card, styles.gapS, { backgroundColor: colors.primaryFill }, style]}>
+    <View
+      style={[
+        styles.card,
+        styles.gapS,
+        festive && styles.clip,
+        { backgroundColor: colors.primaryFill },
+        style,
+      ]}
+    >
+      {festive ? (
+        <>
+          <Snowflake
+            size={SNOWFLAKE_SIZE}
+            color={alpha(on, 10)}
+            style={styles.bigFlake}
+            pointerEvents="none"
+          />
+          <NewYearSnow color={alpha(on, 40)} />
+        </>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={a11yLabel}
@@ -184,6 +220,15 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: borderRadius.l,
     padding: spacing.m,
+  },
+  // Снег не вылезает за скругление карточки
+  clip: {
+    overflow: 'hidden',
+  },
+  bigFlake: {
+    position: 'absolute',
+    right: -spacing.l,
+    bottom: -spacing.l,
   },
   gap: {
     gap: spacing.m,

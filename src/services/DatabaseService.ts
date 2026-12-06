@@ -3,6 +3,7 @@
  * @description Сервис для работы с локальной базой данных (персистентность)
  */
 import { StorageService, STORAGE_KEYS } from './StorageService';
+import { SyncQueueService } from './SyncQueueService';
 import { NeonService, NetworkLoadError, type BootstrapData } from './NeonService';
 import { BookService } from './BookService';
 import { getUserId } from './auth/session';
@@ -158,6 +159,9 @@ import { CACHE_OWNER_KEY, writeCache } from './localCache';
 import { log } from '@/utils/logger';
 export { CACHE_OWNER_KEY };
 
+/** Адрес API, с которым синхронизированы данные на устройстве */
+const CACHE_SERVER_KEY = 'cache_server';
+
 /**
  * Database Service для сохранения и загрузки данных
  */
@@ -170,6 +174,32 @@ export const DatabaseService = {
    * сервера (loadAll потом заменит их свежими). Возвращает id их владельца или null, если показывать
    * нечего (первый запуск, выход из аккаунта).
    */
+  /**
+   * Данные на устройстве (наборы, карточки, курсы, очередь отправки) принадлежат одному серверу.
+   * Если сборка теперь ходит на другой (staging ↔ рабочий: у сборок TestFlight один bundle ID, и
+   * установка одной поверх другой сохраняет данные), id из кэша новому серверу чужие — очередь
+   * встаёт на «Not your set». Сбрасываем такие данные; true — сбросили.
+   * Первый запуск с этой проверкой (сервер ещё не записан) ничего не удаляет — только запоминает.
+   */
+  dropCacheIfServerChanged(server: string): boolean {
+    const prev = StorageService.getString(CACHE_SERVER_KEY);
+    if (prev === server) return false;
+    StorageService.setString(CACHE_SERVER_KEY, server);
+    if (!prev) return false;
+    log.warn('Database', 'API server changed — dropping local cache and sync queue', prev, server);
+    StorageService.deleteMultiple([
+      STORAGE_KEYS.SETS,
+      STORAGE_KEYS.CARDS,
+      STORAGE_KEYS.COURSES,
+      STORAGE_KEYS.REVIEW_LOGS,
+      STORAGE_KEYS.SYNC_QUEUE,
+      STORAGE_KEYS.LAST_SYNC,
+      STORAGE_KEYS.PHOTO_PENDING,
+      CACHE_OWNER_KEY,
+    ]);
+    return true;
+  },
+
   hydrateFromCache(): string | null {
     try {
       const owner = StorageService.getString(CACHE_OWNER_KEY);
@@ -301,9 +331,14 @@ export const DatabaseService = {
         ? Date.now() - localSetsData.savedAt < LOCAL_DATA_TTL_MS
         : true; // Если savedAt нет — старый формат, используем
 
-      if (localSetsData && localSetsValid) {
+      // Созданное на устройстве и ещё не отправленное (задача в очереди) — берём всегда, даже из
+      // «устаревшего» кэша: на сервере этого нет, без кэша набор пропадал после перезапуска
+      const pending = SyncQueueService.pendingCreatedIds();
+
+      if (localSetsData) {
         // Добавляем локальные наборы, которых нет в Neon (только для текущего пользователя или локальные)
         Object.entries(localSetsData.sets || {}).forEach(([id, set]) => {
+          if (!localSetsValid && !pending.setIds.has(id)) return;
           if (!setsMap[id]) {
             // Фильтруем по userId: показываем только свои наборы или локальные (userId === 'local')
             if (!currentUserId || set.userId === currentUserId || set.userId === 'local') {
@@ -411,9 +446,10 @@ export const DatabaseService = {
         ? Date.now() - localCardsData.savedAt < LOCAL_DATA_TTL_MS
         : true;
 
-      if (localCardsData && localCardsValid) {
+      if (localCardsData) {
         // Добавляем локальные карточки, которых нет в Neon (только для наборов текущего пользователя)
         Object.entries(localCardsData.cards || {}).forEach(([id, card]) => {
+          if (!localCardsValid && !pending.cardIds.has(id)) return;
           if (!cardsMap[id]) {
             // Добавляем карточку только если её набор принадлежит текущему пользователю
             const cardSet = setsMap[card.setId];
