@@ -43,7 +43,7 @@ E9 разбор вопроса, E10 карточка ученика.
 
 ## Предложено, ждёт подтверждения
 
-- **Домен:** `teach.flashlycards.app` (на старт можно `app.flashlycards.app/teach` — та же сборка).
+- **Домен:** решено 06.12.2026 — `flashlycards.app/teach` (переадресует на `app.flashlycards.app/teach`). Поддомен `teach.flashlycards.app` не добавляем; правило в `vercel.json` оставлено на будущее.
 - **Вход:** Google (в вебе уже работает) + Apple (нужно настроить веб-вход Apple в Supabase: Services ID и ключ)
   + позже «Войти по QR из приложения». Гостевой аккаунт — просить привязать Google/Apple. Не учитель — экран
   «только для учителей». Для поддомена добавить адрес в разрешённые редиректы Supabase. Экран входа в макете не нарисован.
@@ -297,7 +297,7 @@ E9 разбор вопроса, E10 карточка ученика.
 
 ## Нужно от пользователя (не код)
 
-1. Подтвердить **домен**: `teach.flashlycards.app` (+ DNS-запись в Vercel) или на старт `app.flashlycards.app/teach`.
+1. ~~Подтвердить **домен**~~ — решено 06.12.2026: `flashlycards.app/teach`, без поддомена.
 2. **Apple-вход для веба:** Services ID, ключ, Return URL в Apple Developer и в Supabase (Providers → Apple).
 3. **Разрешённые адреса** (Redirect URLs) в Supabase: `https://teach.flashlycards.app/**`, `https://app.flashlycards.app/teach/**`.
 4. Нарисовать **экран входа** и **пустые состояния** (на холсте, до Web 3) — или попросить меня.
@@ -412,7 +412,7 @@ E9 разбор вопроса, E10 карточка ученика.
 - [ ] Все пункты выше пройдены на staging без ошибок.
 - [ ] `npm test`, `npm run type-check`, `npm run build:web`, `npm run teach:smoke` — зелёные.
 - [ ] Выпуск по `release-checklist-reminder`: данные о сбоях, порядок dev → main, поэтапно.
-- [ ] Домен `teach.flashlycards.app` добавить в Vercel и Redirect URLs Supabase — **последним шагом**.
+- [x] Домен: 06.12.2026 отказались от `teach.flashlycards.app`, адрес кабинета — `flashlycards.app/teach`. В Supabase Redirect URLs нужен `https://app.flashlycards.app/teach/**`.
 - [ ] Apple-вход (если нужен): Services ID, ключ, Return URL, затем `TEACH_APPLE_SIGNIN = true`.
 
 ## Исправления после проверки (28.11.2026)
