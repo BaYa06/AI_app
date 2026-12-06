@@ -134,7 +134,7 @@ definitions:
         echo "$CM_KEYSTORE_BASE64" | base64 --decode > "$CM_KEYSTORE_PATH"
         echo "CM_KEYSTORE_PATH=$CM_KEYSTORE_PATH" >> $CM_ENV
     - name: Build Android App Bundle
-      # versionCode = BUILD_NUMBER (android/app/build.gradle), versionName — из package.json.
+      # versionCode = PROJECT_BUILD_NUMBER (android/app/build.gradle), versionName — из package.json.
       # armeabi-v7a — для старых 32-битных телефонов, иначе Play скроет приложение от них.
       script: |
         cd android
