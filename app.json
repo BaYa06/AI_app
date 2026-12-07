@@ -5,7 +5,7 @@
     "name": "FlashcardsApp",
     "slug": "flashcardsapp",
     "displayName": "Flashly: Flashcards",
-    "version": "2.4.1",
+    "version": "2.4.2",
     "orientation": "portrait",
     "ios": {
       "bundleIdentifier": "com.baiirbek.flashly",
