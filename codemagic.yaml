@@ -5,7 +5,12 @@
 #   ios-testflight — из main, рабочий сервер. Эту сборку проверяют в TestFlight и отправляют в ревью.
 definitions:
   ios_environment: &ios_environment
-    xcode: latest
+    # Не latest: 2.4.0 из Xcode 27.2 / CocoaPods 1.17.0 падала при запуске на проверке Apple
+    # (07.12.2026, автоматическая проверка, без журнала сбоя), а одобренная 2.0.4 собрана
+    # в Xcode 26.6 / CocoaPods 1.16.2. Новый Xcode — только вместе с обновлением RN
+    # (plan/new/rn_upgrade.md) и после проверки на устройстве с последней iOS.
+    xcode: 26.6
+    cocoapods: 1.16.2
     node: 18
     groups:
       - ios_credentials
