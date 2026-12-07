@@ -56,6 +56,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Камера нужна, чтобы сфотографировать слова или добавить фото к карточке</string>
 	<key>NSLocalNetworkUsageDescription</key>
