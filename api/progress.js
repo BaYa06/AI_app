@@ -115,7 +115,10 @@ export function isFading(step, nextReview, now) {
 
 /**
  * Очки за засчитанный ответ (план §2.1). Только объективные режимы, только правильный ответ.
- * - new: первый правильный ответ по новой карточке (один раз за карточку — уникальный индекс);
+ * - new: первый правильный ответ в Тесте / «Собери слово», пока слово на шаге 0–1. Шаг 1 тоже:
+ *   сессия «Изучить» начинает новые слова с Карточек, они без очков поднимают слово 0 → 1, и
+ *   без этого новое слово в рейтинг не давало ничего. Один раз за карточку — уникальный индекс
+ *   uq_score_events_once (повторный «new» отбросит ON CONFLICT DO NOTHING);
  * - review: повторение вовремя, если срок назначил правильный ответ (не ошибка);
  * - learned / mature: первый переход в «знаю» / «выучено надолго» (один раз за карточку).
  */
@@ -123,9 +126,9 @@ export function scoreAnswer(a, correct, state, next) {
   if (a.mode === 'flashcard' || !correct) return [];
   if (a.timeSpentMs !== null && a.timeSpentMs < MIN_ANSWER_MS_FOR_POINTS) return [];
   const events = [];
-  if (state.step === 0 && next.step === 1) events.push({ kind: 'new', points: POINTS.new });
-  else if (next.due && state.reviewScheduled)
-    events.push({ kind: 'review', points: POINTS.review });
+  if (state.step <= 1 && next.step >= 1 && !state.firstLearnedAt)
+    events.push({ kind: 'new', points: POINTS.new });
+  if (next.due && state.reviewScheduled) events.push({ kind: 'review', points: POINTS.review });
   if (next.step >= 3 && !state.firstLearnedAt)
     events.push({ kind: 'learned', points: POINTS.learned });
   if (next.step >= 5 && !state.firstMatureAt)
