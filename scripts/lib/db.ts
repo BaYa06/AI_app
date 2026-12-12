@@ -58,7 +58,8 @@ function getStagingUrl(): string {
     );
   }
   const vars = parse(fs.readFileSync(file));
-  const url = vars.DATABASE_URL_UNPOOLED || vars.DATABASE_URL;
+  // С 12.12.2026 staging — Azure (plan/new/azure_postgres.md): AZURE_URL главнее старой строки Neon
+  const url = vars.AZURE_URL || vars.DATABASE_URL_UNPOOLED || vars.DATABASE_URL;
   if (!url) throw new Error(`--staging: в ${STAGING_FILE} нет DATABASE_URL_UNPOOLED`);
   const host = hostOf(url);
   if (!STAGING_ENDPOINTS.some((ep) => host.startsWith(ep))) {

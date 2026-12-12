@@ -14,8 +14,12 @@ import { neon } from '@neondatabase/serverless';
 import pg from 'pg';
 import { log } from './_log.js';
 
-/** Соединений на экземпляр функции: у Azure Burstable лимит ~50 и нет PgBouncer. */
-const POOL_MAX = 3;
+/**
+ * Соединений на экземпляр функции: у Azure Burstable лимит ~50 и нет PgBouncer.
+ * SQL_POOL_MAX — только для нагрузочного скрипта (scripts/load-live-test.ts): один процесс
+ * изображает несколько экземпляров Vercel.
+ */
+const POOL_MAX = Number(process.env.SQL_POOL_MAX) > 0 ? Number(process.env.SQL_POOL_MAX) : 3;
 /** Соединение без дела закрываем — экземпляры Vercel живут долго, а соединения у базы общие. */
 const IDLE_MS = 10_000;
 const CONNECT_TIMEOUT_MS = 10_000;

@@ -15,6 +15,7 @@
     "teach:smoke": "node scripts/teach-smoke.mjs",
     "center:check": "tsx scripts/check-center-access.ts --staging",
     "exam:check": "tsx scripts/check-exam.ts --staging && tsx scripts/check-exam-flow.ts --staging",
+    "load:live": "tsx scripts/load-live-test.ts --staging",
     "test": "jest",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx,.mjs,.cjs",
     "format": "prettier --write .",
