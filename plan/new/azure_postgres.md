@@ -69,9 +69,13 @@ dev → main эту строку убрать (или перенести про�
   `--staging`, вкладка «Центры» локальной админки, защита в rehearse-migrations.
 - После Azure 5: в `.env.staging` заменить `DATABASE_URL_UNPOOLED` на строку Azure.
 
-## Azure 4 — регион Европа только для dev ⬜
+## Azure 4 — регион Европа только для dev ✅
 
-- `vercel.json`: `"regions": ["arn1"]` в ветке dev. Предупреждение в коммите и здесь (см. выше).
+- `vercel.json`: `"regions": ["arn1"]` в ветке dev. Действует с ближайшего Preview-деплоя dev
+  (функции staging — в Стокгольме; на Neon staging это пока медленнее, до Azure 5).
+- Защита: локальный `.git/hooks/pre-push` не даёт запушить в main коммит, где в `vercel.json`
+  есть `arn1`. Хук вне git — на другом компьютере его нет, помнить правило.
+- **При мерже dev → main** убрать строку `"regions"` из `vercel.json` в коммите мержа.
 
 ## Azure 5 — переключение staging ⬜
 

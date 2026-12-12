@@ -4,6 +4,7 @@
   "devCommand": "npm run web",
   "installCommand": "npm install",
   "framework": null,
+  "regions": ["arn1"],
   "crons": [
     { "path": "/api/progress?action=close-week", "schedule": "30 20 * * *" },
     { "path": "/api/data?action=photo-gc", "schedule": "15 3 * * *" }
