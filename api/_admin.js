@@ -26,6 +26,9 @@ export async function getAdminStats(sql) {
     activeTeachers,
     liveTests7d,
     recentEvents,
+    activeByPlatform,
+    activeByCenter,
+    organizations,
   ] = await Promise.all([
     sql`SELECT COUNT(*) as count FROM users WHERE is_anonymous = false OR is_anonymous IS NULL`,
 
@@ -150,6 +153,35 @@ export async function getAdminStats(sql) {
          JOIN users u ON u.id = ts.teacher_id
          ORDER BY ts.created_at DESC LIMIT 5)
         ORDER BY ts DESC LIMIT 20`,
+
+    // Активные по дням и платформе (daily_activity.platform, миграция 060; NULL — «неизвестно»)
+    sql`SELECT local_date::text AS day, COALESCE(platform, 'unknown') AS key, COUNT(*)::int AS count
+        FROM daily_activity
+        WHERE local_date >= CURRENT_DATE - INTERVAL '29 days' AND (cards_studied > 0 OR NOT frozen)
+        GROUP BY 1, 2`,
+
+    // Активные по дням и учебному центру. Центр пользователя — последняя по времени связь:
+    // курс центра (courses.organization_id), ученик по коду (org_students), учитель центра
+    // (organization_members). Курс без центра и нет курса — «без центра» (key NULL).
+    sql`WITH links AS (
+          SELECT cm.user_id, c.organization_id AS org, cm.joined_at::timestamptz AS ts
+          FROM course_members cm JOIN courses c ON c.id = cm.course_id
+          WHERE c.organization_id IS NOT NULL
+          UNION ALL
+          SELECT user_id, organization_id, created_at FROM org_students
+          UNION ALL
+          SELECT user_id, organization_id, created_at FROM organization_members
+        ), user_center AS (
+          SELECT DISTINCT ON (user_id) user_id, org
+          FROM links ORDER BY user_id, ts DESC NULLS LAST
+        )
+        SELECT da.local_date::text AS day, uc.org::text AS key, COUNT(*)::int AS count
+        FROM daily_activity da
+        LEFT JOIN user_center uc ON uc.user_id = da.user_id
+        WHERE da.local_date >= CURRENT_DATE - INTERVAL '29 days' AND (da.cards_studied > 0 OR NOT da.frozen)
+        GROUP BY 1, 2`,
+
+    sql`SELECT id::text AS id, name FROM organizations`,
   ]);
 
   return {
@@ -182,6 +214,71 @@ export async function getAdminStats(sql) {
       liveTests7d: Number(liveTests7d[0].count),
     },
     events: recentEvents.map((e) => ({ type: e.type, label: e.label, ts: e.ts })),
+    activeByPlatform: splitActive(activeByPlatform, [
+      { key: 'ios', label: 'iPhone' },
+      { key: 'android', label: 'Android' },
+      { key: 'web', label: 'Веб' },
+      { key: 'unknown', label: 'Неизвестно' },
+    ]),
+    activeByCenter: splitActive(
+      activeByCenter.map((r) => ({ ...r, key: r.key ?? 'none' })),
+      centerSeries(activeByCenter, organizations)
+    ),
+  };
+}
+
+/** Сколько центров показываем отдельным цветом; остальные — «Другие центры» (всего до 6 цветов). */
+export const TOP_CENTERS = 4;
+
+/**
+ * Серии графика по центрам: 4 центра с наибольшим числом активных за 30 дней, «Другие центры»,
+ * «Без центра». Выбор за весь период, а не по дню — цвет центра не меняется между столбиками.
+ */
+export function centerSeries(rows, organizations) {
+  const totals = new Map();
+  for (const r of rows) {
+    if (r.key) totals.set(r.key, (totals.get(r.key) || 0) + Number(r.count));
+  }
+  const names = new Map(organizations.map((o) => [o.id, o.name]));
+  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  const top = ranked
+    .slice(0, TOP_CENTERS)
+    .map(([id]) => ({ key: id, label: names.get(id) || 'Центр' }));
+  const series = [...top];
+  if (ranked.length > TOP_CENTERS) {
+    series.push({
+      key: 'other',
+      label: 'Другие центры',
+      members: ranked.slice(TOP_CENTERS).map(([id]) => id),
+    });
+  }
+  series.push({ key: 'none', label: 'Без центра' });
+  return series;
+}
+
+/**
+ * Строки {day, key, count} → {series: [{key, label}], days: [{day, counts: {key: n}}]}.
+ * Ключи вне серий попадают в серию с members (центры за пределами первых четырёх).
+ */
+export function splitActive(rows, series) {
+  const owner = new Map();
+  for (const s of series) {
+    owner.set(s.key, s.key);
+    for (const m of s.members || []) owner.set(m, s.key);
+  }
+  const byDay = new Map();
+  for (const r of rows) {
+    const key = owner.get(r.key);
+    if (!key) continue;
+    const counts = byDay.get(r.day) || {};
+    counts[key] = (counts[key] || 0) + Number(r.count);
+    byDay.set(r.day, counts);
+  }
+  return {
+    series: series.map(({ key, label }) => ({ key, label })),
+    days: [...byDay.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([day, counts]) => ({ day, counts })),
   };
 }
 

@@ -27,16 +27,19 @@ export function deltas(value) {
 
 // ─── Профиль ────────────────────────────────────────────────────────────────
 
-export async function upsertDailyActivity(sql, me, p) {
+/** ctx.platform — по User-Agent запроса (api/_platform.js), для админки; неизвестная не стирает известную. */
+export async function upsertDailyActivity(sql, me, p, ctx) {
   const day = localDay(p.localDate);
   const d = deltas(p.deltas);
+  const platform = ctx?.platform ?? null;
   await sql`
-    INSERT INTO daily_activity (user_id, local_date, words_learned, minutes_learned, cards_studied)
-    VALUES (${me}::uuid, ${day}::date, ${d.wordsDelta}, ${d.minutesDelta}, ${d.cardsDelta})
+    INSERT INTO daily_activity (user_id, local_date, words_learned, minutes_learned, cards_studied, platform)
+    VALUES (${me}::uuid, ${day}::date, ${d.wordsDelta}, ${d.minutesDelta}, ${d.cardsDelta}, ${platform})
     ON CONFLICT (user_id, local_date) DO UPDATE SET
       words_learned = daily_activity.words_learned + ${d.wordsDelta},
       minutes_learned = daily_activity.minutes_learned + ${d.minutesDelta},
       cards_studied = daily_activity.cards_studied + ${d.cardsDelta},
+      platform = COALESCE(EXCLUDED.platform, daily_activity.platform),
       updated_at = NOW()
   `;
   return true;
@@ -119,11 +122,14 @@ export function dayProgress(day) {
  * День засчитан в серию — отметка для недели (plan/new/streak_freeze_display.md, Freeze 1).
  * Строки дня может ещё не быть: итоги клиента приходят позже ответов.
  */
-export async function markDayCounted(sql, me, day) {
+export async function markDayCounted(sql, me, day, platform = null) {
   await sql`
-    INSERT INTO daily_activity (user_id, local_date, streak_counted)
-    VALUES (${me}::uuid, ${day}::date, true)
-    ON CONFLICT (user_id, local_date) DO UPDATE SET streak_counted = true, updated_at = NOW()
+    INSERT INTO daily_activity (user_id, local_date, streak_counted, platform)
+    VALUES (${me}::uuid, ${day}::date, true, ${platform})
+    ON CONFLICT (user_id, local_date) DO UPDATE SET
+      streak_counted = true,
+      platform = COALESCE(daily_activity.platform, EXCLUDED.platform),
+      updated_at = NOW()
     WHERE daily_activity.streak_counted = false
   `;
 }
@@ -147,10 +153,10 @@ async function addTotals(sql, me, d) {
  * одновременно, серия прибавится один раз и пуш уйдёт один раз — от того, кто успел первым.
  * prev — строка user_stats до изменения (или undefined, если её ещё нет).
  */
-export async function advanceStreak(sql, me, today, yesterday, prev) {
+export async function advanceStreak(sql, me, today, yesterday, prev, platform = null) {
   const prevStreak = prev?.current_streak || 0;
   const lastActive = prev?.last_active_date ?? null;
-  await markDayCounted(sql, me, today);
+  await markDayCounted(sql, me, today, platform);
   if (lastActive === today) {
     return {
       increased: false,
@@ -194,7 +200,7 @@ export async function advanceStreak(sql, me, today, yesterday, prev) {
   return { increased: true, currentStreak, longestStreak };
 }
 
-export async function updateUserStatsStreak(sql, me, p) {
+export async function updateUserStatsStreak(sql, me, p, ctx) {
   const today = localDay(p.localDate);
   const yesterday = localDay(p.yesterdayDate);
   const d = deltas(p.deltas);
@@ -218,7 +224,7 @@ export async function updateUserStatsStreak(sql, me, p) {
     };
   }
   // После Freeze 2 день обычно уже засчитан ответами — здесь серия не меняется, только итоги
-  const s = await advanceStreak(sql, me, today, yesterday, existing[0]);
+  const s = await advanceStreak(sql, me, today, yesterday, existing[0], ctx?.platform ?? null);
   await addTotals(sql, me, d);
   return { counted: true, ...s, ...day, ...dayProgress(day) };
 }
@@ -247,7 +253,7 @@ export function localToday(tz) {
  * теряются при закрытии вкладки. День уже засчитан → один запрос и выход.
  * Перед засчитыванием — та же заморозка, что в getUserStats: иначе разрыв в день сбросил бы серию.
  */
-export async function countDayFromAnswers(sql, me) {
+export async function countDayFromAnswers(sql, me, platform = null) {
   const [row] = await sql`
     SELECT us.user_id IS NOT NULL AS has_stats, us.current_streak, us.longest_streak,
            us.last_active_date::text AS last_active_date, us.timezone, u.streak_freezes
@@ -260,7 +266,14 @@ export async function countDayFromAnswers(sql, me) {
   const day = await dayCountsForStreak(sql, me, today, row.timezone || DEFAULT_TIMEZONE);
   if (!day.counted) return { counted: false };
   if (row.has_stats) await applyFreezeIfNeeded(sql, me, row);
-  const s = await advanceStreak(sql, me, today, yesterday, row.has_stats ? row : undefined);
+  const s = await advanceStreak(
+    sql,
+    me,
+    today,
+    yesterday,
+    row.has_stats ? row : undefined,
+    platform
+  );
   return { counted: true, freezeUsed: row.freeze_used === true, ...s };
 }
 

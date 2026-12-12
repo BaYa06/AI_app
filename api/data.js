@@ -61,6 +61,7 @@ import {
   adminCloseFeedback,
 } from './_handlers/data/admin.js';
 import { deleteAccount } from './_handlers/data/account.js';
+import { platformFromRequest } from './_platform.js';
 
 /** Фото карточек (plan/new/card_photos.md) — модуль с aws4fetch грузим только по запросу. */
 const lazyPhotos =
@@ -258,7 +259,11 @@ export default async function handler(req, res) {
   const params = req.method === 'GET' ? { ...req.query } : { ...(req.body || {}) };
   try {
     const touchedCourses = await coursesTouchedBy(sql, action, params);
-    const data = await ACTIONS[action](sql, user.id, params, user);
+    // platform — по User-Agent, для админки (активные по Android / iPhone)
+    const data = await ACTIONS[action](sql, user.id, params, {
+      ...user,
+      platform: platformFromRequest(req),
+    });
     // Ждём сигнал до ответа: после ответа Vercel может заморозить функцию (не дольше 2 с)
     if (touchedCourses.length > 0) await notifyCoursesChanged(touchedCourses);
     return res.status(200).json({ data });

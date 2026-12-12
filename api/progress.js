@@ -6,6 +6,7 @@ import { courseSetIdsSql } from './_course.js';
 import { log } from './_log.js';
 import { myHomework, sessionComplete } from './_handlers/homework/student.js';
 import { countDayFromAnswers } from './_handlers/data/streak.js';
+import { platformFromRequest } from './_platform.js';
 
 /**
  * Прогресс по карточкам — единственное место, где меняется уровень карточки.
@@ -115,7 +116,10 @@ export function isFading(step, nextReview, now) {
 
 /**
  * Очки за засчитанный ответ (план §2.1). Только объективные режимы, только правильный ответ.
- * - new: первый правильный ответ по новой карточке (один раз за карточку — уникальный индекс);
+ * - new: первый правильный ответ в Тесте / «Собери слово», пока слово на шаге 0–1. Шаг 1 тоже:
+ *   сессия «Изучить» начинает новые слова с Карточек, они без очков поднимают слово 0 → 1, и
+ *   без этого новое слово в рейтинг не давало ничего. Один раз за карточку — уникальный индекс
+ *   uq_score_events_once (повторный «new» отбросит ON CONFLICT DO NOTHING);
  * - review: повторение вовремя, если срок назначил правильный ответ (не ошибка);
  * - learned / mature: первый переход в «знаю» / «выучено надолго» (один раз за карточку).
  */
@@ -123,9 +127,9 @@ export function scoreAnswer(a, correct, state, next) {
   if (a.mode === 'flashcard' || !correct) return [];
   if (a.timeSpentMs !== null && a.timeSpentMs < MIN_ANSWER_MS_FOR_POINTS) return [];
   const events = [];
-  if (state.step === 0 && next.step === 1) events.push({ kind: 'new', points: POINTS.new });
-  else if (next.due && state.reviewScheduled)
-    events.push({ kind: 'review', points: POINTS.review });
+  if (state.step <= 1 && next.step >= 1 && !state.firstLearnedAt)
+    events.push({ kind: 'new', points: POINTS.new });
+  if (next.due && state.reviewScheduled) events.push({ kind: 'review', points: POINTS.review });
   if (next.step >= 3 && !state.firstLearnedAt)
     events.push({ kind: 'learned', points: POINTS.learned });
   if (next.step >= 5 && !state.firstMatureAt)
@@ -306,7 +310,7 @@ async function processAnswer(sql, me, a, now, recentCount) {
   return { status: 'rejected', reason: 'conflict' };
 }
 
-async function submitAnswers(sql, me, body) {
+async function submitAnswers(sql, me, body, platform = null) {
   const list = Array.isArray(body?.answers) ? body.answers : null;
   if (!list || list.length === 0) throw new HttpError(400, 'answers[] required');
   if (list.length > MAX_BATCH) throw new HttpError(400, `max ${MAX_BATCH} answers per request`);
@@ -339,7 +343,7 @@ async function submitAnswers(sql, me, body) {
   // Freeze 2): итоги клиента при закрытии вкладки не доходят. Сбой серии не отменяет ответы.
   if (results.some((r) => r.status === 'ok')) {
     try {
-      await countDayFromAnswers(sql, me);
+      await countDayFromAnswers(sql, me, platform);
     } catch (e) {
       log.error('progress', 'count streak day failed', e);
     }
@@ -628,7 +632,10 @@ export default async function handler(req, res) {
   }
 
   const routes = {
-    answer: { method: 'POST', run: (me) => submitAnswers(sql, me, req.body) },
+    answer: {
+      method: 'POST',
+      run: (me) => submitAnswers(sql, me, req.body, platformFromRequest(req)),
+    },
     leaderboard: { method: 'GET', run: (me) => leaderboard(sql, me, req.query) },
     'rating-enabled': { method: 'POST', run: (me) => setRatingEnabled(sql, me, req.body || {}) },
     'hide-me': { method: 'POST', run: (me) => hideMe(sql, me, req.body || {}) },

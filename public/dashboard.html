@@ -337,6 +337,26 @@
     </div>
   </section>
 
+  <!-- Block 2c: Активные по платформе (daily_activity.platform; до 12.12.2026 — «неизвестно») -->
+  <section>
+    <div class="section-title">Активных за 30 дней: Android и iPhone</div>
+    <div class="panel">
+      <div class="chart-wrap">
+        <canvas id="platform-chart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- Block 2d: Активные по учебным центрам (4 центра + «Другие» + «Без центра») -->
+  <section>
+    <div class="section-title">Активных за 30 дней: учебные центры</div>
+    <div class="panel">
+      <div class="chart-wrap">
+        <canvas id="center-chart"></canvas>
+      </div>
+    </div>
+  </section>
+
   <!-- Block 3: Retention + Heatmap -->
   <section>
     <div class="section-title">Retention и активность</div>
@@ -508,6 +528,11 @@
 
   let regChart = null;
   let dauChart = null;
+  const splitCharts = {};
+  const PLATFORM_COLORS = { ios: '#4c8dff', android: '#2ec27e', web: '#f5a623', unknown: '#3a3a5c' };
+  const CENTER_COLORS = ['#8b7cff', '#2ec27e', '#f5a623', '#ff6b8a'];
+  const CENTER_OTHER = '#45b7d1';
+  const CENTER_NONE = '#3a3a5c';
 
   function fmt(n) { return n?.toLocaleString('ru-RU') ?? '—'; }
 
@@ -645,6 +670,66 @@
     });
   }
 
+  // Столбик дня по цветам (активные по платформе / центру): split = {series, days} из api/_admin.js
+  function renderSplitChart(canvasId, split, colorOf) {
+    if (!split) return;
+    const map = {};
+    split.days.forEach(r => { map[r.day.slice(0, 10)] = r.counts; });
+    const labels = [], keys = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      labels.push(key.slice(5));
+      keys.push(key);
+    }
+    // Цвет без единого активного за 30 дней (например, «Веб») в легенду не выводим
+    const datasets = split.series.map((s, i) => ({
+      label: s.label,
+      data: keys.map(k => (map[k] && map[k][s.key]) || 0),
+      backgroundColor: colorOf(s, i),
+      borderRadius: 2,
+      borderSkipped: false,
+      stack: 'day',
+    })).filter(ds => ds.data.some(v => v > 0));
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    if (splitCharts[canvasId]) splitCharts[canvasId].destroy();
+    splitCharts[canvasId] = new Chart(ctx, {
+      type: 'bar',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: true, position: 'top', align: 'start',
+                    labels: { color: '#e8e8f0', boxWidth: 12, boxHeight: 12, font: { size: 11 } } },
+          tooltip: {
+            filter: t => t.raw > 0,
+            callbacks: {
+              title: t => t[0].label,
+              label: t => `${t.dataset.label}: ${t.raw}`,
+              footer: t => 'Всего: ' + t.reduce((a, x) => a + x.raw, 0),
+            },
+          },
+        },
+        scales: {
+          x: {
+            stacked: true,
+            ticks: { color: '#7a7a9a', maxRotation: 0, font: { size: 10 },
+                     callback: (_, i) => i % 5 === 0 ? labels[i] : '' },
+            grid: { color: '#1f1f3d' },
+          },
+          y: {
+            stacked: true,
+            ticks: { color: '#7a7a9a', font: { size: 10 }, precision: 0 },
+            grid: { color: '#1f1f3d' },
+            beginAtZero: true,
+          },
+        }
+      }
+    });
+  }
+
   function renderHeatmap(heatmap) {
     const maxUsers = Math.max(...heatmap.map(h => h.users), 1);
     const grid = document.getElementById('heatmap-grid');
@@ -703,6 +788,9 @@
       renderChart(d);
       renderBreakdown(d);
       renderDauChart(d.dailyActiveUsers);
+      renderSplitChart('platform-chart', d.activeByPlatform, s => PLATFORM_COLORS[s.key] || CENTER_OTHER);
+      renderSplitChart('center-chart', d.activeByCenter, (s, i) =>
+        s.key === 'none' ? CENTER_NONE : s.key === 'other' ? CENTER_OTHER : CENTER_COLORS[i % CENTER_COLORS.length]);
 
       // Block 3
       ['d1', 'd7', 'd30'].forEach(k => {
