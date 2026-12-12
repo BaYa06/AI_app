@@ -6,7 +6,7 @@
  * К Neon подключаемся через WebSocket по порту 443 (@neondatabase/serverless Pool), а не по
  * обычному Postgres-порту 5432: в некоторых сетях (мобильный интернет, провайдер) 5432 закрыт,
  * и импорт падал по таймауту. 443 открыт везде, где работает сайт. Транзакции поддерживаются.
- * Локальная база (localhost) — обычным драйвером pg (для тестов).
+ * Локальная база (localhost) и Azure (staging) — обычным драйвером pg, SSL берётся из строки.
  *
  * Флаг --staging (в аргументах скрипта): база берётся только из .env.staging (DATABASE_URL_UNPOOLED
  * или DATABASE_URL), без запасных вариантов из .env.local — иначе при пустом файле скрипт молча ушёл бы
@@ -31,9 +31,12 @@ export interface Db {
   end(): Promise<void>;
 }
 
-/** Endpoint'ы Neon (проект flashcards_ai). Прод — ветка main, staging — ветка staging. */
+/**
+ * Начало хоста базы. Прод — Neon, ветка main. Staging — Neon, ветка staging, или Azure
+ * flashly-database (plan/new/azure_postgres.md).
+ */
 const PROD_ENDPOINTS = ['ep-misty-scene-ahkv29p5'];
-const STAGING_ENDPOINTS = ['ep-wild-king-ah80ir3s'];
+const STAGING_ENDPOINTS = ['ep-wild-king-ah80ir3s', 'flashly-database'];
 const STAGING_FILE = '.env.staging';
 
 /** Скрипт запущен с --staging: база только из .env.staging. */
@@ -79,14 +82,15 @@ export function getDatabaseUrl(): string {
   return url;
 }
 
-function isLocalDatabase(url: string): boolean {
-  return /@(localhost|127\.0\.0\.1)(:|\/)|^postgres(ql)?:\/\/(localhost|127\.0\.0\.1)/.test(url);
+/** Neon — через WebSocket (порт 443); локальная база и Azure — обычным pg (SSL из строки). */
+function isNeonDatabase(url: string): boolean {
+  return hostOf(url).endsWith('.neon.tech');
 }
 
 export async function connect(): Promise<Db> {
   const url = getDatabaseUrl();
 
-  if (isLocalDatabase(url)) {
+  if (!isNeonDatabase(url)) {
     const client = new Client({ connectionString: url });
     await client.connect();
     return {

@@ -21,11 +21,12 @@
  *   node scripts/rehearse-migrations.mjs --prod
  */
 import { config } from 'dotenv';
-import { neon } from '@neondatabase/serverless';
+import { createSql } from '../api/_sql.js';
 import readline from 'node:readline/promises';
 
 const PROD_EP = 'ep-misty-scene-ahkv29p5';
-const STAGING_EP = 'ep-wild-king-ah80ir3s';
+// Staging: Neon ep-wild-king или Azure flashly-database (plan/new/azure_postgres.md)
+const STAGING_HOSTS = ['ep-wild-king-ah80ir3s', 'flashly-database'];
 const PROD = process.argv.includes('--prod');
 
 let url;
@@ -53,7 +54,7 @@ if (PROD) {
     process.exit(1);
   }
   const host = new URL(url).hostname;
-  if (host.includes(PROD_EP) || host.includes(STAGING_EP)) {
+  if (host.includes(PROD_EP) || STAGING_HOSTS.some((h) => host.includes(h))) {
     console.error(
       `Стоп: это ${host.includes(PROD_EP) ? 'рабочая' : 'тестовая'} база. Нужна строка временной ветки rehearsal-1-8 (для рабочей базы — флаг --prod).`
     );
@@ -61,7 +62,7 @@ if (PROD) {
   }
 }
 
-const sql = neon(url);
+const sql = createSql(url);
 
 async function snapshot(title) {
   const q = async (text) => {

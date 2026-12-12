@@ -60,10 +60,14 @@ dev → main эту строку убрать (или перенести про�
 - Тесты `api/__tests__` проходят (моки `@neondatabase/serverless` работают: без `POSTGRES_URL`
   модуль выбирает `neon()`); скрипт проверки — на локальном Postgres и на Neon staging.
 
-## Azure 3 — скрипты и локальная админка ⬜
+## Azure 3 — скрипты и локальная админка ✅
 
-- `scripts/lib/db.ts` (Pool Neon по WebSocket) и `admin-server.mjs` — тоже через строку: Neon или
-  `pg`. Флаг `--staging` и `.env.staging` — строка Azure.
+- `admin-server.mjs` и `scripts/rehearse-migrations.mjs` — через `createSql()` из `api/_sql.js`.
+- `scripts/lib/db.ts`: Neon — WebSocket (порт 443) как раньше, любая другая база (локальная,
+  Azure) — обычный `pg`.
+- Staging узнаётся по хосту `ep-wild-king-ah80ir3s` (Neon) или `flashly-database` (Azure) —
+  `--staging`, вкладка «Центры» локальной админки, защита в rehearse-migrations.
+- После Azure 5: в `.env.staging` заменить `DATABASE_URL_UNPOOLED` на строку Azure.
 
 ## Azure 4 — регион Европа только для dev ⬜
 
