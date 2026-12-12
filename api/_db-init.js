@@ -8,7 +8,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_059';
+const SCHEMA_VERSION = 'schema_060';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1401,6 +1401,14 @@ async function applyMigrations(sql) {
     await sql`CREATE INDEX IF NOT EXISTS idx_library_cards_back_image_url ON library_cards (back_image_url) WHERE back_image_url IS NOT NULL`;
   } catch (e) {
     log.error('db-init', 'Migration 059_card_back_photo failed', e);
+  }
+
+  // Migration 060: платформа дня активности — админка, активные по Android / iPhone.
+  // Пишет сервер по User-Agent (api/_platform.js); старые дни NULL. Как в 060_activity_platform.sql
+  try {
+    await sql`ALTER TABLE daily_activity ADD COLUMN IF NOT EXISTS platform VARCHAR(10)`;
+  } catch (e) {
+    log.error('db-init', 'Migration 060_activity_platform failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)

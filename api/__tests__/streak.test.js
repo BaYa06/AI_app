@@ -82,7 +82,7 @@ describe('updateUserStatsStreak — отметка засчитанного дн
     expect(res).toMatchObject({ counted: true, increased: true, currentStreak: 5 });
     const marks = markQueries();
     expect(marks).toHaveLength(1);
-    expect(marks[0].values).toEqual([ME, TODAY]);
+    expect(marks[0].values).toEqual([ME, TODAY, null]);
     // Повтор не трогает уже отмеченный день
     expect(marks[0].text).toMatch(/WHERE daily_activity\.streak_counted = false/);
   });

@@ -6,6 +6,7 @@ import { courseSetIdsSql } from './_course.js';
 import { log } from './_log.js';
 import { myHomework, sessionComplete } from './_handlers/homework/student.js';
 import { countDayFromAnswers } from './_handlers/data/streak.js';
+import { platformFromRequest } from './_platform.js';
 
 /**
  * Прогресс по карточкам — единственное место, где меняется уровень карточки.
@@ -309,7 +310,7 @@ async function processAnswer(sql, me, a, now, recentCount) {
   return { status: 'rejected', reason: 'conflict' };
 }
 
-async function submitAnswers(sql, me, body) {
+async function submitAnswers(sql, me, body, platform = null) {
   const list = Array.isArray(body?.answers) ? body.answers : null;
   if (!list || list.length === 0) throw new HttpError(400, 'answers[] required');
   if (list.length > MAX_BATCH) throw new HttpError(400, `max ${MAX_BATCH} answers per request`);
@@ -342,7 +343,7 @@ async function submitAnswers(sql, me, body) {
   // Freeze 2): итоги клиента при закрытии вкладки не доходят. Сбой серии не отменяет ответы.
   if (results.some((r) => r.status === 'ok')) {
     try {
-      await countDayFromAnswers(sql, me);
+      await countDayFromAnswers(sql, me, platform);
     } catch (e) {
       log.error('progress', 'count streak day failed', e);
     }
@@ -631,7 +632,10 @@ export default async function handler(req, res) {
   }
 
   const routes = {
-    answer: { method: 'POST', run: (me) => submitAnswers(sql, me, req.body) },
+    answer: {
+      method: 'POST',
+      run: (me) => submitAnswers(sql, me, req.body, platformFromRequest(req)),
+    },
     leaderboard: { method: 'GET', run: (me) => leaderboard(sql, me, req.query) },
     'rating-enabled': { method: 'POST', run: (me) => setRatingEnabled(sql, me, req.body || {}) },
     'hide-me': { method: 'POST', run: (me) => hideMe(sql, me, req.body || {}) },
