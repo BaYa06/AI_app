@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { log } from './_log.js';
 
 /**
@@ -42,7 +42,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const sql = neon(process.env.POSTGRES_URL);
+    const sql = createSql();
 
     const result = await sql`
       SELECT

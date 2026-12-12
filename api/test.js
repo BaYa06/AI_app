@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { createClient } from '@supabase/supabase-js';
 import { ensureDatabaseInitialized } from './_db-init.js';
 import { log } from './_log.js';
@@ -105,7 +105,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  const sql = neon(process.env.POSTGRES_URL);
+  const sql = createSql();
   await ensureDatabaseInitialized(sql);
 
   const { action } = req.query;

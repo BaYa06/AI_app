@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { ensureDatabaseInitialized, initDatabase } from './_db-init.js';
 import { log } from './_log.js';
 
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const sql = neon(process.env.POSTGRES_URL);
+    const sql = createSql();
 
     // GET - проверить статус БД
     if (req.method === 'GET') {

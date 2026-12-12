@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { getAuthedUserId, hasBearerSecret } from './_auth.js';
 import { ensureDatabaseInitialized } from './_db-init.js';
 import { HttpError, UUID_RE, uuid, assertReadableSet } from './_access.js';
@@ -615,7 +615,7 @@ export async function closeWeeks(sql, onlyCourseId = null) {
 
 export default async function handler(req, res) {
   const { action } = req.query;
-  const sql = neon(process.env.POSTGRES_URL);
+  const sql = createSql();
 
   // Vercel Cron: только с CRON_SECRET (Vercel сам добавляет заголовок, если переменная задана)
   if (action === 'close-week') {

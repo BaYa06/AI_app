@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from '../_sql.js';
 import { getAuthedUserId } from '../_auth.js';
 import { log } from '../_log.js';
 import { MODELS, generateJson, parseJsonArray, sendAiError } from './gemini.js';
@@ -195,7 +195,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'sessionId is required' });
   }
 
-  const sql = neon(process.env.POSTGRES_URL);
+  const sql = createSql();
   const sessions = await sql`
     SELECT id, status FROM test_sessions
     WHERE id = ${sessionId}::uuid AND teacher_id = ${userId}::uuid AND engine = 2

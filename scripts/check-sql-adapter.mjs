@@ -45,6 +45,12 @@ check('sql.query', viaQuery[0]?.s === 5, viaQuery);
 const [obj] = await sql`SELECT ${JSON.stringify({ a: 1 })}::jsonb AS j, ${[1, 2]}::int[] AS a`;
 check('параметры json и массив', obj.j.a === 1 && obj.a[0] === 1, obj);
 
+// Вложенный запрос, как courseSetIdsSql в api/_course.js
+const inner = (n) => sql`SELECT g FROM generate_series(1, ${n}::int) AS g`;
+const nested = await sql`SELECT COUNT(*)::int AS c FROM generate_series(1, 10) AS x
+                         WHERE x IN (${inner(3)}) AND x > ${1}::int`;
+check('вложенный sql`…`', nested[0]?.c === 2, nested);
+
 if (!isNeonUrl(url)) {
   // Транзакция: временная таблица живёт в соединении — проверяем на соединении транзакции
   const res = await sql.transaction([

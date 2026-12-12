@@ -18,7 +18,7 @@
  * POST /api/push?action=claim-reward      – claim daily challenge reward (once per day)
  */
 
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { ensureDatabaseInitialized } from './_db-init.js';
 import { getAuthedUserId, hasBearerSecret } from './_auth.js';
 import { sendNotification, groupsOff, logChannelEvents } from './push/_send.js';
@@ -66,7 +66,7 @@ async function settingsUserId(req, legacyUserId) {
 
 export default async function handler(req, res) {
   const { action } = req.query;
-  const sql = neon(process.env.POSTGRES_URL);
+  const sql = createSql();
   await ensureDatabaseInitialized(sql);
 
   try {

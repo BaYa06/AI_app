@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { getAuthedUserId } from './_auth.js';
 import { notifyCoursesChanged } from './_realtime.js';
 import { log } from './_log.js';
@@ -57,7 +57,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized', reason: 'unauthorized' });
   }
 
-  const sql = neon(process.env.POSTGRES_URL);
+  const sql = createSql();
   const { action } = req.query;
 
   const GET_ACTIONS = new Set([

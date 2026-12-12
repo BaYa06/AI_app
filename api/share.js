@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { randomBytes } from 'node:crypto';
 import { ensureDatabaseInitialized } from './_db-init.js';
 import { getAuthedUserId } from './_auth.js';
@@ -99,7 +99,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'invalid_code' });
   }
 
-  const sql = neon(process.env.POSTGRES_URL);
+  const sql = createSql();
   await ensureDatabaseInitialized(sql);
 
   try {

@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from '../_sql.js';
 import { getAuthedUserId } from '../_auth.js';
 import { log } from '../_log.js';
 
@@ -19,7 +19,7 @@ const ACTION = 'ai-recognize';
 let tableReady = null;
 
 function getSql() {
-  return neon(process.env.POSTGRES_URL);
+  return createSql();
 }
 
 async function ensureTable(sql) {

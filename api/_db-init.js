@@ -1,4 +1,3 @@
-import { neon } from '@neondatabase/serverless';
 import { log } from './_log.js';
 
 /**

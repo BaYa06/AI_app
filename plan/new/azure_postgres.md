@@ -49,13 +49,16 @@ dev → main эту строку убрать (или перенести про�
   типы ответа, транзакция и откат при ошибке.
 - `pg` — из devDependencies в dependencies (нужен функциям Vercel).
 
-## Azure 2 — сервер на общий модуль ⬜
+## Azure 2 — сервер на общий модуль ✅
 
-- 17 файлов `api/*` с `neon(process.env.POSTGRES_URL)` → `createSql()`.
-- `sql.transaction` (10 мест) и `sql.query` (9 мест) — работают через модуль без переписывания;
-  пройтись по каждому и проверить, что формы вызова поддержаны.
-- Все тесты `api/__tests__` (моки `@neondatabase/serverless` продолжают работать: без
-  `POSTGRES_URL` модуль выбирает `neon()`).
+- 14 файлов `api/*` с `neon(process.env.POSTGRES_URL)` → `createSql()`; в `_db-init.js` убран
+  лишний импорт. Прямых вызовов `neon()` в `api/` больше нет (кроме самого `_sql.js`).
+- Вложенные запросы (`IN (${courseSetIdsSql(sql, id)})`, `myHomeworkSql`, `liveStreakSql` —
+  ~20 мест) — модуль встраивает вложенный sql`…` и нумерует его значения дальше, как neon 1.x.
+- `sql.transaction` (10 мест, все — массив sql`…`, в том числе `SET LOCAL` в 038) и `sql.query`
+  (8 мест) работают через модуль без переписывания.
+- Тесты `api/__tests__` проходят (моки `@neondatabase/serverless` работают: без `POSTGRES_URL`
+  модуль выбирает `neon()`); скрипт проверки — на локальном Postgres и на Neon staging.
 
 ## Azure 3 — скрипты и локальная админка ⬜
 

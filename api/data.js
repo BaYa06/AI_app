@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { getAuthedUser, hasBearerSecret } from './_auth.js';
 import { ensureDatabaseInitialized } from './_db-init.js';
 import { HttpError } from './_access.js';
@@ -195,7 +195,7 @@ export default async function handler(req, res) {
   if (action === 'news') {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
     try {
-      const sql = neon(process.env.POSTGRES_URL);
+      const sql = createSql();
       await ensureDatabaseInitialized(sql);
       res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
       return res.status(200).json({ data: await getPublicNews(sql) });
@@ -210,7 +210,7 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
     try {
-      const sql = neon(process.env.POSTGRES_URL);
+      const sql = createSql();
       await ensureDatabaseInitialized(sql);
       const { photoGc } = await import('./_handlers/data/photos.js');
       const data = await photoGc(sql);
@@ -253,7 +253,7 @@ export default async function handler(req, res) {
   const user = await getAuthedUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-  const sql = neon(process.env.POSTGRES_URL);
+  const sql = createSql();
   await ensureDatabaseInitialized(sql);
 
   const params = req.method === 'GET' ? { ...req.query } : { ...(req.body || {}) };

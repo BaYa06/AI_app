@@ -53,11 +53,29 @@ function getPool(url) {
   return pool;
 }
 
-/** Шаблон sql`…${v}…` → текст с $1…$n и значения. */
+/**
+ * Шаблон sql`…${v}…` → текст с $1…$n и значения. Вложенный sql`…` (как в neon 1.x:
+ * `IN (${courseSetIdsSql(sql, id)})`) встраивается в текст, его значения нумеруются дальше.
+ */
 export function templateToQuery(strings, values) {
-  let text = strings[0];
-  for (let i = 1; i < strings.length; i++) text += `$${i}${strings[i]}`;
-  return { text, values };
+  const out = { text: '', values: [] };
+  appendTemplate(out, strings, values);
+  return out;
+}
+
+function appendTemplate(out, strings, values) {
+  out.text += strings[0];
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v instanceof PgQuery) {
+      if (!v.strings) throw new Error('sql: внутрь шаблона можно вставить только sql`…`');
+      appendTemplate(out, v.strings, v.values);
+    } else {
+      out.values.push(v);
+      out.text += `$${out.values.length}`;
+    }
+    out.text += strings[i + 1];
+  }
 }
 
 /**
@@ -65,15 +83,28 @@ export function templateToQuery(strings, values) {
  * передать в sql.transaction([...]), и он выполнится там, на соединении транзакции.
  */
 class PgQuery {
-  constructor(pool, text, values) {
+  /** Шаблон: strings + values; sql.query: text + values (вкладывать нельзя). */
+  constructor(pool, { strings = null, text = null, values }) {
     this.pool = pool;
-    this.text = text;
+    this.strings = strings;
+    this.rawText = text;
     this.values = values;
     this.promise = null;
   }
 
+  build() {
+    return this.strings
+      ? templateToQuery(this.strings, this.values)
+      : { text: this.rawText, values: this.values };
+  }
+
+  get text() {
+    return this.build().text;
+  }
+
   run(client) {
-    return client.query(this.text, this.values).then((r) => r.rows);
+    const q = this.build();
+    return client.query(q.text, q.values).then((r) => r.rows);
   }
 
   then(onFulfilled, onRejected) {
@@ -104,11 +135,10 @@ function pgSql(url) {
     if (!Array.isArray(strings) || !Array.isArray(strings.raw)) {
       throw new Error('sql: вызывайте как шаблон sql`…` или sql.query(text, params)');
     }
-    const q = templateToQuery(strings, values);
-    return new PgQuery(pool, q.text, q.values);
+    return new PgQuery(pool, { strings, values });
   };
 
-  sql.query = (text, params = []) => new PgQuery(pool, text, params);
+  sql.query = (text, params = []) => new PgQuery(pool, { text, values: params });
 
   /** Как neon(): массив запросов (или функция sql → массив), ответ — массив результатов. */
   sql.transaction = async (queries, opts = {}) => {

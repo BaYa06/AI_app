@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { createSql } from './_sql.js';
 import { ensureDatabaseInitialized } from './_db-init.js';
 import { getAuthedUserId } from './_auth.js';
 import { log } from './_log.js';
@@ -105,7 +105,7 @@ export default async function handler(req, res) {
   }
   if (id !== undefined && !isUuid(id)) return res.status(400).json({ error: 'id must be a uuid' });
 
-  const sql = neon(process.env.POSTGRES_URL);
+  const sql = createSql();
   await ensureDatabaseInitialized(sql);
 
   try {
