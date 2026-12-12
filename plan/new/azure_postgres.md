@@ -77,7 +77,20 @@ dev → main эту строку убрать (или перенести про�
   есть `arn1`. Хук вне git — на другом компьютере его нет, помнить правило.
 - **При мерже dev → main** убрать строку `"regions"` из `vercel.json` в коммите мержа.
 
-## Azure 5 — переключение staging ⬜
+## Azure 5 — переключение staging ✅ (12.12.2026)
+
+Сделано: `POSTGRES_URL` для Preview (dev) → Azure, деплой `3229f4c` (arn1). Проверено: в логах
+нет ошибок, функции в arn1 ходят в Azure; новые карточки пишутся в Azure, в Neon staging — нет.
+Данные перенесены выгрузкой до переключения: 48 строк тестовой активности с Neon staging за
+12.12 (3 набора, 69 карточек) в Azure не попали — решено не переносить.
+
+Осталось по мелочи:
+- в строке Azure `sslmode=require` → `sslmode=verify-full` (Vercel Preview и `.env.staging`):
+  то же поведение, без предупреждения pg в логах при каждом холодном старте;
+- `.env.staging`: `DATABASE_URL_UNPOOLED` → строка Azure, чтобы скрипты с `--staging` шли в Azure;
+- ветку Neon `staging` не удалять, пока Azure не проработает неделю (откат).
+
+Исходный порядок шага:
 
 1. Vercel → Environment Variables → `POSTGRES_URL` с окружением **Preview (dev)** → строка
    Azure (`postgresql://…@flashly-database.postgres.database.azure.com:5432/<база>?sslmode=require`).
