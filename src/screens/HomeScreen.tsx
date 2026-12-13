@@ -498,35 +498,36 @@ export function HomeScreen({ navigation, route }: any) {
   // drawerOpen как раньше, эффект ниже лишь переводит это в пружинную анимацию).
   const drawerTranslateX = useSharedValue(-drawerWidth);
   const drawerGestureStartX = useSharedValue(-drawerWidth);
-  const [drawerMounted, setDrawerMounted] = useState(false);
+  // Окна, открываемые из шторки, показываем после того, как она уехала: так они не
+  // появляются поверх ещё видимой панели.
+  const afterDrawerClosedRef = useRef<(() => void) | null>(null);
 
-  // Панель остановилась (после жеста или после эффекта ниже). Закрытая — размонтируем.
+  // Панель остановилась (после жеста или после эффекта ниже)
   const handleDrawerGestureSettled = useCallback((open: boolean) => {
     setDrawerOpen(open);
-    if (!open) setDrawerMounted(false);
+    if (open) return;
+    const fn = afterDrawerClosedRef.current;
+    afterDrawerClosedRef.current = null;
+    fn?.();
   }, []);
 
-  // Без флага «это сделал жест»: если панель уже стоит в нужном положении, пружина
-  // завершится сразу. Раньше флаг залипал, когда жест не менял drawerOpen (панель
-  // вернулась на место), и следующее открытие/закрытие кнопкой пропускалось.
+  // Панель всегда смонтирована и спрятана за левым краем — свайп и кнопка только двигают
+  // готовую панель. Если она уже в нужном положении, пружина завершится сразу.
   useEffect(() => {
-    if (drawerOpen) setDrawerMounted(true);
+    if (drawerOpen) afterDrawerClosedRef.current = null;
     animateDrawerTo(drawerTranslateX, drawerOpen, drawerWidth, handleDrawerGestureSettled);
   }, [drawerOpen, drawerWidth, drawerTranslateX, handleDrawerGestureSettled]);
 
-  // Окна, открываемые из шторки, показываем после того, как она уехала: так они не
-  // появляются поверх ещё видимой панели (сама шторка — слой портала, не <Modal>).
-  const afterDrawerClosedRef = useRef<(() => void) | null>(null);
   const runAfterDrawerClosed = useCallback(
     (fn: () => void) => {
-      if (!drawerMounted) {
+      if (!drawerOpen) {
         fn();
         return;
       }
       afterDrawerClosedRef.current = fn;
       setDrawerOpen(false);
     },
-    [drawerMounted]
+    [drawerOpen]
   );
 
   const {
@@ -541,15 +542,6 @@ export function HomeScreen({ navigation, route }: any) {
     closeInviteModal,
     handleRegenerateInvite,
   } = useCourseInvite({ runAfterDrawerClosed, setCourseMenuOpen });
-
-  useEffect(() => {
-    if (drawerMounted || !afterDrawerClosedRef.current) return;
-    const fn = afterDrawerClosedRef.current;
-    afterDrawerClosedRef.current = null;
-    // Кадр запаса, чтобы iOS успел закончить dismiss контроллера шторки
-    const t = setTimeout(fn, 50);
-    return () => clearTimeout(t);
-  }, [drawerMounted]);
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
@@ -1459,12 +1451,6 @@ export function HomeScreen({ navigation, route }: any) {
     .onBegin(() => {
       drawerGestureStartX.value = drawerTranslateX.value;
     })
-    // Монтируем панель, только когда свайп реально начался. Раньше это было в onBegin
-    // (касание): тап или вертикальный скролл у края монтировал прозрачный Modal, а onEnd
-    // для неактивированного жеста не вызывается — окно оставалось и глотало все нажатия.
-    .onStart(() => {
-      runOnJS(setDrawerMounted)(true);
-    })
     .onUpdate((e) => {
       drawerTranslateX.value = clampTranslateX(
         drawerGestureStartX.value + e.translationX,
@@ -2314,7 +2300,7 @@ export function HomeScreen({ navigation, route }: any) {
         </View>
 
         <CoursesDrawer
-          mounted={drawerMounted}
+          open={drawerOpen}
           translateX={drawerTranslateX}
           drawerWidth={drawerWidth}
           onGestureSettled={handleDrawerGestureSettled}

@@ -1,6 +1,7 @@
 /**
  * CoursesDrawer
- * @description Боковое меню курсов на Home-экране. Полностью управляется извне через
+ * @description Боковое меню курсов на Home-экране. Рисуется слоем портала над приложением
+ * (не <Modal>) и смонтировано всегда — закрытое просто спрятано за левым краем. Полностью управляется извне через
  * shared-value `translateX` (пишется как из edge-swipe жеста в HomeScreen, так и из
  * собственного drag-to-close жеста на самой панели) — компонент не хранит позицию сам,
  * только подписывается на неё через useAnimatedStyle/useDerivedValue.
@@ -413,7 +414,8 @@ const CourseRow = memo(function CourseRow({
 });
 
 export interface CoursesDrawerProps {
-  mounted: boolean;
+  /** Открыта до конца: ловит нажатия и видна VoiceOver. Закрытая — спрятана за краем. */
+  open: boolean;
   translateX: SharedValue<number>;
   drawerWidth: number;
   onGestureSettled: (open: boolean) => void;
@@ -459,7 +461,7 @@ export interface CoursesDrawerProps {
 
 export const CoursesDrawer = memo(function CoursesDrawer(props: CoursesDrawerProps) {
   const {
-    mounted,
+    open,
     translateX,
     drawerWidth,
     onGestureSettled,
@@ -509,8 +511,8 @@ export const CoursesDrawer = memo(function CoursesDrawer(props: CoursesDrawerPro
       translateX.value = clampTranslateX(startX.value + e.translationX, drawerWidth);
     })
     .onEnd((e) => {
-      const open = resolveDrawerOpen(translateX.value, e.velocityX, drawerWidth);
-      animateDrawerTo(translateX, open, drawerWidth, onGestureSettled);
+      const shouldOpen = resolveDrawerOpen(translateX.value, e.velocityX, drawerWidth);
+      animateDrawerTo(translateX, shouldOpen, drawerWidth, onGestureSettled);
     });
 
   const backdropOpacity = useDerivedValue(() =>
@@ -694,21 +696,28 @@ export const CoursesDrawer = memo(function CoursesDrawer(props: CoursesDrawerPro
 
   // «Назад» на Android закрывает панель (раньше это делал onRequestClose у Modal)
   useEffect(() => {
-    if (!mounted || Platform.OS !== 'android') return;
+    if (!open || Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onRequestClose();
       return true;
     });
     return () => sub.remove();
-  }, [mounted, onRequestClose]);
-
-  if (!mounted) return null;
+  }, [open, onRequestClose]);
 
   // Не <Modal>, а слой портала поверх приложения: отдельное нативное окно дёргало
   // начало свайпа и при сбое оставалось прозрачной стеной поверх экрана.
+  // Панель смонтирована всегда (спрятана за левым краем), поэтому свайп не ждёт, пока
+  // построится список курсов. Пока она не открыта до конца, нажатия проходят сквозь слой
+  // (жест открытия у края живёт на главной).
   return (
     <Portal>
-      <View style={styles.overlay}>
+      <View
+        style={styles.overlay}
+        pointerEvents={open ? 'auto' : 'none'}
+        accessibilityElementsHidden={!open}
+        importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+        accessibilityViewIsModal={open}
+      >
         <Animated.View
           style={[styles.backdrop, { backgroundColor: colors.overlay }, backdropAnimStyle]}
         >
