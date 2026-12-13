@@ -164,44 +164,42 @@ dev → main эту строку убрать (или перенести про�
 - Резервные копии: срок хранения 7 → 35 дней (бесплатно в пределах размера диска).
 - Строка подключения с `sslmode=verify-full`.
 
-## AzureProd 3 — репетиция без прода
+## AzureProd 3 — проверки скрипта (13.12.2026) ✅
 
-`npm run azure:prod -- --rehearse`: выгрузка Neon **staging** (та же схема, тот же формат Neon) →
-временная база Azure `flashly_rehearsal` → сверка → база удаляется. Прод не читается вообще.
-Проверяет весь путь: pg_dump 17, `--no-owner/--no-privileges`, загрузку одной транзакцией.
+Данные копирует пользователь своим инструментом (как staging); `pg_dump` 17 на Mac не ставим.
+Проверено без прода:
+- заморозка и снятие — на старой ветке Neon `staging`: запись блокируется (25006), чтение идёт;
+  найдена и исправлена ошибка — в замороженной базе снятие само считалось записью;
+- `--verify` / `--fix-owner` — на временной таблице в пустой `flashly` (создана главным
+  пользователем → найдено → передано `flashly_app`), таблица удалена;
+- `--check` на проде (только чтение): Postgres 17.12 и там, и там, схема `schema_060` = код, Azure пуста;
+- тесты `api/__tests__` 382/382, type-check без ошибок; последний деплой dev (`ed71e16`) READY и
+  уже работает с Azure.
 
-## AzureProd 4 — переключение: инструкция для пользователя (готово 13.12.2026)
+## AzureProd 4 — переключение: инструкция для пользователя
 
-Подготовлено:
-- `scripts/azure-prod-copy.mjs` (`npm run azure:prod -- <режим>`): `--create-user`, `--check`,
-  `--rehearse`, `--copy`, `--compare`, `--unfreeze`.
-- ✅ Пользователь прода `flashly_app` создан: владелец базы `flashly` и схемы `public`; строка —
-  в `.env.azure-prod` (в git не попадает). В `flashly_staging` он войти не может, в `flashly` —
-  никто, кроме него и главного.
-- ✅ `pg_dump`/`pg_restore` 17 (`brew install postgresql@17`; системный 14 не умеет выгружать 17).
-- ✅ Хук pre-push больше не запрещает `arn1` в main.
-- В проде и в dev одна версия схемы (`schema_060`) — после мержа миграции не запустятся.
+Готово: пользователь `flashly_app` (владелец `flashly`, строка в `.env.azure-prod`), скрипт
+`npm run azure:prod -- <режим>`, хук pre-push пускает `arn1` в main.
 
-Порядок (ночью, без живых тестов; ~15–20 мин запись не работает):
+Порядок (ночью, без живых тестов; запись не работает ~время копии):
 
 1. `npm run azure:prod -- --check` — всё ✓.
-2. `npm run azure:prod -- --copy` → ввести `prod`. Скрипт сам: Neon → «только чтение»,
-   выгрузка в `~/flashly-backups/` (остаётся резервной копией), загрузка в Azure одной
-   транзакцией, ANALYZE, сверка строк/последовательностей/функций/триггеров/индексов.
-   Если сверка не сошлась — дальше не идти, `--unfreeze`.
-3. Vercel → Settings → Environment Variables:
-   - `POSTGRES_URL` с окружением **Production** → значение `AZURE_PROD_URL` из `.env.azure-prod`
-     (без кавычек). Запись Preview (dev, staging) не трогать.
-   - добавить `SQL_POOL_MAX` = `2`, окружение Production.
-4. Мерж dev → main и push (`git checkout main && git merge dev && git push`, потом обратно в
-   dev). Деплой прода соберётся с новым кодом, регионом `arn1` и новой строкой.
-   Вместе с Azure уедут Drawer 1–3 (боковое меню) — в веб-версию сразу.
-5. Проверка прода: вход, «Изучить» + ответ, серия, учитель, живой тест, админка. В Vercel → Logs
-   нет ошибок `ECONNREFUSED`/`password authentication`/`too many clients`; в Azure → Metrics
-   растут соединения.
-6. На следующий день: cron `close-week` (20:30 UTC) и напоминания отработали; в Neon проде
-   ничего не изменилось (он заморожен).
-7. Через неделю: выключить вычисления Neon прода; `.env.local` → строка Azure.
+2. `npm run azure:prod -- --freeze` → `prod`. Neon прод — «только чтение».
+3. **Копия** своим инструментом: Neon прод (`neondb`, схема `public` целиком — таблицы, данные,
+   последовательности, функции, триггеры, view) → Azure `flashly-database`, база **`flashly`**.
+   Можно под главным пользователем — владельца исправит шаг 4.
+4. `npm run azure:prod -- --verify`. Если просит — `--fix-owner`, потом снова `--verify`.
+   Нужно «✓ Azure готова к проду». Иначе — Vercel не трогать, `--unfreeze`.
+5. Vercel → Settings → Environment Variables, окружение **Production**:
+   - `POSTGRES_URL` → значение `AZURE_PROD_URL` из `.env.azure-prod` (без кавычек);
+   - новая `SQL_POOL_MAX` = `2`.
+   Запись Preview (dev, staging) не трогать.
+6. Мерж dev → main и push (`git checkout main && git merge dev && git push && git checkout dev`).
+   Деплой прода соберётся с кодом для Azure, регионом `arn1` и новой строкой.
+7. Проверка: вход, «Изучить» + ответ, серия, учитель, живой тест, админка. Vercel → Logs: нет
+   `password authentication`, `permission denied`, `too many clients`.
+8. Утром: cron `close-week` (20:30 UTC) и напоминания отработали.
+9. Через неделю: выключить вычисления Neon прода; в `.env.local` — строка Azure.
 
 ## Откат прода
 
