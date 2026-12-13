@@ -514,10 +514,8 @@ export function HomeScreen({ navigation, route }: any) {
     animateDrawerTo(drawerTranslateX, drawerOpen, drawerWidth, handleDrawerGestureSettled);
   }, [drawerOpen, drawerWidth, drawerTranslateX, handleDrawerGestureSettled]);
 
-  // Шторка — это отдельный <Modal>. Если открыть другой Modal, пока она ещё закрывается,
-  // iOS презентует его поверх шторки, а при её размонтировании новое окно пропадает вместе
-  // с ней, оставляя невидимый слой, который глотает все нажатия. Поэтому окна, открываемые
-  // из шторки, показываем только после её полного размонтирования.
+  // Окна, открываемые из шторки, показываем после того, как она уехала: так они не
+  // появляются поверх ещё видимой панели (сама шторка — слой портала, не <Modal>).
   const afterDrawerClosedRef = useRef<(() => void) | null>(null);
   const runAfterDrawerClosed = useCallback(
     (fn: () => void) => {
@@ -1670,6 +1668,16 @@ export function HomeScreen({ navigation, route }: any) {
     setDrawerOpen(false);
     animateDrawerTo(drawerTranslateX, false, drawerWidth, handleDrawerGestureSettled);
   }, [drawerTranslateX, drawerWidth, handleDrawerGestureSettled]);
+
+  // Шторка рисуется слоем над всем приложением — уходя с главной (переход по пушу,
+  // ссылке и т.п.), закрываем её, чтобы она не осталась поверх другого экрана.
+  const closeDrawerRef = useRef(closeDrawer);
+  closeDrawerRef.current = closeDrawer;
+  useFocusEffect(
+    useCallback(() => {
+      return () => closeDrawerRef.current();
+    }, [])
+  );
 
   const handleDrawerBackdropPress = useCallback(() => {
     if (courseMenuOpen) {

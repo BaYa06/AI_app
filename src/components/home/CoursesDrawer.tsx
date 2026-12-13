@@ -15,12 +15,13 @@ import {
   Pressable,
   TextInput,
   StyleSheet,
-  Modal,
+  BackHandler,
   FlatList,
   Platform,
   type ListRenderItemInfo,
 } from 'react-native';
-import { GestureDetector, GestureHandlerRootView, Gesture } from 'react-native-gesture-handler';
+import { GestureDetector, Gesture } from 'react-native-gesture-handler';
+import { Portal } from '@/components/common/Portal';
 import Animated, {
   useAnimatedStyle,
   useDerivedValue,
@@ -691,62 +692,70 @@ export const CoursesDrawer = memo(function CoursesDrawer(props: CoursesDrawerPro
       </View>
     ) : null;
 
+  // «Назад» на Android закрывает панель (раньше это делал onRequestClose у Modal)
+  useEffect(() => {
+    if (!mounted || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onRequestClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [mounted, onRequestClose]);
+
   if (!mounted) return null;
 
+  // Не <Modal>, а слой портала поверх приложения: отдельное нативное окно дёргало
+  // начало свайпа и при сбое оставалось прозрачной стеной поверх экрана.
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={onRequestClose}>
-      {/* Модалка — отдельный нативный root; вложенный GestureHandlerRootView нужен,
-          иначе Gesture.Pan() внутри Modal не работает надёжно, особенно на Android. */}
-      <GestureHandlerRootView style={styles.flex1}>
-        <View style={styles.modalContainer}>
+    <Portal>
+      <View style={styles.overlay}>
+        <Animated.View
+          style={[styles.backdrop, { backgroundColor: colors.overlay }, backdropAnimStyle]}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onBackdropPress}
+            accessibilityLabel="Закрыть список курсов"
+          />
+        </Animated.View>
+
+        <GestureDetector gesture={panelGesture}>
           <Animated.View
-            style={[styles.backdrop, { backgroundColor: colors.overlay }, backdropAnimStyle]}
+            style={[
+              styles.drawer,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                width: drawerWidth,
+                paddingTop: insets.top + spacing.m,
+                paddingBottom: insets.bottom + spacing.l,
+              },
+              panelAnimStyle,
+            ]}
           >
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={onBackdropPress}
-              accessibilityLabel="Закрыть список курсов"
-            />
+            <View style={styles.drawerHeader}>
+              <Text variant="h2" accessibilityRole="header" style={{ color: colors.textPrimary }}>
+                Курсы
+              </Text>
+            </View>
+
+            <View style={styles.drawerBody}>
+              <FlatList
+                style={styles.drawerList}
+                contentContainerStyle={styles.drawerListContent}
+                showsVerticalScrollIndicator={false}
+                onScrollBeginDrag={onDismissCourseMenu}
+                data={courses}
+                keyExtractor={keyExtractor}
+                renderItem={renderItem}
+                ListHeaderComponent={listHeader}
+                ListEmptyComponent={listEmpty}
+              />
+            </View>
           </Animated.View>
-
-          <GestureDetector gesture={panelGesture}>
-            <Animated.View
-              style={[
-                styles.drawer,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  width: drawerWidth,
-                  paddingTop: insets.top + spacing.m,
-                  paddingBottom: insets.bottom + spacing.l,
-                },
-                panelAnimStyle,
-              ]}
-            >
-              <View style={styles.drawerHeader}>
-                <Text variant="h2" accessibilityRole="header" style={{ color: colors.textPrimary }}>
-                  Курсы
-                </Text>
-              </View>
-
-              <View style={styles.drawerBody}>
-                <FlatList
-                  style={styles.drawerList}
-                  contentContainerStyle={styles.drawerListContent}
-                  showsVerticalScrollIndicator={false}
-                  onScrollBeginDrag={onDismissCourseMenu}
-                  data={courses}
-                  keyExtractor={keyExtractor}
-                  renderItem={renderItem}
-                  ListHeaderComponent={listHeader}
-                  ListEmptyComponent={listEmpty}
-                />
-              </View>
-            </Animated.View>
-          </GestureDetector>
-        </View>
-      </GestureHandlerRootView>
-    </Modal>
+        </GestureDetector>
+      </View>
+    </Portal>
   );
 });
 
@@ -771,8 +780,8 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-  modalContainer: {
-    flex: 1,
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
