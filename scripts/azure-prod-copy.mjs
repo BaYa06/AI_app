@@ -403,7 +403,8 @@ async function verify() {
 
 Дальше (plan/new/azure_postgres.md, AzureProd 4):
   1. Vercel → Environment Variables, окружение Production:
-     POSTGRES_URL = значение AZURE_PROD_URL из ${PROD_ENV_FILE} (без кавычек); SQL_POOL_MAX = 2
+     APP_DATABASE_URL = значение AZURE_PROD_URL из ${PROD_ENV_FILE} (без кавычек); SQL_POOL_MAX = 2
+     (POSTGRES_URL — от интеграции Neon, не трогать)
   2. Мерж dev → main и push.`);
 }
 

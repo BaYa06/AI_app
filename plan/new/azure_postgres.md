@@ -191,9 +191,11 @@ dev → main эту строку убрать (или перенести про�
 4. `npm run azure:prod -- --verify`. Если просит — `--fix-owner`, потом снова `--verify`.
    Нужно «✓ Azure готова к проду». Иначе — Vercel не трогать, `--unfreeze`.
 5. Vercel → Settings → Environment Variables, окружение **Production**:
-   - `POSTGRES_URL` → значение `AZURE_PROD_URL` из `.env.azure-prod` (без кавычек);
+   - новая `APP_DATABASE_URL` → значение `AZURE_PROD_URL` из `.env.azure-prod` (без кавычек);
    - новая `SQL_POOL_MAX` = `2`.
-   Запись Preview (dev, staging) не трогать.
+   `POSTGRES_URL` Production создаёт интеграция Neon (Vercel Storage), вручную не меняется —
+   поэтому сервер берёт `APP_DATABASE_URL`, если она есть (`api/_sql.js` → `databaseUrl()`).
+   Интеграцию и Preview не трогать.
 6. Мерж dev → main и push (`git checkout main && git merge dev && git push && git checkout dev`).
    Деплой прода соберётся с кодом для Azure, регионом `arn1` и новой строкой.
 7. Проверка: вход, «Изучить» + ответ, серия, учитель, живой тест, админка. Vercel → Logs: нет
@@ -203,7 +205,7 @@ dev → main эту строку убрать (или перенести про�
 
 ## Откат прода
 
-- **До первой записи в Azure** — вернуть `POSTGRES_URL` Production на Neon, Redeploy,
+- **До первой записи в Azure** — удалить `APP_DATABASE_URL` в Production, Redeploy,
   `npm run azure:prod -- --unfreeze`. Ничего не теряется. Код из main работает и с Neon.
 - **Если сломался мерж/сборка** — старый деплой прода ещё на Neon: `--unfreeze` и вернуть
   переменную, прод работает как был.

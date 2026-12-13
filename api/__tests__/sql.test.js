@@ -3,7 +3,7 @@
  * Работа с настоящим Postgres — scripts/check-sql-adapter.mjs.
  */
 import { describe, expect, it } from '@jest/globals';
-import { createSql, isNeonUrl, templateToQuery } from '../_sql.js';
+import { createSql, databaseUrl, isNeonUrl, templateToQuery } from '../_sql.js';
 
 describe('isNeonUrl', () => {
   it('Neon и пустая строка — neon(), как раньше', () => {
@@ -21,6 +21,19 @@ describe('isNeonUrl', () => {
       )
     ).toBe(false);
     expect(isNeonUrl('postgres://u:p@localhost:5432/db')).toBe(false);
+  });
+});
+
+describe('databaseUrl', () => {
+  it('APP_DATABASE_URL главнее POSTGRES_URL интеграции Neon', () => {
+    expect(databaseUrl({ APP_DATABASE_URL: 'postgres://azure/db', POSTGRES_URL: 'neon' })).toBe(
+      'postgres://azure/db'
+    );
+  });
+
+  it('без APP_DATABASE_URL (или пустой) — POSTGRES_URL, как раньше', () => {
+    expect(databaseUrl({ POSTGRES_URL: 'neon' })).toBe('neon');
+    expect(databaseUrl({ APP_DATABASE_URL: '', POSTGRES_URL: 'neon' })).toBe('neon');
   });
 });
 

@@ -33,7 +33,17 @@ export function isNeonUrl(url) {
   }
 }
 
-export function createSql(url = process.env.POSTGRES_URL) {
+/**
+ * Строка базы: APP_DATABASE_URL, если задана, иначе POSTGRES_URL.
+ * POSTGRES_URL для Production создаёт интеграция Neon в Vercel — вручную её не поменять.
+ * Прод на Azure (plan/new/azure_postgres.md, AzureProd 4) включается своей переменной
+ * APP_DATABASE_URL, откат — удалить её (снова Neon из интеграции).
+ */
+export function databaseUrl(env = process.env) {
+  return env.APP_DATABASE_URL || env.POSTGRES_URL;
+}
+
+export function createSql(url = databaseUrl()) {
   return isNeonUrl(url) ? neon(url) : pgSql(url);
 }
 
