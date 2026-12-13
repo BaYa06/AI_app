@@ -499,29 +499,20 @@ export function HomeScreen({ navigation, route }: any) {
   const drawerTranslateX = useSharedValue(-drawerWidth);
   const drawerGestureStartX = useSharedValue(-drawerWidth);
   const [drawerMounted, setDrawerMounted] = useState(false);
-  const isGestureDrivenDrawerChange = useRef(false);
 
+  // Панель остановилась (после жеста или после эффекта ниже). Закрытая — размонтируем.
   const handleDrawerGestureSettled = useCallback((open: boolean) => {
-    isGestureDrivenDrawerChange.current = true;
     setDrawerOpen(open);
     if (!open) setDrawerMounted(false);
   }, []);
 
+  // Без флага «это сделал жест»: если панель уже стоит в нужном положении, пружина
+  // завершится сразу. Раньше флаг залипал, когда жест не менял drawerOpen (панель
+  // вернулась на место), и следующее открытие/закрытие кнопкой пропускалось.
   useEffect(() => {
-    if (isGestureDrivenDrawerChange.current) {
-      // Уже анимировано и доведено самим жестом — эффекту делать нечего.
-      isGestureDrivenDrawerChange.current = false;
-      return;
-    }
-    if (drawerOpen) {
-      setDrawerMounted(true);
-      animateDrawerTo(drawerTranslateX, true, drawerWidth, () => {});
-    } else {
-      animateDrawerTo(drawerTranslateX, false, drawerWidth, (open) => {
-        if (!open) setDrawerMounted(false);
-      });
-    }
-  }, [drawerOpen, drawerWidth, drawerTranslateX]);
+    if (drawerOpen) setDrawerMounted(true);
+    animateDrawerTo(drawerTranslateX, drawerOpen, drawerWidth, handleDrawerGestureSettled);
+  }, [drawerOpen, drawerWidth, drawerTranslateX, handleDrawerGestureSettled]);
 
   // Шторка — это отдельный <Modal>. Если открыть другой Modal, пока она ещё закрывается,
   // iOS презентует его поверх шторки, а при её размонтировании новое окно пропадает вместе
@@ -1469,6 +1460,11 @@ export function HomeScreen({ navigation, route }: any) {
     .failOffsetY([-15, 15])
     .onBegin(() => {
       drawerGestureStartX.value = drawerTranslateX.value;
+    })
+    // Монтируем панель, только когда свайп реально начался. Раньше это было в onBegin
+    // (касание): тап или вертикальный скролл у края монтировал прозрачный Modal, а onEnd
+    // для неактивированного жеста не вызывается — окно оставалось и глотало все нажатия.
+    .onStart(() => {
       runOnJS(setDrawerMounted)(true);
     })
     .onUpdate((e) => {
@@ -1668,6 +1664,13 @@ export function HomeScreen({ navigation, route }: any) {
     runAfterDrawerClosed(() => setJoinByCodeVisible(true));
   }, [runAfterDrawerClosed]);
 
+  // Закрыть шторку наверняка: если drawerOpen уже false (панель не открыта до конца),
+  // setDrawerOpen(false) ничего не изменит — тогда доводим и размонтируем сами.
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    animateDrawerTo(drawerTranslateX, false, drawerWidth, handleDrawerGestureSettled);
+  }, [drawerTranslateX, drawerWidth, handleDrawerGestureSettled]);
+
   const handleDrawerBackdropPress = useCallback(() => {
     if (courseMenuOpen) {
       setCourseMenuOpen(null);
@@ -1675,16 +1678,16 @@ export function HomeScreen({ navigation, route }: any) {
       setCourseMenuOpen(null);
       setEditingCourseId(null);
       setIsCreatingCourse(false);
-      setDrawerOpen(false);
+      closeDrawer();
     }
-  }, [courseMenuOpen]);
+  }, [courseMenuOpen, closeDrawer]);
 
   const handleDrawerRequestClose = useCallback(() => {
     setCourseMenuOpen(null);
     setEditingCourseId(null);
     setIsCreatingCourse(false);
-    setDrawerOpen(false);
-  }, []);
+    closeDrawer();
+  }, [closeDrawer]);
 
   // Обработка создания нового курса
   const handleCreateCourse = useCallback(() => {
