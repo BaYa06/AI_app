@@ -71,6 +71,7 @@ async function sample(phase) {
       "SELECT count(*)::int AS n FROM pg_stat_activity WHERE backend_type = 'client backend'"
     )
   ).rows[0].n;
+  maxConn ??= Number((await monitor.query('SHOW max_connections')).rows[0].max_connections);
   timeline.push({ t: Number(sec()), phase, ...r, all });
   console.log(
     `${sec()} с  ${phase.padEnd(8)} staging: ${String(r.total).padStart(2)} (active ${r.active}, idle ${r.idle}, адресов ${r.hosts})  весь сервер: ${all}/${maxConn}`
