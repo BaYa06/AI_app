@@ -12,6 +12,7 @@
  */
 import { neon } from '@neondatabase/serverless';
 import pg from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
 import { log } from './_log.js';
 
 /**
@@ -20,8 +21,13 @@ import { log } from './_log.js';
  * изображает несколько экземпляров Vercel.
  */
 const POOL_MAX = Number(process.env.SQL_POOL_MAX) > 0 ? Number(process.env.SQL_POOL_MAX) : 3;
-/** Соединение без дела закрываем — экземпляры Vercel живут долго, а соединения у базы общие. */
-const IDLE_MS = 10_000;
+/**
+ * Соединение без дела закрываем быстро: у базы ~35 рабочих слотов на прод и staging вместе,
+ * а функций 12, у каждой свои экземпляры. attachDatabasePool держит экземпляр живым, пока
+ * пул не закроет простаивающие соединения, — иначе Vercel усыпляет экземпляр с открытыми
+ * соединениями и они висят (сбой 13.12.2026: все слоты заняты, прод лёг).
+ */
+const IDLE_MS = 5_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 
 export function isNeonUrl(url) {
@@ -62,6 +68,7 @@ function getPool(url) {
     });
     // Обрыв простаивающего соединения (база перезапустилась) не должен ронять функцию
     pool.on('error', (e) => log.warn('sql', `idle connection error: ${e.message}`));
+    attachDatabasePool(pool);
     pools.set(url, pool);
   }
   return pool;
@@ -122,7 +129,13 @@ class PgQuery {
   }
 
   then(onFulfilled, onRejected) {
-    if (!this.promise) this.promise = this.run(this.pool);
+    if (!this.promise) {
+      this.promise = this.run(this.pool).catch((e) => {
+        if (!isDeadConnection(e, this.build().text)) throw e;
+        log.warn('sql', `retry on dead connection: ${e.message}`);
+        return this.run(this.pool);
+      });
+    }
     return this.promise.then(onFulfilled, onRejected);
   }
 
@@ -133,6 +146,24 @@ class PgQuery {
   finally(onFinally) {
     return this.then().finally(onFinally);
   }
+}
+
+/**
+ * Запрос попал на соединение, которое база уже закрыла (idle_session_timeout у базы,
+ * перезапуск): повторить один раз можно, если запрос до базы точно не дошёл или ничего не
+ * меняет. Транзакции не повторяем.
+ */
+const NOT_SENT = /not queryable|Client was closed/i;
+const DROPPED = /Connection terminated|ECONNRESET|terminating connection/i;
+const READ_ONLY = /^\s*(select|with)\b/i;
+const WRITES = /\b(insert|update|delete|merge|alter|create|drop|truncate)\b/i;
+
+export function isDeadConnection(error, text = '') {
+  const message = error?.message || '';
+  if (NOT_SENT.test(message)) return true;
+  // 57P01/57P05 — база закрыла соединение (выключение, idle_session_timeout)
+  const dropped = DROPPED.test(message) || error?.code === '57P01' || error?.code === '57P05';
+  return dropped && READ_ONLY.test(text) && !WRITES.test(text);
 }
 
 const ISOLATION = {
