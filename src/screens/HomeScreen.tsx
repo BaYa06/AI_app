@@ -502,32 +502,57 @@ export function HomeScreen({ navigation, route }: any) {
   // появляются поверх ещё видимой панели.
   const afterDrawerClosedRef = useRef<(() => void) | null>(null);
 
-  // Панель остановилась (после жеста или после эффекта ниже)
-  const handleDrawerGestureSettled = useCallback((open: boolean) => {
-    setDrawerOpen(open);
-    if (open) return;
+  // drawerOpen — куда панель едет (решение принимается сразу: по кнопке или в момент, когда
+  // палец отпущен), а не где она остановилась. drawerCovering — панель на экране (открыта
+  // или ещё уезжает): пока true, слой шторки ловит нажатия, а жесты главной выключены.
+  // Раньше слой ловил нажатия только после остановки пружины — полсекунды после свайпа
+  // меню выглядело открытым, а нажатия проходили на главную под ним.
+  const [drawerCovering, setDrawerCovering] = useState(false);
+  // Последняя цель анимации: эффект не перезапускает пружину, которую уже запустил жест
+  const drawerTargetRef = useRef({ open: false, width: drawerWidth });
+
+  // Пружина остановилась. Закрытая (и цель не сменилась) — слой снова пропускает нажатия.
+  const handleDrawerSettled = useCallback((open: boolean) => {
+    if (open || drawerTargetRef.current.open) return;
+    setDrawerCovering(false);
     const fn = afterDrawerClosedRef.current;
     afterDrawerClosedRef.current = null;
     fn?.();
   }, []);
 
-  // Панель всегда смонтирована и спрятана за левым краем — свайп и кнопка только двигают
-  // готовую панель. Если она уже в нужном положении, пружина завершится сразу.
+  // Жест (свайп от края или перетаскивание панели) отпущен — решение уже принято
+  const handleDrawerGestureDecision = useCallback((open: boolean) => {
+    drawerTargetRef.current = { ...drawerTargetRef.current, open };
+    if (open) {
+      afterDrawerClosedRef.current = null;
+      setDrawerCovering(true);
+    }
+    setDrawerOpen(open);
+  }, []);
+
+  // Программное открытие/закрытие (кнопка, подложка, выбор курса…) и смена ширины панели.
+  // Панель всегда смонтирована и спрятана за левым краем — тут она только едет.
   useEffect(() => {
-    if (drawerOpen) afterDrawerClosedRef.current = null;
-    animateDrawerTo(drawerTranslateX, drawerOpen, drawerWidth, handleDrawerGestureSettled);
-  }, [drawerOpen, drawerWidth, drawerTranslateX, handleDrawerGestureSettled]);
+    if (drawerOpen) {
+      afterDrawerClosedRef.current = null;
+      setDrawerCovering(true);
+    }
+    const target = drawerTargetRef.current;
+    if (target.open === drawerOpen && target.width === drawerWidth) return;
+    drawerTargetRef.current = { open: drawerOpen, width: drawerWidth };
+    animateDrawerTo(drawerTranslateX, drawerOpen, drawerWidth, handleDrawerSettled);
+  }, [drawerOpen, drawerWidth, drawerTranslateX, handleDrawerSettled]);
 
   const runAfterDrawerClosed = useCallback(
     (fn: () => void) => {
-      if (!drawerOpen) {
+      if (!drawerCovering) {
         fn();
         return;
       }
       afterDrawerClosedRef.current = fn;
       setDrawerOpen(false);
     },
-    [drawerOpen]
+    [drawerCovering]
   );
 
   const {
@@ -1426,7 +1451,7 @@ export function HomeScreen({ navigation, route }: any) {
   // экрана (см. Gesture.Exclusive ниже) — иначе свайп вправо от самого края одновременно
   // и открывал бы панель, и листал курс.
   const courseSwitchGesture = Gesture.Pan()
-    .enabled(!drawerOpen)
+    .enabled(!drawerOpen && !drawerCovering)
     .activeOffsetX([-20, 20])
     .failOffsetY([-10, 10])
     .onEnd((e) => {
@@ -1444,7 +1469,7 @@ export function HomeScreen({ navigation, route }: any) {
   // ни одного React re-render за время перетаскивания.
   const EDGE_WIDTH = 20;
   const edgeOpenGesture = Gesture.Pan()
-    .enabled(!drawerOpen)
+    .enabled(!drawerOpen && !drawerCovering)
     .hitSlop({ left: 0, width: EDGE_WIDTH })
     .activeOffsetX(10)
     .failOffsetY([-15, 15])
@@ -1459,7 +1484,8 @@ export function HomeScreen({ navigation, route }: any) {
     })
     .onEnd((e) => {
       const open = resolveDrawerOpen(drawerTranslateX.value, e.velocityX, drawerWidth);
-      animateDrawerTo(drawerTranslateX, open, drawerWidth, handleDrawerGestureSettled);
+      runOnJS(handleDrawerGestureDecision)(open);
+      animateDrawerTo(drawerTranslateX, open, drawerWidth, handleDrawerSettled);
     });
 
   const rootGesture = Gesture.Exclusive(edgeOpenGesture, courseSwitchGesture);
@@ -1648,12 +1674,8 @@ export function HomeScreen({ navigation, route }: any) {
     runAfterDrawerClosed(() => setJoinByCodeVisible(true));
   }, [runAfterDrawerClosed]);
 
-  // Закрыть шторку наверняка: если drawerOpen уже false (панель не открыта до конца),
-  // setDrawerOpen(false) ничего не изменит — тогда доводим и размонтируем сами.
-  const closeDrawer = useCallback(() => {
-    setDrawerOpen(false);
-    animateDrawerTo(drawerTranslateX, false, drawerWidth, handleDrawerGestureSettled);
-  }, [drawerTranslateX, drawerWidth, handleDrawerGestureSettled]);
+  // Закрыть шторку: эффект выше сам доведёт панель, если она ещё не едет закрываться
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   // Шторка рисуется слоем над всем приложением — уходя с главной (переход по пушу,
   // ссылке и т.п.), закрываем её, чтобы она не осталась поверх другого экрана.
@@ -2300,10 +2322,11 @@ export function HomeScreen({ navigation, route }: any) {
         </View>
 
         <CoursesDrawer
-          open={drawerOpen}
+          interactive={drawerCovering}
           translateX={drawerTranslateX}
           drawerWidth={drawerWidth}
-          onGestureSettled={handleDrawerGestureSettled}
+          onGestureDecision={handleDrawerGestureDecision}
+          onGestureSettled={handleDrawerSettled}
           colors={colors}
           insets={insets}
           courses={courses}

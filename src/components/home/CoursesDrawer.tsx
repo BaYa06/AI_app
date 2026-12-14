@@ -31,6 +31,7 @@ import Animated, {
   Extrapolation,
   withTiming,
   Easing,
+  runOnJS,
   type SharedValue,
 } from 'react-native-reanimated';
 import {
@@ -414,10 +415,13 @@ const CourseRow = memo(function CourseRow({
 });
 
 export interface CoursesDrawerProps {
-  /** Открыта до конца: ловит нажатия и видна VoiceOver. Закрытая — спрятана за краем. */
-  open: boolean;
+  /** Панель на экране (открыта или ещё уезжает): ловит нажатия и видна VoiceOver.
+   *  Закрытая — спрятана за краем и пропускает нажатия на главную. */
+  interactive: boolean;
   translateX: SharedValue<number>;
   drawerWidth: number;
+  /** Перетаскивание панели отпущено — куда она поедет (решение, а не остановка) */
+  onGestureDecision: (open: boolean) => void;
   onGestureSettled: (open: boolean) => void;
 
   colors: ThemeColors;
@@ -461,9 +465,10 @@ export interface CoursesDrawerProps {
 
 export const CoursesDrawer = memo(function CoursesDrawer(props: CoursesDrawerProps) {
   const {
-    open,
+    interactive,
     translateX,
     drawerWidth,
+    onGestureDecision,
     onGestureSettled,
     colors,
     insets,
@@ -512,6 +517,7 @@ export const CoursesDrawer = memo(function CoursesDrawer(props: CoursesDrawerPro
     })
     .onEnd((e) => {
       const shouldOpen = resolveDrawerOpen(translateX.value, e.velocityX, drawerWidth);
+      runOnJS(onGestureDecision)(shouldOpen);
       animateDrawerTo(translateX, shouldOpen, drawerWidth, onGestureSettled);
     });
 
@@ -696,27 +702,28 @@ export const CoursesDrawer = memo(function CoursesDrawer(props: CoursesDrawerPro
 
   // «Назад» на Android закрывает панель (раньше это делал onRequestClose у Modal)
   useEffect(() => {
-    if (!open || Platform.OS !== 'android') return;
+    if (!interactive || Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onRequestClose();
       return true;
     });
     return () => sub.remove();
-  }, [open, onRequestClose]);
+  }, [interactive, onRequestClose]);
 
   // Не <Modal>, а слой портала поверх приложения: отдельное нативное окно дёргало
   // начало свайпа и при сбое оставалось прозрачной стеной поверх экрана.
   // Панель смонтирована всегда (спрятана за левым краем), поэтому свайп не ждёт, пока
-  // построится список курсов. Пока она не открыта до конца, нажатия проходят сквозь слой
-  // (жест открытия у края живёт на главной).
+  // построится список курсов. Нажатия слой ловит, пока панель на экране: с момента, когда
+  // решено открыть, и до конца анимации закрытия. Во время свайпа от края — пропускает
+  // (жест открытия живёт на главной).
   return (
     <Portal>
       <View
         style={styles.overlay}
-        pointerEvents={open ? 'auto' : 'none'}
-        accessibilityElementsHidden={!open}
-        importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
-        accessibilityViewIsModal={open}
+        pointerEvents={interactive ? 'auto' : 'none'}
+        accessibilityElementsHidden={!interactive}
+        importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
+        accessibilityViewIsModal={interactive}
       >
         <Animated.View
           style={[styles.backdrop, { backgroundColor: colors.overlay }, backdropAnimStyle]}
