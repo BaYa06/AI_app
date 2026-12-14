@@ -29,10 +29,25 @@ const PATHS = ['/api/library?action=list', '/api/share?action=page&code=zzzzzz']
 
 const url = parse(fs.readFileSync('.env.staging')).AZURE_URL;
 if (classifyDatabase(url) !== 'staging') throw new Error('AZURE_URL в .env.staging — не staging');
-const monitor = new pg.Client({
-  connectionString: url.replace('sslmode=require', 'sslmode=verify-full'),
-});
-await monitor.connect();
+// Связь Mac → Дания иногда рвётся (ECONNRESET) — подключаемся с повтором, с таймаутами,
+// чтобы тест не висел
+let monitor;
+for (let attempt = 1; ; attempt++) {
+  monitor = new pg.Client({
+    connectionString: url.replace('sslmode=require', 'sslmode=verify-full'),
+    connectionTimeoutMillis: 10000,
+    query_timeout: 10000,
+  });
+  monitor.on('error', (e) => console.log(`  (слежение: ${e.message})`));
+  try {
+    await monitor.connect();
+    break;
+  } catch (e) {
+    if (attempt >= 5) throw e;
+    console.log(`  подключение к Azure: ${e.code || e.message}, повтор ${attempt}…`);
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
 
 const t0 = Date.now();
 const sec = () => ((Date.now() - t0) / 1000).toFixed(0).padStart(3);
