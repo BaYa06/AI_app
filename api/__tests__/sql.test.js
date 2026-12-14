@@ -3,7 +3,7 @@
  * Работа с настоящим Postgres — scripts/check-sql-adapter.mjs.
  */
 import { describe, expect, it } from '@jest/globals';
-import { createSql, databaseUrl, isNeonUrl, templateToQuery } from '../_sql.js';
+import { createSql, databaseUrl, isDeadConnection, isNeonUrl, templateToQuery } from '../_sql.js';
 
 describe('isNeonUrl', () => {
   it('Neon и пустая строка — neon(), как раньше', () => {
@@ -34,6 +34,36 @@ describe('databaseUrl', () => {
   it('без APP_DATABASE_URL (или пустой) — POSTGRES_URL, как раньше', () => {
     expect(databaseUrl({ POSTGRES_URL: 'neon' })).toBe('neon');
     expect(databaseUrl({ APP_DATABASE_URL: '', POSTGRES_URL: 'neon' })).toBe('neon');
+  });
+});
+
+describe('isDeadConnection', () => {
+  const dropped = new Error('Connection terminated unexpectedly');
+
+  it('запрос не ушёл в базу — повторяем любой', () => {
+    const e = new Error('Client has encountered a connection error and is not queryable');
+    expect(isDeadConnection(e, 'INSERT INTO t VALUES (1)')).toBe(true);
+  });
+
+  it('соединение оборвано — повторяем только чтение', () => {
+    expect(isDeadConnection(dropped, 'SELECT * FROM cards')).toBe(true);
+    expect(isDeadConnection(dropped, '  with x as (select 1) select * from x')).toBe(true);
+    expect(isDeadConnection(dropped, 'INSERT INTO cards VALUES (1)')).toBe(false);
+    expect(
+      isDeadConnection(dropped, 'WITH x AS (UPDATE t SET a = 1 RETURNING *) SELECT * FROM x')
+    ).toBe(false);
+  });
+
+  it('база закрыла простаивающее соединение (57P05) — повторяем чтение', () => {
+    const e = Object.assign(new Error('terminating connection due to idle-session timeout'), {
+      code: '57P05',
+    });
+    expect(isDeadConnection(e, 'SELECT 1')).toBe(true);
+  });
+
+  it('обычные ошибки SQL не повторяем', () => {
+    const e = Object.assign(new Error('duplicate key'), { code: '23505' });
+    expect(isDeadConnection(e, 'SELECT 1')).toBe(false);
   });
 });
 

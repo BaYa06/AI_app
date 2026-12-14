@@ -7,6 +7,7 @@ import { Platform, View, StyleSheet, StatusBar, NativeModules } from 'react-nati
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppNavigator } from '@/navigation';
 import { LoadingSplash, SPLASH_BACKGROUND } from '@/components/common';
+import { PortalProvider } from '@/components/common/Portal';
 import { ToastHost } from '@/components/ui/Toast';
 import { AppUpdateGuard } from '@/components/appUpdate/AppUpdateGuard';
 import { currentNews, initWhatsNew } from '@/services/whatsNew';
@@ -464,13 +465,17 @@ export function AppRoot({
       />
 
       <GestureHandlerRootView style={{ flex: 1 }}>
-        {Platform.OS === 'web' ? (
-          // На веб оборачиваем в scroll-контейнер для фиксации iOS overscroll
-          <View style={webStyles?.scrollContainer}>{appContent}</View>
-        ) : (
-          // На нативных платформах используем как есть
-          appContent
-        )}
+        {/* Слой поверх экранов и панели вкладок (боковое меню главной). Поднят на высоту
+            safe-area сверху, чтобы, как и прежний Modal, закрывать весь экран. */}
+        <PortalProvider hostStyle={{ top: -top }}>
+          {Platform.OS === 'web' ? (
+            // На веб оборачиваем в scroll-контейнер для фиксации iOS overscroll
+            <View style={webStyles?.scrollContainer}>{appContent}</View>
+          ) : (
+            // На нативных платформах используем как есть
+            appContent
+          )}
+        </PortalProvider>
       </GestureHandlerRootView>
 
       {/* Push notification banner */}

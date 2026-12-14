@@ -498,46 +498,36 @@ export function HomeScreen({ navigation, route }: any) {
   // drawerOpen как раньше, эффект ниже лишь переводит это в пружинную анимацию).
   const drawerTranslateX = useSharedValue(-drawerWidth);
   const drawerGestureStartX = useSharedValue(-drawerWidth);
-  const [drawerMounted, setDrawerMounted] = useState(false);
-  const isGestureDrivenDrawerChange = useRef(false);
+  // Окна, открываемые из шторки, показываем после того, как она уехала: так они не
+  // появляются поверх ещё видимой панели.
+  const afterDrawerClosedRef = useRef<(() => void) | null>(null);
 
+  // Панель остановилась (после жеста или после эффекта ниже)
   const handleDrawerGestureSettled = useCallback((open: boolean) => {
-    isGestureDrivenDrawerChange.current = true;
     setDrawerOpen(open);
-    if (!open) setDrawerMounted(false);
+    if (open) return;
+    const fn = afterDrawerClosedRef.current;
+    afterDrawerClosedRef.current = null;
+    fn?.();
   }, []);
 
+  // Панель всегда смонтирована и спрятана за левым краем — свайп и кнопка только двигают
+  // готовую панель. Если она уже в нужном положении, пружина завершится сразу.
   useEffect(() => {
-    if (isGestureDrivenDrawerChange.current) {
-      // Уже анимировано и доведено самим жестом — эффекту делать нечего.
-      isGestureDrivenDrawerChange.current = false;
-      return;
-    }
-    if (drawerOpen) {
-      setDrawerMounted(true);
-      animateDrawerTo(drawerTranslateX, true, drawerWidth, () => {});
-    } else {
-      animateDrawerTo(drawerTranslateX, false, drawerWidth, (open) => {
-        if (!open) setDrawerMounted(false);
-      });
-    }
-  }, [drawerOpen, drawerWidth, drawerTranslateX]);
+    if (drawerOpen) afterDrawerClosedRef.current = null;
+    animateDrawerTo(drawerTranslateX, drawerOpen, drawerWidth, handleDrawerGestureSettled);
+  }, [drawerOpen, drawerWidth, drawerTranslateX, handleDrawerGestureSettled]);
 
-  // Шторка — это отдельный <Modal>. Если открыть другой Modal, пока она ещё закрывается,
-  // iOS презентует его поверх шторки, а при её размонтировании новое окно пропадает вместе
-  // с ней, оставляя невидимый слой, который глотает все нажатия. Поэтому окна, открываемые
-  // из шторки, показываем только после её полного размонтирования.
-  const afterDrawerClosedRef = useRef<(() => void) | null>(null);
   const runAfterDrawerClosed = useCallback(
     (fn: () => void) => {
-      if (!drawerMounted) {
+      if (!drawerOpen) {
         fn();
         return;
       }
       afterDrawerClosedRef.current = fn;
       setDrawerOpen(false);
     },
-    [drawerMounted]
+    [drawerOpen]
   );
 
   const {
@@ -552,15 +542,6 @@ export function HomeScreen({ navigation, route }: any) {
     closeInviteModal,
     handleRegenerateInvite,
   } = useCourseInvite({ runAfterDrawerClosed, setCourseMenuOpen });
-
-  useEffect(() => {
-    if (drawerMounted || !afterDrawerClosedRef.current) return;
-    const fn = afterDrawerClosedRef.current;
-    afterDrawerClosedRef.current = null;
-    // Кадр запаса, чтобы iOS успел закончить dismiss контроллера шторки
-    const t = setTimeout(fn, 50);
-    return () => clearTimeout(t);
-  }, [drawerMounted]);
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
@@ -1469,7 +1450,6 @@ export function HomeScreen({ navigation, route }: any) {
     .failOffsetY([-15, 15])
     .onBegin(() => {
       drawerGestureStartX.value = drawerTranslateX.value;
-      runOnJS(setDrawerMounted)(true);
     })
     .onUpdate((e) => {
       drawerTranslateX.value = clampTranslateX(
@@ -1668,6 +1648,23 @@ export function HomeScreen({ navigation, route }: any) {
     runAfterDrawerClosed(() => setJoinByCodeVisible(true));
   }, [runAfterDrawerClosed]);
 
+  // Закрыть шторку наверняка: если drawerOpen уже false (панель не открыта до конца),
+  // setDrawerOpen(false) ничего не изменит — тогда доводим и размонтируем сами.
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    animateDrawerTo(drawerTranslateX, false, drawerWidth, handleDrawerGestureSettled);
+  }, [drawerTranslateX, drawerWidth, handleDrawerGestureSettled]);
+
+  // Шторка рисуется слоем над всем приложением — уходя с главной (переход по пушу,
+  // ссылке и т.п.), закрываем её, чтобы она не осталась поверх другого экрана.
+  const closeDrawerRef = useRef(closeDrawer);
+  closeDrawerRef.current = closeDrawer;
+  useFocusEffect(
+    useCallback(() => {
+      return () => closeDrawerRef.current();
+    }, [])
+  );
+
   const handleDrawerBackdropPress = useCallback(() => {
     if (courseMenuOpen) {
       setCourseMenuOpen(null);
@@ -1675,16 +1672,16 @@ export function HomeScreen({ navigation, route }: any) {
       setCourseMenuOpen(null);
       setEditingCourseId(null);
       setIsCreatingCourse(false);
-      setDrawerOpen(false);
+      closeDrawer();
     }
-  }, [courseMenuOpen]);
+  }, [courseMenuOpen, closeDrawer]);
 
   const handleDrawerRequestClose = useCallback(() => {
     setCourseMenuOpen(null);
     setEditingCourseId(null);
     setIsCreatingCourse(false);
-    setDrawerOpen(false);
-  }, []);
+    closeDrawer();
+  }, [closeDrawer]);
 
   // Обработка создания нового курса
   const handleCreateCourse = useCallback(() => {
@@ -2303,7 +2300,7 @@ export function HomeScreen({ navigation, route }: any) {
         </View>
 
         <CoursesDrawer
-          mounted={drawerMounted}
+          open={drawerOpen}
           translateX={drawerTranslateX}
           drawerWidth={drawerWidth}
           onGestureSettled={handleDrawerGestureSettled}

@@ -19,6 +19,7 @@ import path from 'path';
 import { config, parse } from 'dotenv';
 import { Client } from 'pg';
 import { Pool, neonConfig } from '@neondatabase/serverless';
+import { classifyDatabase, describeDbUrl, STAGING_HINT } from './db-target.mjs';
 
 config({ path: path.resolve(process.cwd(), '.env.local'), quiet: true });
 
@@ -32,11 +33,9 @@ export interface Db {
 }
 
 /**
- * Начало хоста базы. Прод — Neon, ветка main. Staging — Neon, ветка staging, или Azure
- * flashly-database (plan/new/azure_postgres.md).
+ * Прод или staging — по хосту и имени базы (scripts/lib/db-target.mjs): в Azure обе базы
+ * на одном сервере flashly-database, различает только имя (flashly / flashly_staging).
  */
-const PROD_ENDPOINTS = ['ep-misty-scene-ahkv29p5'];
-const STAGING_ENDPOINTS = ['ep-wild-king-ah80ir3s', 'flashly-database'];
 const STAGING_FILE = '.env.staging';
 
 /** Скрипт запущен с --staging: база только из .env.staging. */
@@ -61,10 +60,9 @@ function getStagingUrl(): string {
   // С 12.12.2026 staging — Azure (plan/new/azure_postgres.md): AZURE_URL главнее старой строки Neon
   const url = vars.AZURE_URL || vars.DATABASE_URL_UNPOOLED || vars.DATABASE_URL;
   if (!url) throw new Error(`--staging: в ${STAGING_FILE} нет DATABASE_URL_UNPOOLED`);
-  const host = hostOf(url);
-  if (!STAGING_ENDPOINTS.some((ep) => host.startsWith(ep))) {
+  if (classifyDatabase(url) !== 'staging') {
     throw new Error(
-      `--staging: в ${STAGING_FILE} не staging-база (${host || 'не разобрать адрес'}). Ожидается ${STAGING_ENDPOINTS.join(', ')}`
+      `--staging: в ${STAGING_FILE} не staging-база (${describeDbUrl(url)}). Ожидается ${STAGING_HINT}`
     );
   }
   return url;
@@ -122,11 +120,12 @@ export async function connect(): Promise<Db> {
  * скрипты, которые этим пользуются, без флага --prod с продом не работают.
  */
 export function describeDatabaseTarget(): { host: string; isProd: boolean; isStaging: boolean } {
-  const host = hostOf(getDatabaseUrl()) || 'неизвестно';
+  const url = getDatabaseUrl();
+  const kind = classifyDatabase(url);
   return {
-    host,
-    isProd: PROD_ENDPOINTS.some((ep) => host.startsWith(ep)),
-    isStaging: STAGING_ENDPOINTS.some((ep) => host.startsWith(ep)),
+    host: describeDbUrl(url),
+    isProd: kind === 'prod',
+    isStaging: kind === 'staging',
   };
 }
 

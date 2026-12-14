@@ -22,18 +22,17 @@
  */
 import { config } from 'dotenv';
 import { createSql } from '../api/_sql.js';
+import { classifyDatabase, describeDbUrl } from './lib/db-target.mjs';
 import readline from 'node:readline/promises';
 
-const PROD_EP = 'ep-misty-scene-ahkv29p5';
-// Staging: Neon ep-wild-king или Azure flashly-database (plan/new/azure_postgres.md)
-const STAGING_HOSTS = ['ep-wild-king-ah80ir3s', 'flashly-database'];
+// Прод / staging — по хосту и имени базы: в Azure обе на одном сервере (scripts/lib/db-target.mjs)
 const PROD = process.argv.includes('--prod');
 
 let url;
 if (PROD) {
   config({ path: '.env.local', quiet: true });
   url = process.env.POSTGRES_URL;
-  if (!url || !new URL(url).hostname.includes(PROD_EP)) {
+  if (!url || classifyDatabase(url) !== 'prod') {
     console.error('Стоп: POSTGRES_URL в .env.local не ведёт на рабочую базу.');
     process.exit(1);
   }
@@ -53,10 +52,10 @@ if (PROD) {
     console.error('Нет REHEARSAL_DATABASE_URL в .env.rehearsal — см. комментарий в начале файла.');
     process.exit(1);
   }
-  const host = new URL(url).hostname;
-  if (host.includes(PROD_EP) || STAGING_HOSTS.some((h) => host.includes(h))) {
+  const kind = classifyDatabase(url);
+  if (kind !== 'other') {
     console.error(
-      `Стоп: это ${host.includes(PROD_EP) ? 'рабочая' : 'тестовая'} база. Нужна строка временной ветки rehearsal-1-8 (для рабочей базы — флаг --prod).`
+      `Стоп: это ${kind === 'prod' ? 'рабочая' : 'тестовая'} база (${describeDbUrl(url)}). Нужна строка временной ветки rehearsal-1-8 (для рабочей базы — флаг --prod).`
     );
     process.exit(1);
   }
