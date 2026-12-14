@@ -52,6 +52,7 @@ for (let attempt = 1; ; attempt++) {
 const t0 = Date.now();
 const sec = () => ((Date.now() - t0) / 1000).toFixed(0).padStart(3);
 const timeline = [];
+let maxConn;
 
 async function sample(phase) {
   const r = (
@@ -72,7 +73,7 @@ async function sample(phase) {
   ).rows[0].n;
   timeline.push({ t: Number(sec()), phase, ...r, all });
   console.log(
-    `${sec()} с  ${phase.padEnd(8)} staging: ${String(r.total).padStart(2)} (active ${r.active}, idle ${r.idle}, адресов ${r.hosts})  весь сервер: ${all}/50`
+    `${sec()} с  ${phase.padEnd(8)} staging: ${String(r.total).padStart(2)} (active ${r.active}, idle ${r.idle}, адресов ${r.hosts})  весь сервер: ${all}/${maxConn}`
   );
 }
 
@@ -122,5 +123,5 @@ const drained = after.find((x) => x.total <= 1);
 console.log(`
 Запросов: ${ms.length} (${(ms.length / DURATION_S).toFixed(1)}/с), ошибок: ${stats.fail}, коды: ${JSON.stringify(stats.codes)}
 Время ответа: p50 ${p(0.5)} мс, p95 ${p(0.95)} мс, max ${ms[ms.length - 1]} мс
-Соединений staging: пик ${Math.max(0, ...load.map((x) => x.total))}, весь сервер пик ${Math.max(0, ...timeline.map((x) => x.all))}/50
+Соединений staging: пик ${Math.max(0, ...load.map((x) => x.total))}, весь сервер пик ${Math.max(0, ...timeline.map((x) => x.all))}/${maxConn}
 После нагрузки: ${drained ? `освободились за ${drained.t - endLoad} с ✓` : `НЕ освободились за ${AFTER_S} с ✖ (осталось ${after.at(-1)?.total})`}`);
