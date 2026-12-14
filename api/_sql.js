@@ -16,11 +16,13 @@ import { attachDatabasePool } from '@vercel/functions';
 import { log } from './_log.js';
 
 /**
- * Соединений на экземпляр функции: у Azure Burstable лимит ~50 и нет PgBouncer.
+ * Соединений на экземпляр функции: у Azure Burstable лимит ~50 (рабочих 35) и нет PgBouncer.
+ * По умолчанию 1: под нагрузкой Vercel поднимает много экземпляров, и запас в каждом съедал
+ * все слоты (замер 13.12.2026: 2 функции × ~11 экземпляров × 3 = 34, все без дела).
  * SQL_POOL_MAX — только для нагрузочного скрипта (scripts/load-live-test.ts): один процесс
  * изображает несколько экземпляров Vercel.
  */
-const POOL_MAX = Number(process.env.SQL_POOL_MAX) > 0 ? Number(process.env.SQL_POOL_MAX) : 3;
+const POOL_MAX = Number(process.env.SQL_POOL_MAX) > 0 ? Number(process.env.SQL_POOL_MAX) : 1;
 /**
  * Соединение без дела закрываем быстро: у базы ~35 рабочих слотов на прод и staging вместе,
  * а функций 12, у каждой свои экземпляры. attachDatabasePool держит экземпляр живым, пока
