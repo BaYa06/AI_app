@@ -1,6 +1,6 @@
 /**
  * «Новый тест» (plan/new/test_builder.md, Tests 9; макет T2): название, курс, язык и с чего начать —
- * фото (Tests 21), вставить текст, с нуля. Вставленный текст сразу разбирается теми же правилами,
+ * фото (Tests 21, PhotoImport), вставить текст, с нуля. Вставленный текст сразу разбирается теми же правилами,
  * что у сервера (parseMarkup): справа видно, что получится, и строки с ошибками разметки.
  */
 import React, { useMemo, useState } from 'react';
@@ -26,6 +26,15 @@ import { parseMarkup, stats, type Lang } from '../worksheet/model';
 import { MARKUP_EXAMPLE, MarkupHelp } from '../worksheet/MarkupHelp';
 import { SentenceText } from '../worksheet/SentenceText';
 import { summaryText } from '../worksheet/listLogic';
+import { PhotoImport } from '../worksheet/PhotoImport';
+import {
+  buildExercises,
+  defaultSource,
+  openCount,
+  type AnswerSource,
+  type Decision,
+  type ExtractResult,
+} from '../worksheet/photoLogic';
 
 type Start = 'photo' | 'paste' | 'scratch';
 const MAX_TITLE = 80;
@@ -59,13 +68,28 @@ export function WorksheetNewPage() {
   const [markup, setMarkup] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<ExtractResult | null>(null);
+  const [source, setSource] = useState<AnswerSource>('ai');
+  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const once = useSingleFlight();
 
-  const parsed = useMemo(() => parseMarkup(markup), [markup]);
+  const parsedMarkup = useMemo(() => parseMarkup(markup), [markup]);
+  const photoExercises = useMemo(
+    () => (photo ? buildExercises(photo, source, decisions) : []),
+    [photo, source, decisions]
+  );
+  const parsed = start === 'photo' ? { exercises: photoExercises, errors: [] } : parsedMarkup;
   const parsedStats = useMemo(
     () => stats({ id: 'A', exercises: parsed.exercises }),
     [parsed.exercises]
   );
+  const reviewLeft = photo ? openCount(photo, source, decisions) : 0;
+
+  const onPhoto = (r: ExtractResult | null) => {
+    setPhoto(r);
+    setDecisions({});
+    if (r) setSource(defaultSource(r));
+  };
 
   if (!courses) {
     return coursesError ? (
@@ -80,14 +104,15 @@ export function WorksheetNewPage() {
     ? { label: course.title, path: `/courses/${course.id}?tab=worksheets` }
     : { label: 'Тесты', path: '/worksheets' };
 
-  const autoTitle = parsed.exercises[0]?.title?.trim() || '';
-  const finalTitle = (title.trim() || (start === 'paste' ? autoTitle : '')).slice(0, MAX_TITLE);
+  const autoTitle =
+    start === 'photo' ? photo?.title?.trim() || '' : parsed.exercises[0]?.title?.trim() || '';
+  const finalTitle = (title.trim() || (start !== 'scratch' ? autoTitle : '')).slice(0, MAX_TITLE);
   const problem = !course
     ? 'Выбери курс'
     : !finalTitle
       ? 'Напиши название теста'
-      : start === 'photo'
-        ? 'Тест из фото появится чуть позже — пока вставь текст или начни с нуля'
+      : start === 'photo' && !photo
+        ? 'Добавь фото листа и нажми «Распознать»'
         : start === 'paste' && parsedStats.gaps === 0
           ? 'Вставь текст с пропусками в квадратных или фигурных скобках'
           : null;
@@ -107,10 +132,15 @@ export function WorksheetNewPage() {
           courseId: course.id,
           title: finalTitle,
           lang,
-          markup: start === 'paste' ? markup : null,
-          source: start === 'paste' ? 'paste' : 'manual',
+          ...(start === 'photo'
+            ? { exercises: photoExercises, source: 'photo' as const }
+            : {
+                markup: start === 'paste' ? markup : null,
+                source: start === 'paste' ? ('paste' as const) : ('manual' as const),
+              }),
         });
-        const skipped = out.markupErrors.length;
+        const skipped =
+          out.markupErrors.length + (start === 'photo' ? (photo?.errors.length ?? 0) : 0);
         toast.success(
           skipped ? `Тест создан. Пропущено строк с ошибками: ${skipped}` : 'Тест создан'
         );
@@ -132,9 +162,7 @@ export function WorksheetNewPage() {
             <TextField
               value={title}
               onChangeText={setTitle}
-              placeholder={
-                autoTitle && start === 'paste' ? autoTitle : 'Например, Perfekt mit haben'
-              }
+              placeholder={autoTitle || 'Например, Perfekt mit haben'}
               maxLength={MAX_TITLE}
               accessibilityLabel="Название теста"
             />
@@ -180,9 +208,8 @@ export function WorksheetNewPage() {
               <StartCard
                 icon={Camera}
                 title="Из фото"
-                text="Сфотографируй лист — Flashly соберёт тест. Скоро."
+                text="Сфотографируй лист — ИИ соберёт тест, ты проверишь спорные места."
                 selected={start === 'photo'}
-                disabled
                 onPress={() => setStart('photo')}
               />
               <StartCard
@@ -219,12 +246,40 @@ export function WorksheetNewPage() {
               <MarkupHelp />
             </View>
           ) : null}
+
+          {start === 'photo' ? (
+            <View style={{ gap: spacing.s }}>
+              <SectionLabel>Фото листа</SectionLabel>
+              {photo ? null : (
+                <Text variant="caption" color="secondary">
+                  Язык выбери до распознавания: от него зависят ответы ИИ.
+                </Text>
+              )}
+              <PhotoImport
+                lang={lang}
+                result={photo}
+                onResult={onPhoto}
+                source={source}
+                onSource={setSource}
+                decisions={decisions}
+                onDecide={(gapId, d) =>
+                  setDecisions((prev) => {
+                    const next = { ...prev };
+                    if (d) next[gapId] = d;
+                    else delete next[gapId];
+                    return next;
+                  })
+                }
+                exercises={photoExercises}
+              />
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.side}>
           <Card style={{ gap: spacing.s }}>
             <Text variant="h3">Что получится</Text>
-            {start === 'paste' ? (
+            {start !== 'scratch' && (start === 'paste' || photo) ? (
               parsedStats.gaps > 0 ? (
                 <>
                   <Text variant="body" color="secondary">
@@ -262,9 +317,14 @@ export function WorksheetNewPage() {
               </Text>
             ) : (
               <Text variant="body" color="secondary">
-                Тест из фото появится в следующем обновлении кабинета.
+                Добавь фото листа — здесь появятся упражнения и пропуски.
               </Text>
             )}
+            {start === 'photo' && reviewLeft > 0 ? (
+              <Text variant="bodySmall" style={{ color: colors.warningText }}>
+                {`Не проверено спорных мест: ${reviewLeft}. Их можно поправить и в редакторе.`}
+              </Text>
+            ) : null}
 
             {start === 'paste' && parsed.errors.length > 0 ? (
               <View
@@ -288,7 +348,7 @@ export function WorksheetNewPage() {
               </Text>
             ) : null}
             <Button
-              title="Создать тест"
+              title={start === 'photo' ? 'Открыть в редакторе' : 'Создать тест'}
               fullWidth
               onPress={() => {
                 create().catch(() => undefined);

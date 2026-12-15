@@ -166,6 +166,50 @@ describe('worksheet-create', () => {
     expect(JSON.parse(ins.values[4])).toMatchObject({ variants: 1, gaps: 4, write: 3, choice: 1 });
     expect(res.body.worksheet.errors).toEqual([]);
   });
+
+  it('из фото: готовые упражнения встают в вариант A как есть (пустой ответ — ошибка, но черновик)', async () => {
+    iOwn();
+    mockRules.push([
+      /^INSERT INTO worksheets/,
+      (v) => [row({ content: JSON.parse(v[3]), version: 1 })],
+    ]);
+    const exercises = [
+      {
+        id: 'e1',
+        title: 'Übung 1',
+        instruction: '',
+        defaultKind: 'write',
+        items: [{ id: 'i1', parts: ['Du ', { gap: 'g1', kind: 'write', answers: [] }, ' es.'] }],
+      },
+    ];
+    const res = await call('POST', 'worksheet-create', {
+      courseId: COURSE,
+      title: 'Из фото',
+      lang: 'de',
+      source: 'photo',
+      exercises,
+    });
+    expect(res.statusCode).toBe(200);
+    const ins = writes()[0];
+    expect(JSON.parse(ins.values[3]).variants[0].exercises).toEqual(exercises);
+    expect(ins.values[5]).toBe('photo');
+    expect(res.body.worksheet.errors.map((e) => e.code)).toEqual(['no_answer']);
+  });
+
+  it('упражнения битые или вместе с разметкой — 400 content', async () => {
+    iOwn();
+    const base = { courseId: COURSE, title: 'T', lang: 'de', source: 'photo' };
+    for (const extra of [
+      { exercises: [{ items: [{}] }] },
+      { exercises: 'x' },
+      { exercises: [], markup: 'A [b].' },
+    ]) {
+      const res = await call('POST', 'worksheet-create', { ...base, ...extra });
+      expect(res.statusCode).toBe(400);
+      expect(res.body.reason).toBe('content');
+    }
+    expect(writes()).toHaveLength(0);
+  });
 });
 
 describe('worksheet-save', () => {

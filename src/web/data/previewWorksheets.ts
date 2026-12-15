@@ -15,6 +15,7 @@ import {
   stats,
   validate,
   type Content,
+  type Gap,
   type Lang,
 } from '../worksheet/model';
 import type {
@@ -27,6 +28,7 @@ import type {
   WorksheetRow,
 } from './worksheet';
 import { WebApiError } from '../api';
+import type { ExtractGap, ExtractResult } from '../worksheet/photoLogic';
 
 type Scored = {
   points: number;
@@ -331,14 +333,78 @@ export const PreviewWorksheets = {
     });
   },
 
-  create(input: { courseId: string; title: string; lang: Lang; markup?: string | null }) {
+  create(input: {
+    courseId: string;
+    title: string;
+    lang: Lang;
+    markup?: string | null;
+    exercises?: Content['variants'][number]['exercises'];
+  }) {
     const content = emptyContent(input.lang);
     const parsed = input.markup ? parseMarkup(input.markup) : { exercises: [], errors: [] };
-    content.variants[0].exercises = parsed.exercises;
+    content.variants[0].exercises = input.exercises ?? parsed.exercises;
     const id = nextId('ws');
     addWorksheet(id, input.courseId, 'Курс', input.title, content, 0);
     find(id).version = 1;
     return wait({ worksheet: find(id), markupErrors: parsed.errors });
+  },
+
+  /** Распознанный лист: два места для проверки (на листе ошибка ученика, неразборчиво) */
+  extract(lang: Lang): Promise<ExtractResult> {
+    const parsed = parseMarkup(
+      [
+        '# Übung 1',
+        '> Ergänze die Verben im Perfekt.',
+        '1. Du [hast] zwei Jahre Englisch [gelernt]. (lernen)',
+        '2. Wir {haben|sind} gestern Pizza gegessen.',
+        '3. Er [hat] das Buch schon [gelesen]. (lesen)',
+      ].join('\n')
+    );
+    const g = (n: number) =>
+      parsed.exercises[0].items
+        .flatMap((i) => i.parts)
+        .filter((p): p is Gap => typeof p !== 'string')[n - 1].gap;
+    const info = (
+      n: number,
+      sheet: string,
+      ai: string,
+      reason: ExtractGap['reason'],
+      state: ExtractGap['state'] = 'clear'
+    ) => ({
+      gap: g(n),
+      number: n,
+      kind: (n === 3 ? 'choice' : 'write') as ExtractGap['kind'],
+      sheet,
+      ai,
+      state,
+      sure: true,
+      reason,
+      sentence:
+        n === 2
+          ? 'Du … zwei Jahre Englisch […]. (lernen)'
+          : n === 5
+            ? 'Er … das Buch schon […]. (lesen)'
+            : '',
+    });
+    return new Promise((r) =>
+      setTimeout(
+        () =>
+          r({
+            title: lang === 'de' ? 'Perfekt mit haben' : 'Worksheet',
+            exercises: parsed.exercises,
+            gaps: [
+              info(1, 'hast', 'hast', null),
+              info(2, 'gelernd', 'gelernt', 'differs'),
+              info(3, 'haben', 'haben', null),
+              info(4, 'hat', 'hat', null),
+              info(5, '', 'gelesen', 'illegible', 'illegible'),
+            ],
+            errors: [],
+            sheetAnswers: 4,
+          }),
+        1500
+      )
+    );
   },
 
   save(input: { id: string; version: number; content: Content; title?: string }) {

@@ -3,10 +3,13 @@
  * api/teacher.js (worksheet-*). Любая ошибка — WebApiError; reason сервера — в serverError.
  */
 import { callTeacherApi } from '@/services/neon/core';
+import { getAccessToken } from '@/services/auth/session';
+import { rawApiFetch } from '@/services/api/client';
 import { WebApiError, classifyStatus } from '../api';
 import { downloadBase64 } from './homework';
 import { previewMode } from '../preview';
-import type { Content, Lang, MarkupError, ValidationError } from '../worksheet/model';
+import type { Content, Exercise, Lang, MarkupError, ValidationError } from '../worksheet/model';
+import type { ExtractResult } from '../worksheet/photoLogic';
 
 type CallOpts = {
   method?: 'GET' | 'POST';
@@ -214,11 +217,51 @@ export const WorksheetData = {
     title: string;
     lang: Lang;
     markup?: string | null;
+    exercises?: Exercise[];
     source?: 'manual' | 'paste' | 'photo';
   }): Promise<{ worksheet: Worksheet; markupErrors: MarkupError[] }> {
     const fake = preview();
     if (fake) return fake.create(input);
     return call('worksheet-create', { method: 'POST', body: { ...input } });
+  },
+
+  /**
+   * Тест из фото (Tests 21): страницы листа → упражнения с ответами ИИ и список «Проверь».
+   * Через api/ai (ИИ живёт там); занимает 10–60 секунд. Ошибка — WebApiError с error сервера.
+   */
+  async extract(input: {
+    lang: Lang;
+    files: { mimeType: string; base64: string }[];
+  }): Promise<ExtractResult> {
+    const fake = preview();
+    if (fake) return fake.extract(input.lang);
+    const token = await getAccessToken();
+    if (!token) throw new WebApiError('unauthorized', 401);
+    let res: Response;
+    try {
+      res = await rawApiFetch('ai?fn=worksheet-extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: input,
+      });
+    } catch {
+      throw new WebApiError('network', 0);
+    }
+    let data: Partial<ExtractResult> & { error?: string } = {};
+    try {
+      data = await res.json();
+    } catch {
+      // тело не JSON — ошибка ниже
+    }
+    if (!res.ok) throw new WebApiError(classifyStatus(res.status), res.status, data.error);
+    return {
+      title: data.title ?? '',
+      exercises: data.exercises ?? [],
+      gaps: data.gaps ?? [],
+      errors: data.errors ?? [],
+      sheetAnswers: data.sheetAnswers ?? 0,
+      usage: data.usage,
+    };
   },
 
   save(input: {

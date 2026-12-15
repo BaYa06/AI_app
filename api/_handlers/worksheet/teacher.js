@@ -209,15 +209,16 @@ export async function worksheetGet(req, res, sql, userId) {
 }
 
 /**
- * POST { courseId, title, lang, markup?, source? } → { worksheet, markupErrors }
- * Пустой тест или из разметки (вставка текста, Tests 9). Строки с ошибкой разметки
- * пропускаются и возвращаются в markupErrors.
+ * POST { courseId, title, lang, markup?, exercises?, source? } → { worksheet, markupErrors }
+ * Пустой тест, из разметки (вставка текста, Tests 9) или из готовых упражнений варианта A
+ * (из фото после проверки учителем, Tests 21). Строки с ошибкой разметки пропускаются и
+ * возвращаются в markupErrors.
  */
 export async function worksheetCreate(req, res, sql, userId) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
-  const { courseId, lang, markup = null, source = 'manual' } = req.body || {};
+  const { courseId, lang, markup = null, exercises = null, source = 'manual' } = req.body || {};
   const title = cleanTitle((req.body || {}).title);
   if (!isUuid(courseId)) {
     return res.status(400).json({ error: 'courseId required' });
@@ -234,6 +235,9 @@ export async function worksheetCreate(req, res, sql, userId) {
   if (markup !== null && (typeof markup !== 'string' || markup.length > MAX_CONTENT_BYTES)) {
     return res.status(400).json({ error: 'invalid markup', reason: 'markup' });
   }
+  if (exercises !== null && (markup !== null || !Array.isArray(exercises))) {
+    return res.status(400).json({ error: 'invalid exercises', reason: 'content' });
+  }
   if (!(await ownedCourse(sql, courseId, userId))) {
     return res.status(403).json({ error: 'Not the owner' });
   }
@@ -244,9 +248,13 @@ export async function worksheetCreate(req, res, sql, userId) {
     const parsed = parseMarkup(markup, { ids: makeIdFactory(content) });
     content.variants[0].exercises = parsed.exercises;
     markupErrors = parsed.errors;
+  } else if (exercises) {
+    content.variants[0].exercises = exercises;
   }
-  if (draftProblem(content)) {
-    return res.status(400).json({ error: 'content too large', reason: 'size' });
+  const problem = draftProblem(content);
+  if (problem) {
+    const reason = problem === 'size' ? 'size' : 'content';
+    return res.status(400).json({ error: `invalid ${reason}`, reason });
   }
   const rows = await sql`
     INSERT INTO worksheets (course_id, created_by, title, content, summary, source)
