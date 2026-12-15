@@ -276,3 +276,102 @@ describe('worksheet-save (Tests 17)', () => {
     expect(updates()).toHaveLength(0);
   });
 });
+
+describe('сдача, выходы, пересдача (Tests 18)', () => {
+  const mine = (hw = issue()) =>
+    mockRules.push([/^SELECT h\.id, h\.title, h\.due_at/, () => (hw ? [hw] : [])]);
+  const row = (extra = {}) => ({
+    id: 'a1',
+    user_id: ME,
+    variant_id: 'A',
+    option_seed: 7,
+    answers: {},
+    started_at: iso(Date.now() - min(3)),
+    deadline_at: iso(Date.now() + min(17)),
+    submitted_at: null,
+    score: null,
+    away_count: 0,
+    ...extra,
+  });
+  const attempt = (r) =>
+    mockRules.push([/^SELECT id, user_id, variant_id, option_seed/, () => [r]]);
+  const submissions = () => mockQueries.filter((q) => /^WITH upd AS/.test(q.text));
+
+  it('сдать: последние ответы, баллы, алмазы; итоги скрыты — балла не показываем', async () => {
+    const [g1, g2, g3, g4] = gaps().map((g) => g.gap);
+    mine(issue({ settings: { ...issue().settings, reveal: 'none' } }));
+    attempt(row());
+    mockRules.push([/^WITH upd AS/, () => [{ user_id: ME, diamonds: 20, first: true }]]);
+    const res = await call('POST', 'worksheet-submit', {
+      homeworkId: HW,
+      answers: { [g1]: 'hast', [g2]: 'gelernt', [g3]: 'haben', [g4]: 0 },
+    });
+    expect(res.body).toMatchObject({ submitted: true, already: false, score: null, diamonds: 20 });
+    const [sub] = submissions();
+    expect(sub.values).toEqual(expect.arrayContaining([100])); // все 4 верно
+  });
+
+  it('пересдача: в оценке задания лучший балл, алмазы только за первую сдачу', async () => {
+    mine();
+    attempt(row());
+    mockRules.push([/^WITH upd AS/, () => [{ user_id: ME, diamonds: 20, first: false }]]);
+    const res = await call('POST', 'worksheet-submit', { homeworkId: HW, answers: {} });
+    expect(res.body.diamonds).toBe(0);
+    expect(submissions()[0].text).toMatch(/GREATEST\(homework_results\.score, EXCLUDED\.score\)/);
+    expect(submissions()[0].text).toMatch(/ins\.first AND ins\.diamonds > 0/);
+  });
+
+  it('уже сдан (время вышло) — тот же итог, без новой записи', async () => {
+    mine();
+    attempt(row({ submitted_at: iso(Date.now() - min(1)), score: 75 }));
+    const res = await call('POST', 'worksheet-submit', { homeworkId: HW, answers: {} });
+    expect(res.body).toMatchObject({ submitted: true, already: true, score: 75 });
+    expect(submissions()).toHaveLength(0);
+  });
+
+  it('выход: только при контроле выхода; счётчик — на возврате, если дольше 3 с', async () => {
+    mine(issue({ settings: { ...issue().settings, exitControl: false } }));
+    expect((await call('POST', 'worksheet-away', { homeworkId: HW })).body.tracked).toBe(false);
+    expect(mockQueries.some((q) => /SET away_at = NOW\(\)/.test(q.text))).toBe(false);
+
+    mockRules = [];
+    mockQueries = [];
+    mine(issue({ settings: { ...issue().settings, exitControl: true } }));
+    await call('POST', 'worksheet-away', { homeworkId: HW });
+    expect(mockQueries.some((q) => /SET away_at = NOW\(\)/.test(q.text))).toBe(true);
+    mockRules.push([/^UPDATE worksheet_attempts SET away_count/, () => [{ away_count: 2 }]]);
+    const back = await call('POST', 'worksheet-back', { homeworkId: HW });
+    expect(back.body.awayCount).toBe(2);
+    const q = mockQueries.find((x) => /SET away_count/.test(x.text));
+    expect(q.values).toContain(3000);
+  });
+
+  it('пройти ещё раз: только если разрешено, сдано и тест идёт', async () => {
+    const retakes = () => mockQueries.filter((q) => /SET answers = '\{\}'::jsonb/.test(q.text));
+    mine();
+    attempt(row({ submitted_at: iso(Date.now()) }));
+    let res = await call('POST', 'worksheet-retake', { homeworkId: HW });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('retake');
+
+    mockRules = [];
+    mine(issue({ settings: { ...issue().settings, retake: true } }));
+    attempt(row());
+    res = await call('POST', 'worksheet-retake', { homeworkId: HW });
+    expect(res.body.error).toBe('not_submitted');
+
+    mockRules = [];
+    mockQueries = [];
+    mine(issue({ settings: { ...issue().settings, retake: true } }));
+    attempt(row({ submitted_at: iso(Date.now()), score: 50 }));
+    mockRules.push([
+      /SET answers = '\{\}'::jsonb/,
+      () => [row({ answers: {}, option_seed: 9, started_at: iso(Date.now()) })],
+    ]);
+    res = await call('POST', 'worksheet-retake', { homeworkId: HW });
+    expect(res.statusCode).toBe(200);
+    expect(retakes()).toHaveLength(1);
+    expect(res.body.test.view.id).toBe('A');
+    expect(res.body.attempt.answers).toEqual({});
+  });
+});

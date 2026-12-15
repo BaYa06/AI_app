@@ -90,3 +90,13 @@ describe('экран теста: правила', () => {
     expect(secondsLeft(null, now, 0)).toBeNull();
   });
 });
+
+describe('окно сдачи', () => {
+  it('сколько пустых — с правильным словом', async () => {
+    const { submitConfirm } = await import('../worksheet');
+    expect(submitConfirm(0).title).toBe('Сдать тест?');
+    expect(submitConfirm(1).title).toBe('Осталось 1 пустой пропуск');
+    expect(submitConfirm(3).title).toBe('Осталось 3 пустых пропуска');
+    expect(submitConfirm(12).title).toBe('Осталось 12 пустых пропусков');
+  });
+});

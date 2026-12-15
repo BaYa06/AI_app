@@ -5,7 +5,14 @@ import { HttpError, UUID_RE, uuid, assertReadableSet } from './_access.js';
 import { courseSetIdsSql } from './_course.js';
 import { log } from './_log.js';
 import { myHomework, sessionComplete } from './_handlers/homework/student.js';
-import { worksheetSave, worksheetStart } from './_handlers/worksheet/student.js';
+import {
+  worksheetAway,
+  worksheetBack,
+  worksheetRetake,
+  worksheetSave,
+  worksheetStart,
+  worksheetSubmit,
+} from './_handlers/worksheet/student.js';
 import { countDayFromAnswers } from './_handlers/data/streak.js';
 import { platformFromRequest } from './_platform.js';
 
@@ -32,6 +39,9 @@ import { platformFromRequest } from './_platform.js';
  *                                               ?worksheets=1 — и тесты с пропусками (test_builder.md, Tests 15)
  * POST /api/progress?action=worksheet-start   { homeworkId } — начать тест / вернуться в начатый (Tests 16)
  * POST /api/progress?action=worksheet-save    { homeworkId, answers } — сохранить ответы (Tests 17)
+ * POST /api/progress?action=worksheet-submit  { homeworkId, answers } — сдать тест (Tests 18)
+ * POST /api/progress?action=worksheet-away / worksheet-back { homeworkId } — контроль выхода (Tests 18)
+ * POST /api/progress?action=worksheet-retake  { homeworkId } — пройти ещё раз (Tests 18)
  * POST /api/progress?action=session-complete  { cards: [{ cardId, firstTry }] } — после законченной
  *                                              сессии: зачёт слов заданий, снимок сдачи, +20 алмазов
  * GET  /api/progress?action=close-week      — Vercel Cron (Authorization: Bearer CRON_SECRET):
@@ -650,6 +660,10 @@ export default async function handler(req, res) {
     'session-complete': { method: 'POST', run: (me) => sessionComplete(sql, me, req.body || {}) },
     'worksheet-start': { method: 'POST', run: (me) => worksheetStart(sql, me, req.body || {}) },
     'worksheet-save': { method: 'POST', run: (me) => worksheetSave(sql, me, req.body || {}) },
+    'worksheet-submit': { method: 'POST', run: (me) => worksheetSubmit(sql, me, req.body || {}) },
+    'worksheet-away': { method: 'POST', run: (me) => worksheetAway(sql, me, req.body || {}) },
+    'worksheet-back': { method: 'POST', run: (me) => worksheetBack(sql, me, req.body || {}) },
+    'worksheet-retake': { method: 'POST', run: (me) => worksheetRetake(sql, me, req.body || {}) },
   };
   const route = Object.hasOwn(routes, action || '') ? routes[action] : null;
   if (!route) return res.status(400).json({ error: 'Unknown action' });

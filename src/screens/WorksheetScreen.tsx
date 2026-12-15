@@ -6,7 +6,11 @@
  * поле в фокусе, над клавиатурой — ä ö ü ß (только немецкий) и «Далее» к следующему пустому.
  *
  * Ответы сохраняются в телефоне сразу (без сети не теряются), на сервер — раз в 5 с и при уходе
- * из приложения. Время считает сервер: здесь только показ; вышло — сервер сдаёт сам.
+ * из приложения. Время считает сервер: здесь только показ.
+ *
+ * Сдача (Tests 18): «Сдать тест» → окно «Осталось N пустых» → worksheet-submit. Время вышло —
+ * телефон сдаёт сам; телефон молчит — сервер сдаёт сохранённое при следующем запросе. Контроль
+ * выхода — useWorksheetPresence. «Пройти ещё раз» — если учитель разрешил и тест ещё идёт.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -25,6 +29,7 @@ import { CheckCircle2, X } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { useHomeworkStore } from '@/store/homeworkStore';
+import { useDiamondStore } from '@/store/diamondStore';
 import { Text } from '@/components/common';
 import {
   Button,
@@ -34,6 +39,7 @@ import {
   Sheet,
   SkeletonCard,
   confirmDialog,
+  toast,
 } from '@/components/ui';
 import { alpha, borderRadius, spacing } from '@/constants';
 import { NeonService } from '@/services/NeonService';
@@ -46,14 +52,17 @@ import {
   mergeAnswers,
   nextEmptyGap,
   secondsLeft,
+  submitConfirm,
   type ViewGap,
   type WorksheetAnswers,
   type WorksheetSession,
+  type WorksheetSubmitResult,
 } from '@/services/worksheet';
 import type { RootStackParamList } from '@/types/navigation';
 import { log } from '@/utils/logger';
 import { ExamTimer } from './exam/ExamTimer';
 import { WorksheetSentence } from './worksheet/WorksheetSentence';
+import { useWorksheetPresence } from './worksheet/useWorksheetPresence';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Worksheet'>;
 type Phase = 'loading' | 'error' | 'closed' | 'test' | 'submitted';
@@ -63,6 +72,9 @@ const SAVE_EVERY_MS = 5000;
 const UMLAUTS = ['ä', 'ö', 'ü', 'ß'];
 const LETTERS = ['A', 'B', 'C', 'D'];
 const cacheKey = (homeworkId: string) => `worksheet_answers:${homeworkId}`;
+/** Сдал сервер (время вышло / учитель закончил урок) или тест открыт уже сданным */
+const timeUpText = (mode: 'homework' | 'live') =>
+  mode === 'live' ? 'Тест закончился — ответы сданы' : 'Тест сдан';
 
 export function WorksheetScreen({ navigation, route }: Props) {
   const { homeworkId } = route.params;
@@ -76,11 +88,15 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const [focused, setFocused] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<ChoiceGap | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [result, setResult] = useState<WorksheetSubmitResult | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [retaking, setRetaking] = useState(false);
 
   const offsetRef = useRef(0); // серверное время − локальное
   const answersRef = useRef<WorksheetAnswers>({});
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
+  const submittingRef = useRef(false);
   const inputs = useRef(new Map<string, TextInput>());
   const selections = useRef(new Map<string, { start: number; end: number }>());
   const scrollRef = useRef<ScrollView>(null);
@@ -173,13 +189,89 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const timeUp = phase === 'test' && remaining === 0;
   useEffect(() => {
     if (!timeUp) return;
-    // Время вышло: досылаем ответы и спрашиваем сервер — он сдаёт попытку сам
-    (async () => {
-      dirtyRef.current = true;
-      await save();
-      await load();
-    })().catch(() => setPhase('submitted'));
-  }, [timeUp, save, load]);
+    // Время вышло: телефон сдаёт сам. Не дошло — сервер сдаст сохранённое при следующем запросе
+    submit(true).catch(() => setPhase('submitted'));
+    // submit меняется с каждым ответом, а срабатывать нужно один раз — на конец времени
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeUp]);
+
+  // ─── Сдача (Tests 18) ───
+  const afterSubmit = () => {
+    useHomeworkStore
+      .getState()
+      .load()
+      .catch(() => undefined);
+    // Алмазы за сдачу в срок начислил сервер — подтягиваем баланс
+    useDiamondStore
+      .getState()
+      .loadRewards()
+      .catch(() => undefined);
+  };
+
+  async function submit(auto = false) {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const res = await NeonService.submitWorksheet(homeworkId, compactAnswers(answersRef.current));
+      if (!res) {
+        if (auto) {
+          setPhase('submitted'); // сервер сдаст сохранённое сам
+        } else {
+          toast.error('Не получилось сдать — проверь интернет. Ответы сохранены.');
+        }
+        return;
+      }
+      dirtyRef.current = false;
+      writeCache(cacheKey(homeworkId), {});
+      setResult(res);
+      setPhase('submitted');
+      afterSubmit();
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  const askSubmit = async () => {
+    inputs.current.get(focused ?? '')?.blur();
+    const { title, message } = submitConfirm(gaps.length - filled);
+    const ok = await confirmDialog({
+      title,
+      message,
+      confirmText: 'Сдать',
+      cancelText: 'Вернуться',
+    });
+    if (ok) await submit();
+  };
+
+  const retake = async () => {
+    setRetaking(true);
+    try {
+      const res = await NeonService.retakeWorksheet(homeworkId);
+      if (!res.ok) {
+        toast.error(
+          res.reason === 'closed'
+            ? 'Тест уже закончился — пройти ещё раз нельзя'
+            : 'Не получилось — проверь интернет'
+        );
+        return;
+      }
+      writeCache(cacheKey(homeworkId), {});
+      answersRef.current = {};
+      dirtyRef.current = false;
+      offsetRef.current = Date.parse(res.session.serverNow) - Date.now();
+      setAnswers({});
+      setResult(null);
+      setSession(res.session);
+      setPhase('test');
+    } finally {
+      setRetaking(false);
+    }
+  };
+
+  // Контроль выхода: учитель видит «вне приложения» и сколько раз выходил
+  useWorksheetPresence(homeworkId, phase === 'test' && !!session?.test.exitControl);
 
   // ─── Пропуски ───
   const view = session?.test.view ?? null;
@@ -320,11 +412,33 @@ export function WorksheetScreen({ navigation, route }: Props) {
         <View style={st.center}>
           <CheckCircle2 size={48} color={colors.success} />
           <Text variant="h3" align="center">
-            Тест сдан
+            {result && !result.already ? 'Тест сдан' : timeUpText(session?.test.mode ?? 'homework')}
           </Text>
+          {result?.score != null ? (
+            <Text variant="display" align="center">
+              {`${result.score} %`}
+            </Text>
+          ) : null}
           <Text color="secondary" align="center">
-            Ответы у учителя.
+            {result?.reveal === 'none' || result?.score == null
+              ? 'Ответы у учителя. Итоги покажут после срока.'
+              : 'Ответы у учителя.'}
           </Text>
+          {result && result.diamonds > 0 ? (
+            <Text variant="label" align="center" style={{ color: colors.primary }}>
+              {`+${result.diamonds} алмазов за сдачу в срок`}
+            </Text>
+          ) : null}
+          {result?.retake ? (
+            <Button
+              title="Пройти ещё раз"
+              variant="secondary"
+              loading={retaking}
+              onPress={() => {
+                retake().catch(() => undefined);
+              }}
+            />
+          ) : null}
           <Button
             title="Готово"
             onPress={() => {
@@ -355,7 +469,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
 
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={[st.content, { paddingBottom: spacing.xl + insets.bottom }]}
+        contentContainerStyle={st.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="none"
       >
@@ -417,6 +531,28 @@ export function WorksheetScreen({ navigation, route }: Props) {
             : null}
           <View style={st.flex} />
           <Button title="Далее" size="s" onPress={() => goNext(focused)} />
+        </View>
+      ) : null}
+
+      {!focused ? (
+        <View
+          style={[
+            st.footer,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, spacing.m),
+            },
+          ]}
+        >
+          <Button
+            title="Сдать тест"
+            loading={submitting}
+            onPress={() => {
+              askSubmit().catch(() => undefined);
+            }}
+            fullWidth
+          />
         </View>
       ) : null}
 
@@ -519,6 +655,11 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   options: { gap: spacing.s, paddingHorizontal: spacing.m, paddingBottom: spacing.m },
+  footer: {
+    paddingHorizontal: spacing.m,
+    paddingTop: spacing.s,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

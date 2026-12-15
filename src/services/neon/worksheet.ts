@@ -1,6 +1,6 @@
 /** Тест с пропусками у ученика (plan/new/test_builder.md, этап 4): api/progress.js?action=worksheet-* */
 import { callProgressApiResult, type TeacherApiReason } from './core';
-import type { WorksheetAnswers, WorksheetSession } from '../worksheet';
+import type { WorksheetAnswers, WorksheetSession, WorksheetSubmitResult } from '../worksheet';
 
 /** closed — урок кончился / учитель закрыл, а тест не начат; остальное — сеть, 404 и т. п. */
 export type WorksheetFail = { ok: false; reason: 'closed' | TeacherApiReason; status: number };
@@ -35,5 +35,42 @@ export const worksheetApi = {
       body: { homeworkId, answers },
     });
     return res.ok ? { submitted: res.data.submitted } : null;
+  },
+
+  /** Сдать (Tests 18). null — не дошло (нет сети), ответы остаются в телефоне */
+  async submitWorksheet(
+    homeworkId: string,
+    answers: WorksheetAnswers
+  ): Promise<WorksheetSubmitResult | null> {
+    const res = await callProgressApiResult<WorksheetSubmitResult>('worksheet-submit', {
+      method: 'POST',
+      body: { homeworkId, answers },
+    });
+    return res.ok ? res.data : null;
+  },
+
+  /** Контроль выхода (Tests 18): ушёл из приложения / вернулся. false — не дошло */
+  async worksheetPresence(homeworkId: string, state: 'away' | 'back'): Promise<boolean> {
+    const res = await callProgressApiResult(`worksheet-${state}`, {
+      method: 'POST',
+      body: { homeworkId },
+    });
+    return res.ok;
+  },
+
+  /** Пройти ещё раз (Tests 18): попытка открывается заново */
+  async retakeWorksheet(
+    homeworkId: string
+  ): Promise<{ ok: true; session: WorksheetSession } | WorksheetFail> {
+    const res = await callProgressApiResult<WorksheetSession>('worksheet-retake', {
+      method: 'POST',
+      body: { homeworkId },
+    });
+    if (res.ok) return { ok: true, session: res.data };
+    return {
+      ok: false,
+      status: res.status,
+      reason: res.status === 409 && res.error === 'closed' ? 'closed' : res.reason,
+    };
   },
 };

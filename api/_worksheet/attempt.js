@@ -67,3 +67,20 @@ export function cleanAnswers(snapshot, variantId, input) {
   }
   return { answers, dropped };
 }
+
+/** Выход из приложения короче этого не считается (как в экзамене: шторка, звонок отклонён) */
+export const AWAY_GRACE_MS = 3000;
+
+/**
+ * Можно ли пройти ещё раз (Tests 18): учитель разрешил, тест сдан, и тест ещё идёт
+ * (урок не кончился, срок задания не прошёл, не закрыт). null — можно, иначе причина.
+ */
+export function cannotRetake(hw, attempt, now = Date.now()) {
+  if (!hw.settings?.retake) {
+    return 'retake';
+  }
+  if (!attempt?.submitted_at) {
+    return 'not_submitted';
+  }
+  return issueStatus(hw, now) === 'running' ? null : 'closed';
+}

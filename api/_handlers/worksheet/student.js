@@ -5,11 +5,20 @@
  *
  * POST worksheet-start { homeworkId } — начать или продолжить (Tests 16).
  * POST worksheet-save  { homeworkId, answers } — сохранить ответы целиком (Tests 17).
+ * POST worksheet-submit { homeworkId, answers } — сдать (Tests 18).
+ * POST worksheet-away / worksheet-back { homeworkId } — вышел из приложения / вернулся (Tests 18).
+ * POST worksheet-retake { homeworkId } — пройти ещё раз, если учитель разрешил (Tests 18).
  */
 import { HttpError, UUID_RE } from '../../_access.js';
 import { myHomeworkSql } from '../homework/student.js';
 import { findVariant, listGaps, studentView } from '../../_worksheet/model.js';
-import { attemptDeadline, cannotStart, cleanAnswers } from '../../_worksheet/attempt.js';
+import {
+  AWAY_GRACE_MS,
+  attemptDeadline,
+  cannotRetake,
+  cannotStart,
+  cleanAnswers,
+} from '../../_worksheet/attempt.js';
 import { forcedEnd } from '../../_worksheet/results.js';
 import { pickVariant } from '../../_worksheet/settings.js';
 import { recordSubmission } from '../../_worksheet/store.js';
@@ -154,6 +163,106 @@ export async function worksheetSave(sql, me, body) {
   return rows[0]
     ? { submitted: false, savedAt: rows[0].saved_at, dropped }
     : { submitted: true, savedAt: null };
+}
+
+/** Что видно сразу после сдачи: балл — только если учитель не скрыл итоги до срока */
+function submitPayload(hw, attempt, extra) {
+  const reveal = hw.settings?.reveal ?? 'full';
+  return {
+    submitted: true,
+    reveal,
+    score: reveal === 'none' ? null : (attempt.score ?? extra.score ?? null),
+    late: extra.late ?? false,
+    diamonds: extra.diamonds ?? 0,
+    retake: !cannotRetake(hw, { ...attempt, submitted_at: attempt.submitted_at || new Date() }),
+  };
+}
+
+/**
+ * Сдать (Tests 18): последние ответы телефона, баллы, снимок в homework_results, алмазы за сдачу
+ * в срок (решение 12). Время вышло раньше — сервер уже сдал сохранённое, отвечаем тем же итогом.
+ * 409 no_attempt — тест не начат.
+ */
+export async function worksheetSubmit(sql, me, body) {
+  const hw = await myIssue(sql, me, body?.homeworkId);
+  const attempt = await settleIfExpired(sql, hw, await myAttempt(sql, me, hw.id));
+  if (!attempt) {
+    throw new HttpError(409, 'no_attempt');
+  }
+  if (attempt.submitted_at) {
+    return { ...submitPayload(hw, attempt, {}), already: true };
+  }
+  const { answers } = cleanAnswers(hw.worksheet_snapshot, attempt.variant_id, body?.answers);
+  await sql`
+    UPDATE worksheet_attempts SET answers = ${JSON.stringify(answers)}::jsonb, saved_at = NOW()
+    WHERE id = ${attempt.id}::uuid AND submitted_at IS NULL
+  `;
+  const res = await recordSubmission(sql, hw, { ...attempt, answers }, new Date());
+  if (!res.submitted) {
+    // Учитель закончил урок между запросами — попытка уже сдана с сохранённым
+    const done = await myAttempt(sql, me, hw.id);
+    return { ...submitPayload(hw, done, {}), already: true };
+  }
+  return { ...submitPayload(hw, attempt, res), already: false };
+}
+
+/**
+ * Вышел из приложения (Tests 18). Только если учитель включил контроль выхода и тест пишется.
+ * away_at — учитель видит «вне приложения» сразу; счётчик растёт на «вернулся», если отсутствие
+ * длилось дольше AWAY_GRACE_MS (не вернулся вовсе — away_at так и остаётся).
+ */
+export async function worksheetAway(sql, me, body) {
+  const hw = await myIssue(sql, me, body?.homeworkId);
+  if (!hw.settings?.exitControl) {
+    return { ok: true, tracked: false };
+  }
+  await sql`
+    UPDATE worksheet_attempts SET away_at = NOW()
+    WHERE homework_id = ${hw.id}::uuid AND user_id = ${me}::uuid
+      AND submitted_at IS NULL AND away_at IS NULL
+  `;
+  return { ok: true, tracked: true };
+}
+
+export async function worksheetBack(sql, me, body) {
+  const hw = await myIssue(sql, me, body?.homeworkId);
+  const rows = await sql`
+    UPDATE worksheet_attempts
+    SET away_count = away_count +
+        CASE WHEN NOW() - away_at >= ${AWAY_GRACE_MS} * INTERVAL '1 millisecond' THEN 1 ELSE 0 END,
+      away_at = NULL
+    WHERE homework_id = ${hw.id}::uuid AND user_id = ${me}::uuid AND away_at IS NOT NULL
+    RETURNING away_count
+  `;
+  return { ok: true, awayCount: rows[0]?.away_count ?? null };
+}
+
+/**
+ * Пройти ещё раз (Tests 18): та же строка попытки открывается заново — новые ответы, свой порядок
+ * A–D, новое время; вариант тот же. Учитель видит последнюю попытку, в оценке задания — лучший
+ * балл (recordSubmission), алмазы второй раз не даём. 409: retake — учитель не разрешил,
+ * not_submitted — тест ещё не сдан, closed — тест уже закончился.
+ */
+export async function worksheetRetake(sql, me, body) {
+  const hw = await myIssue(sql, me, body?.homeworkId);
+  const attempt = await settleIfExpired(sql, hw, await myAttempt(sql, me, hw.id));
+  const why = cannotRetake(hw, attempt);
+  if (why) {
+    throw new HttpError(409, why);
+  }
+  const startedAt = new Date();
+  const deadline = attemptDeadline(hw, startedAt);
+  const seed = Math.floor(Math.random() * 2 ** 31);
+  const rows = await sql`
+    UPDATE worksheet_attempts
+    SET answers = '{}'::jsonb, option_seed = ${seed}, started_at = ${startedAt.toISOString()}::timestamptz,
+      deadline_at = ${deadline ? deadline.toISOString() : null}::timestamptz, saved_at = NULL,
+      submitted_at = NULL, score = NULL, points = NULL, max_points = NULL, away_at = NULL
+    WHERE id = ${attempt.id}::uuid AND submitted_at IS NOT NULL
+    RETURNING id, user_id, variant_id, option_seed, answers, started_at, deadline_at,
+      submitted_at, score, away_count
+  `;
+  return attemptPayload(hw, rows[0] || (await myAttempt(sql, me, hw.id)));
 }
 
 export const __test = { attemptPayload };

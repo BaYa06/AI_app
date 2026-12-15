@@ -8,6 +8,7 @@ import { forcedEnd, scoreAttempt, submissionOutcome } from './results.js';
 /**
  * Сдать попытку: баллы в worksheet_attempts, снимок в homework_results, алмазы — одной командой.
  * Уже сданная попытка не меняется (условие submitted_at IS NULL), повторная сдача ничего не делает.
+ * Пересдача (попытка открыта заново, Tests 18): снимок — лучший балл, алмазы второй раз не даём.
  * @returns { submitted: boolean, score, late, diamonds }
  */
 export async function recordSubmission(sql, hw, attempt, submittedAt) {
@@ -27,21 +28,24 @@ export async function recordSubmission(sql, hw, attempt, submittedAt) {
       INSERT INTO homework_results (homework_id, user_id, submitted_at, late, score, diamonds)
       SELECT ${hw.id}::uuid, upd.user_id, ${at}::timestamptz, ${late}, ${scored.score}, ${diamonds}
       FROM upd
-      ON CONFLICT (homework_id, user_id) DO NOTHING
-      RETURNING user_id, diamonds
+      -- Пересдача (Tests 18): в оценке задания — лучший балл, алмазы только за первую сдачу
+      ON CONFLICT (homework_id, user_id) DO UPDATE
+        SET score = GREATEST(homework_results.score, EXCLUDED.score)
+      RETURNING user_id, diamonds, (xmax = 0) AS first
     ),
     dia AS (
       UPDATE users u SET diamond = COALESCE(u.diamond, 0) + ins.diamonds
-      FROM ins WHERE u.id = ins.user_id AND ins.diamonds > 0
+      FROM ins WHERE u.id = ins.user_id AND ins.first AND ins.diamonds > 0
       RETURNING u.id
     )
-    SELECT user_id, diamonds FROM ins
+    SELECT user_id, diamonds, first FROM ins
   `;
+  const first = rows[0]?.first !== false;
   return {
     submitted: rows.length > 0,
     score: scored.score,
     late,
-    diamonds: rows[0]?.diamonds ?? 0,
+    diamonds: rows.length > 0 && first ? (rows[0].diamonds ?? 0) : 0,
   };
 }
 

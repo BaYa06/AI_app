@@ -3,6 +3,7 @@
  * (api/_handlers/worksheet/student.js) и чистые правила экрана. Проверяет ответы сервер —
  * в телефоне верных ответов нет (studentView).
  */
+import { pluralize } from '@/utils';
 
 /** Пропуск в предложении: «пишет» или «выбор» (варианты уже в порядке ученика) */
 export type ViewGap =
@@ -53,6 +54,20 @@ export interface WorksheetSession {
 }
 
 export const isViewGap = (p: ViewPart): p is ViewGap => typeof p !== 'string';
+
+/** Ответ worksheet-submit (Tests 18) */
+export interface WorksheetSubmitResult {
+  submitted: true;
+  /** Сервер сдал раньше (время вышло, учитель закончил урок) */
+  already: boolean;
+  reveal: 'full' | 'score' | 'none';
+  /** null — учитель скрыл итоги до срока */
+  score: number | null;
+  late: boolean;
+  diamonds: number;
+  /** Можно пройти ещё раз */
+  retake: boolean;
+}
 
 /** Пропуск по порядку: номер (1…), где стоит, вид */
 export interface GapRef {
@@ -138,4 +153,18 @@ export function secondsLeft(
 ): number | null {
   if (!deadlineAt) return null;
   return Math.max(0, Math.floor((Date.parse(deadlineAt) - (now + offsetMs)) / 1000));
+}
+
+/** Окно «Сдать тест?»: сколько пропусков пустые */
+export function submitConfirm(empty: number): { title: string; message: string } {
+  if (empty === 0) {
+    return {
+      title: 'Сдать тест?',
+      message: 'Все пропуски заполнены. Исправить после сдачи не получится.',
+    };
+  }
+  return {
+    title: `Осталось ${empty} ${pluralize(empty, 'пустой пропуск', 'пустых пропуска', 'пустых пропусков')}`,
+    message: 'Пустой пропуск — это ноль баллов. Сдать тест сейчас?',
+  };
 }
