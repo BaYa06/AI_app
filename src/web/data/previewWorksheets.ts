@@ -534,4 +534,10 @@ export const PreviewWorksheets = {
     findIssue(homeworkId).canceledAt = iso(Date.now());
     return wait(undefined);
   },
+
+  /** В превью файла нет: exceljs в браузер не тянем */
+  exportXlsx(homeworkId: string) {
+    findIssue(homeworkId);
+    return wait(false);
+  },
 };

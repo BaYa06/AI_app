@@ -84,6 +84,7 @@ function wrongLabel(gap, response) {
 /**
  * «Где ошибаются чаще всего» по сданным попыткам: для каждого пропуска — сколько верно,
  * полбалла, неверно, без ответа; частый неверный ответ; доля ошибок (всё, кроме «верно»).
+ * topWrong.value — что передать в planAccept: текст («пишет») или номер варианта («выбор»).
  * Сортировка: больше ошибок — выше, при равенстве — по номеру.
  */
 export function gapStats(snapshot, attempts) {
@@ -94,7 +95,7 @@ export function gapStats(snapshot, attempts) {
     const gaps = listGaps(variant);
     for (const { gap, number, exercise, item } of gaps) {
       const counts = { correct: 0, half: 0, wrong: 0, none: 0 };
-      const wrongs = new Map();
+      const wrongs = new Map(); // текст → { count, value } (value для «Засчитать всем»)
       for (const a of mine) {
         const response = a.answers?.[gap.gap];
         const { verdict } = checkGap(gap, response, snapshot.lang);
@@ -102,11 +103,15 @@ export function gapStats(snapshot, attempts) {
         if (verdict === 'wrong' || verdict === 'half') {
           const label = wrongLabel(gap, response);
           if (label) {
-            wrongs.set(label, (wrongs.get(label) || 0) + 1);
+            const seen = wrongs.get(label);
+            const value = gap.kind === 'choice' ? Number(response) : label;
+            wrongs.set(label, { count: (seen?.count || 0) + 1, value: seen?.value ?? value });
           }
         }
       }
-      const top = [...wrongs].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0];
+      const top = [...wrongs].sort(
+        (x, y) => y[1].count - x[1].count || x[0].localeCompare(y[0])
+      )[0];
       const total = mine.length;
       const itemObj = variant.exercises[exercise - 1].items[item - 1];
       out.push({
@@ -125,7 +130,7 @@ export function gapStats(snapshot, attempts) {
         total,
         ...counts,
         errorPct: total ? Math.round((100 * (total - counts.correct)) / total) : 0,
-        topWrong: top ? { text: top[0], count: top[1] } : null,
+        topWrong: top ? { text: top[0], count: top[1].count, value: top[1].value } : null,
       });
     }
   }

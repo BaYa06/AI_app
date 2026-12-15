@@ -4,6 +4,7 @@
  */
 import { callTeacherApi } from '@/services/neon/core';
 import { WebApiError, classifyStatus } from '../api';
+import { downloadBase64 } from './homework';
 import { previewMode } from '../preview';
 import type { Content, Lang, MarkupError, ValidationError } from '../worksheet/model';
 
@@ -130,7 +131,8 @@ export type ResultGap = {
   wrong: number;
   none: number;
   errorPct: number;
-  topWrong: { text: string; count: number } | null;
+  /** value — что передать в accept: текст («пишет») или номер варианта («выбор») */
+  topWrong: { text: string; count: number; value: string | number } | null;
 };
 
 export type WorksheetResults = {
@@ -312,5 +314,20 @@ export const WorksheetData = {
     const fake = preview();
     if (fake) return fake.cancel(homeworkId);
     await call('homework-cancel', { method: 'POST', body: { homeworkId } });
+  },
+
+  /** Итоги в Excel: сервер собирает файл, браузер его скачивает. false — в превью файла нет */
+  async exportXlsx(homeworkId: string): Promise<boolean> {
+    const fake = preview();
+    if (fake) return fake.exportXlsx(homeworkId);
+    const file = await call<{ filename: string; base64: string }>('worksheet-export', {
+      params: { homeworkId },
+    });
+    downloadBase64(
+      file.filename,
+      file.base64,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    return true;
   },
 };

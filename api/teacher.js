@@ -62,6 +62,7 @@ import {
   worksheetAccept,
   worksheetClose,
   worksheetExtend,
+  worksheetExport,
 } from './_handlers/worksheet/teacher.js';
 
 /**
@@ -128,6 +129,7 @@ import {
  * POST /api/teacher?action=worksheet-accept        { homeworkId, gapId, answer, apply? } — засчитать всем
  * POST /api/teacher?action=worksheet-close         { homeworkId } — закончить для всех
  * POST /api/teacher?action=worksheet-extend        { homeworkId, minutes } — +N минут на уроке
+ * GET  /api/teacher?action=worksheet-export        ?homeworkId= — итоги в Excel { filename, base64 }
  */
 
 export default async function handler(req, res) {
@@ -200,6 +202,7 @@ export default async function handler(req, res) {
     if (action === 'worksheet-attempt') return await worksheetAttempt(req, res, sql, userId);
     if (action === 'worksheet-accept') return await worksheetAccept(req, res, sql, userId);
     if (action === 'worksheet-close') return await worksheetClose(req, res, sql, userId);
+    if (action === 'worksheet-export') return await worksheetExport(req, res, sql, userId);
     if (action === 'worksheet-extend') return await worksheetExtend(req, res, sql, userId);
     if (action === 'teacher-notifications') {
       return await teacherNotifications(req, res, sql, userId);

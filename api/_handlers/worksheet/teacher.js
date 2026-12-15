@@ -25,6 +25,7 @@ import {
 } from '../../_worksheet/results.js';
 import { issueStatus, parseAssign } from '../../_worksheet/settings.js';
 import { finalizeExpired } from '../../_worksheet/store.js';
+import { DEFAULT_TIMEZONE } from '../../_timezone.js';
 
 export const MAX_TITLE = 80;
 /** Предел документа теста: 300 пропусков × 5 вариантов с запасом */
@@ -501,7 +502,12 @@ export async function worksheetResults(req, res, sql, userId) {
     return res.status(404).json({ error: 'Not found' });
   }
   await finalizeExpired(sql, hw);
+  return res.status(200).json(await loadResults(sql, hw));
+}
 
+/** Итоги выданного теста (общие для worksheet-results и worksheet-export) */
+async function loadResults(sql, hw) {
+  const homeworkId = hw.id;
   const rows = await sql`
     SELECT u.id AS user_id, COALESCE(u.display_name, u.user_name, u.email) AS name,
       a.id, a.variant_id, a.answers, a.started_at, a.deadline_at, a.submitted_at,
@@ -536,7 +542,7 @@ export async function worksheetResults(req, res, sql, userId) {
   });
   const submitted = students.filter((s) => s.status === 'submitted');
   const settings = hw.settings || {};
-  return res.status(200).json({
+  return {
     issue: {
       homeworkId: hw.id,
       worksheetId: hw.worksheet_id,
@@ -564,7 +570,31 @@ export async function worksheetResults(req, res, sql, userId) {
       snapshot,
       rows.filter((r) => r.id)
     ),
+  };
+}
+
+/**
+ * GET ?homeworkId= → { filename, base64 } — итоги теста в Excel (Tests 14): лист «Ученики»
+ * и лист «Пропуски». Даты — в поясе курса. exceljs грузится только здесь (CPU 2).
+ */
+export async function worksheetExport(req, res, sql, userId) {
+  const { homeworkId } = req.query;
+  if (!isUuid(homeworkId)) {
+    return res.status(400).json({ error: 'homeworkId required' });
+  }
+  const hw = await ownedIssue(sql, homeworkId, userId);
+  if (!hw) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  await finalizeExpired(sql, hw);
+  const data = await loadResults(sql, hw);
+  const [course] = await sql`SELECT title, timezone FROM courses WHERE id = ${hw.course_id}::uuid`;
+  const { buildWorksheetWorkbook } = await import('../../_worksheetExcel.js');
+  const file = await buildWorksheetWorkbook(data, {
+    courseTitle: course?.title,
+    timeZone: course?.timezone || DEFAULT_TIMEZONE,
   });
+  return res.status(200).json(file);
 }
 
 /**

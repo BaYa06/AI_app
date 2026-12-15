@@ -153,8 +153,12 @@ describe('gapStats', () => {
     ]);
     const g2 = stats[0];
     expect(g2).toMatchObject({ total: 3, correct: 1, wrong: 2, none: 0, answer: 'gesprochen' });
-    expect(g2.topWrong).toEqual({ text: 'gesprecht', count: 2 });
-    expect(stats.find((s) => s.number === 5).topWrong).toEqual({ text: 'gelest', count: 2 });
+    expect(g2.topWrong).toEqual({ text: 'gesprecht', count: 2, value: 'gesprecht' });
+    expect(stats.find((s) => s.number === 5).topWrong).toEqual({
+      text: 'gelest',
+      count: 2,
+      value: 1,
+    }); // «выбор»: номер варианта для «Засчитать всем»
     expect(stats.find((s) => s.number === 4)).toMatchObject({ none: 1, topWrong: null });
   });
 

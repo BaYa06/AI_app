@@ -612,6 +612,28 @@ describe('итоги и управление (Tests 7)', () => {
     });
   });
 
+  it('выгрузка в Excel: тот же расчёт итогов, файл с именем теста, чужой — 404', async () => {
+    ownIssue(null);
+    expect((await call('GET', 'worksheet-export', {}, { homeworkId: HW })).statusCode).toBe(404);
+    expect((await call('GET', 'worksheet-export', {}, { homeworkId: 'x' })).statusCode).toBe(400);
+    mockRules = [];
+    ownIssue();
+    openAttempts([]);
+    mockRules.push([
+      /^SELECT title, timezone FROM courses/,
+      () => [{ title: 'Немецкий A2', timezone: 'Asia/Bishkek' }],
+    ]);
+    mockRules.push([
+      /FROM \(\?\) s JOIN users u/,
+      () => [{ user_id: S1, name: 'Айгерим', id: null }],
+    ]);
+    const res = await call('GET', 'worksheet-export', {}, { homeworkId: HW });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.filename).toBe('Тест — Немецкий A2 — Perfekt с haben.xlsx');
+    expect(res.body.base64.length).toBeGreaterThan(100);
+    expect(writes()).toHaveLength(0);
+  });
+
   it('засчитать всем: сначала расчёт без записей, потом снимок с условием и пересчёт', async () => {
     const [g1, g2] = gapIds();
     ownIssue(issue({ settings: { mode: 'homework' } }));

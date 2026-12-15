@@ -57,6 +57,10 @@ const ROUTES = [
     '/teach/worksheets/ws1/assign?preview=teacher',
     ['Выдать тест', 'На уроке, сейчас', 'Начать тест'],
   ],
+  [
+    '/teach/worksheets/ws1/results/h-ws1?preview=teacher',
+    ['Итоги', 'Где ошибаются чаще всего', 'Средний балл'],
+  ],
   ['/teach/projector/x?preview=teacher', ['Ждём окно учителя']],
   ['/teach/nope?preview=teacher', ['Страница не найдена']],
   ['/teach?preview=guest', ['Привяжи аккаунт']],

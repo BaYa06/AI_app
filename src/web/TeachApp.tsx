@@ -35,6 +35,7 @@ import { WorksheetEditPage } from './pages/WorksheetEditPage';
 import { WorksheetPreviewPage } from './pages/WorksheetPreviewPage';
 import { WorksheetAssignPage } from './pages/WorksheetAssignPage';
 import { WorksheetLivePage } from './pages/WorksheetLivePage';
+import { WorksheetResultsPage } from './pages/WorksheetResultsPage';
 
 const ROUTES: RouteDef[] = [
   { name: 'home', pattern: '/' },
@@ -56,6 +57,7 @@ const ROUTES: RouteDef[] = [
   { name: 'worksheetPreview', pattern: '/worksheets/:worksheetId/preview' },
   { name: 'worksheetAssign', pattern: '/worksheets/:worksheetId/assign' },
   { name: 'worksheetLive', pattern: '/worksheets/:worksheetId/live/:homeworkId' },
+  { name: 'worksheetResults', pattern: '/worksheets/:worksheetId/results/:homeworkId' },
   ...(__DEV__ ? [{ name: 'ui', pattern: '/_ui' }] : []),
 ];
 
@@ -81,6 +83,14 @@ function Routes() {
   if (route.name === 'worksheetLive')
     return (
       <WorksheetLivePage
+        key={route.params.homeworkId}
+        worksheetId={route.params.worksheetId}
+        homeworkId={route.params.homeworkId}
+      />
+    );
+  if (route.name === 'worksheetResults')
+    return (
+      <WorksheetResultsPage
         key={route.params.homeworkId}
         worksheetId={route.params.worksheetId}
         homeworkId={route.params.homeworkId}
