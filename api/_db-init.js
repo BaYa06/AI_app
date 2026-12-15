@@ -1420,6 +1420,7 @@ async function applyMigrations(sql) {
         created_by  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         title       TEXT NOT NULL,
         content     JSONB NOT NULL,
+        summary     JSONB,
         version     INTEGER NOT NULL DEFAULT 1,
         source      VARCHAR(10) NOT NULL DEFAULT 'manual',
         created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),

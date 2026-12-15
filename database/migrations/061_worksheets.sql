@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS worksheets (
   created_by  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title       TEXT NOT NULL,
   content     JSONB NOT NULL,
+  summary     JSONB,                                  -- model.summarize: пропуски, варианты (для списка)
   version     INTEGER NOT NULL DEFAULT 1,
   source      VARCHAR(10) NOT NULL DEFAULT 'manual',  -- manual | paste | photo
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),

@@ -1,0 +1,391 @@
+/**
+ * api/teacher.js — тесты с пропусками для учителя (plan/new/test_builder.md, этап 2).
+ * Права: только учитель — владелец курса (courses.user_id). Правила теста — api/_worksheet/*.
+ */
+import { UUID_RE } from '../../_access.js';
+import {
+  LANGS,
+  copyVariant,
+  emptyContent,
+  makeIdFactory,
+  parseMarkup,
+  summarize,
+  validate,
+} from '../../_worksheet/model.js';
+import { issueStatus } from '../../_worksheet/settings.js';
+
+export const MAX_TITLE = 80;
+/** Предел документа теста: 300 пропусков × 5 вариантов с запасом */
+export const MAX_CONTENT_BYTES = 512 * 1024;
+const SOURCES = ['manual', 'paste', 'photo'];
+
+const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v);
+
+function cleanTitle(title) {
+  if (typeof title !== 'string') {
+    return null;
+  }
+  const t = title.trim();
+  return t && t.length <= MAX_TITLE ? t : null;
+}
+
+/**
+ * Документ можно сохранить как черновик: объект нужной формы, язык из списка, не больше
+ * MAX_CONTENT_BYTES. Ошибки содержания (нет верного варианта и т. п.) черновику не мешают —
+ * их возвращаем редактору, а выдать с ними нельзя (Tests 5). Возвращает строку-причину или null.
+ */
+export function draftProblem(content) {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) {
+    return 'content';
+  }
+  if (!LANGS.includes(content.lang)) {
+    return 'lang';
+  }
+  if (!Array.isArray(content.variants) || content.variants.length === 0) {
+    return 'content';
+  }
+  const bad = content.variants.some(
+    (v) =>
+      !v ||
+      typeof v !== 'object' ||
+      !Array.isArray(v.exercises) ||
+      v.exercises.some(
+        (ex) =>
+          !ex || !Array.isArray(ex.items) || ex.items.some((it) => !it || !Array.isArray(it.parts))
+      )
+  );
+  if (bad) {
+    return 'content';
+  }
+  if (Buffer.byteLength(JSON.stringify(content), 'utf8') > MAX_CONTENT_BYTES) {
+    return 'size';
+  }
+  return null;
+}
+
+async function ownedCourse(sql, courseId, userId) {
+  const rows = await sql`
+    SELECT id FROM courses WHERE id = ${courseId}::uuid AND user_id = ${userId}::uuid
+  `;
+  return rows.length > 0;
+}
+
+/** Тест (не удалённый), если текущий пользователь — учитель его курса */
+async function ownedWorksheet(sql, id, userId) {
+  const rows = await sql`
+    SELECT w.* FROM worksheets w
+    JOIN courses c ON c.id = w.course_id AND c.user_id = ${userId}::uuid
+    WHERE w.id = ${id}::uuid AND w.deleted_at IS NULL
+  `;
+  return rows[0] || null;
+}
+
+function worksheetJson(w, extra = {}) {
+  return {
+    id: w.id,
+    courseId: w.course_id,
+    title: w.title,
+    content: w.content,
+    version: w.version,
+    source: w.source,
+    createdAt: w.created_at,
+    updatedAt: w.updated_at,
+    errors: validate(w.content),
+    ...extra,
+  };
+}
+
+/** Число учеников, которым выдано задание h (как в homework-list) */
+const assignedCountSql = (sql) => sql`
+  CASE WHEN h.assign_all
+    THEN (SELECT COUNT(*)::int FROM course_members cm
+          WHERE cm.course_id = h.course_id AND cm.role = 'student')
+    ELSE (SELECT COUNT(*)::int FROM homework_assignees ha
+          JOIN course_members cm ON cm.user_id = ha.user_id
+            AND cm.course_id = h.course_id AND cm.role = 'student'
+          WHERE ha.homework_id = h.id)
+  END
+`;
+
+function issueJson(r) {
+  const assigned = r.assigned ?? 0;
+  return {
+    homeworkId: r.homework_id,
+    mode: r.settings?.mode || 'homework',
+    status: issueStatus({ due_at: r.due_at, canceled_at: r.canceled_at, settings: r.settings }),
+    dueAt: r.due_at,
+    issuedAt: r.issued_at,
+    assigned,
+    submitted: Math.min(r.submitted ?? 0, assigned),
+    avgScore: r.avg_score ?? null,
+  };
+}
+
+/**
+ * GET ?courseId= (необязательно) → { worksheets: [...] } — тесты курсов учителя, свежие первыми.
+ * У каждого — сводка (summary) и последняя неотменённая выдача (issue) или null (черновик).
+ */
+export async function worksheetList(req, res, sql, userId) {
+  const { courseId = null } = req.query;
+  if (courseId !== null && !isUuid(courseId)) {
+    return res.status(400).json({ error: 'invalid courseId' });
+  }
+  if (courseId && !(await ownedCourse(sql, courseId, userId))) {
+    return res.status(403).json({ error: 'Not the owner' });
+  }
+  const rows = await sql`
+    SELECT w.id, w.title, w.course_id, c.title AS course_title, w.summary, w.source,
+      w.created_at, w.updated_at,
+      last.id AS homework_id, last.settings, last.due_at, last.canceled_at,
+      last.created_at AS issued_at, last.assigned, last.submitted, last.avg_score
+    FROM worksheets w
+    JOIN courses c ON c.id = w.course_id AND c.user_id = ${userId}::uuid
+    LEFT JOIN LATERAL (
+      SELECT h.id, h.settings, h.due_at, h.canceled_at, h.created_at,
+        ${assignedCountSql(sql)} AS assigned,
+        (SELECT COUNT(*)::int FROM homework_results r WHERE r.homework_id = h.id) AS submitted,
+        (SELECT ROUND(AVG(r.score))::int FROM homework_results r WHERE r.homework_id = h.id) AS avg_score
+      FROM homework h
+      WHERE h.worksheet_id = w.id AND h.canceled_at IS NULL
+      ORDER BY h.created_at DESC
+      LIMIT 1
+    ) last ON true
+    WHERE w.deleted_at IS NULL
+      AND (${courseId}::uuid IS NULL OR w.course_id = ${courseId}::uuid)
+    ORDER BY w.updated_at DESC
+    LIMIT 200
+  `;
+  return res.status(200).json({
+    worksheets: rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      courseId: r.course_id,
+      courseTitle: r.course_title,
+      summary: r.summary || null,
+      source: r.source,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      issue: r.homework_id ? issueJson(r) : null,
+    })),
+  });
+}
+
+/** GET ?id= → тест целиком + ошибки validate + все выдачи (свежие первыми) */
+export async function worksheetGet(req, res, sql, userId) {
+  const { id } = req.query;
+  if (!isUuid(id)) {
+    return res.status(400).json({ error: 'id required' });
+  }
+  const w = await ownedWorksheet(sql, id, userId);
+  if (!w) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  const issues = await sql`
+    SELECT h.id AS homework_id, h.settings, h.due_at, h.canceled_at, h.created_at AS issued_at,
+      ${assignedCountSql(sql)} AS assigned,
+      (SELECT COUNT(*)::int FROM homework_results r WHERE r.homework_id = h.id) AS submitted,
+      (SELECT ROUND(AVG(r.score))::int FROM homework_results r WHERE r.homework_id = h.id) AS avg_score
+    FROM homework h
+    WHERE h.worksheet_id = ${id}::uuid
+    ORDER BY h.created_at DESC
+    LIMIT 50
+  `;
+  return res.status(200).json({ worksheet: worksheetJson(w, { issues: issues.map(issueJson) }) });
+}
+
+/**
+ * POST { courseId, title, lang, markup?, source? } → { worksheet, markupErrors }
+ * Пустой тест или из разметки (вставка текста, Tests 9). Строки с ошибкой разметки
+ * пропускаются и возвращаются в markupErrors.
+ */
+export async function worksheetCreate(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { courseId, lang, markup = null, source = 'manual' } = req.body || {};
+  const title = cleanTitle((req.body || {}).title);
+  if (!isUuid(courseId)) {
+    return res.status(400).json({ error: 'courseId required' });
+  }
+  if (!title) {
+    return res.status(400).json({ error: 'invalid title', reason: 'title' });
+  }
+  if (!LANGS.includes(lang)) {
+    return res.status(400).json({ error: 'invalid lang', reason: 'lang' });
+  }
+  if (!SOURCES.includes(source)) {
+    return res.status(400).json({ error: 'invalid source', reason: 'source' });
+  }
+  if (markup !== null && (typeof markup !== 'string' || markup.length > MAX_CONTENT_BYTES)) {
+    return res.status(400).json({ error: 'invalid markup', reason: 'markup' });
+  }
+  if (!(await ownedCourse(sql, courseId, userId))) {
+    return res.status(403).json({ error: 'Not the owner' });
+  }
+
+  const content = emptyContent(lang);
+  let markupErrors = [];
+  if (markup) {
+    const parsed = parseMarkup(markup, { ids: makeIdFactory(content) });
+    content.variants[0].exercises = parsed.exercises;
+    markupErrors = parsed.errors;
+  }
+  if (draftProblem(content)) {
+    return res.status(400).json({ error: 'content too large', reason: 'size' });
+  }
+  const rows = await sql`
+    INSERT INTO worksheets (course_id, created_by, title, content, summary, source)
+    VALUES (${courseId}::uuid, ${userId}::uuid, ${title}, ${JSON.stringify(content)}::jsonb,
+      ${JSON.stringify(summarize(content))}::jsonb, ${source})
+    RETURNING *
+  `;
+  return res.status(200).json({ worksheet: worksheetJson(rows[0]), markupErrors });
+}
+
+/** Запись документа с проверкой версии: { row } или { conflict: текущая версия } */
+async function writeContent(sql, id, version, content, title = null) {
+  const rows = await sql`
+    UPDATE worksheets
+    SET content = ${JSON.stringify(content)}::jsonb,
+      summary = ${JSON.stringify(summarize(content))}::jsonb,
+      title = COALESCE(${title}, title),
+      version = version + 1,
+      updated_at = NOW()
+    WHERE id = ${id}::uuid AND version = ${version} AND deleted_at IS NULL
+    RETURNING *
+  `;
+  if (rows.length > 0) {
+    return { row: rows[0] };
+  }
+  const cur = await sql`SELECT version FROM worksheets WHERE id = ${id}::uuid`;
+  return { conflict: cur[0]?.version ?? null };
+}
+
+function sendConflict(res, version) {
+  return res.status(409).json({
+    error: 'Тест изменён в другой вкладке',
+    reason: 'version',
+    version,
+  });
+}
+
+/**
+ * POST { id, version, content, title? } → { version, updatedAt, errors }
+ * version — та, с которой редактор начал править; чужая → 409 с текущей версией.
+ */
+export async function worksheetSave(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { id, version, content } = req.body || {};
+  const rawTitle = (req.body || {}).title;
+  if (!isUuid(id)) {
+    return res.status(400).json({ error: 'id required' });
+  }
+  if (!Number.isInteger(version) || version < 1) {
+    return res.status(400).json({ error: 'invalid version', reason: 'version' });
+  }
+  const title = rawTitle === undefined ? null : cleanTitle(rawTitle);
+  if (rawTitle !== undefined && !title) {
+    return res.status(400).json({ error: 'invalid title', reason: 'title' });
+  }
+  const problem = draftProblem(content);
+  if (problem) {
+    return res.status(400).json({ error: `invalid ${problem}`, reason: problem });
+  }
+  const w = await ownedWorksheet(sql, id, userId);
+  if (!w) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  if (w.content?.lang && content.lang !== w.content.lang) {
+    // Язык меняет правила проверки — только через новый тест
+    return res.status(400).json({ error: 'lang cannot change', reason: 'lang' });
+  }
+  const out = await writeContent(sql, id, version, content, title);
+  if (out.conflict !== undefined) {
+    return sendConflict(res, out.conflict);
+  }
+  return res.status(200).json({
+    version: out.row.version,
+    updatedAt: out.row.updated_at,
+    errors: validate(content),
+  });
+}
+
+/** POST { id, courseId? } → { worksheet } — копия «(копия)», можно в другой свой курс */
+export async function worksheetDuplicate(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { id, courseId = null } = req.body || {};
+  if (!isUuid(id) || (courseId !== null && !isUuid(courseId))) {
+    return res.status(400).json({ error: 'id required' });
+  }
+  const w = await ownedWorksheet(sql, id, userId);
+  if (!w) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  const target = courseId || w.course_id;
+  if (target !== w.course_id && !(await ownedCourse(sql, target, userId))) {
+    return res.status(403).json({ error: 'Not the owner' });
+  }
+  const title = `${w.title} (копия)`.slice(0, MAX_TITLE);
+  const rows = await sql`
+    INSERT INTO worksheets (course_id, created_by, title, content, summary, source)
+    VALUES (${target}::uuid, ${userId}::uuid, ${title}, ${JSON.stringify(w.content)}::jsonb,
+      ${JSON.stringify(summarize(w.content))}::jsonb, ${w.source})
+    RETURNING *
+  `;
+  return res.status(200).json({ worksheet: worksheetJson(rows[0]) });
+}
+
+/** POST { id } → { ok } — мягкое удаление; выданные задания остаются со своим снимком */
+export async function worksheetDelete(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { id } = req.body || {};
+  if (!isUuid(id)) {
+    return res.status(400).json({ error: 'id required' });
+  }
+  const w = await ownedWorksheet(sql, id, userId);
+  if (!w) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  await sql`UPDATE worksheets SET deleted_at = NOW() WHERE id = ${id}::uuid`;
+  return res.status(200).json({ ok: true });
+}
+
+/** POST { id, version, from } → { content, version, variantId } — новый вариант копией from */
+export async function worksheetCopyVariant(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { id, version, from } = req.body || {};
+  if (!isUuid(id) || !Number.isInteger(version) || typeof from !== 'string') {
+    return res.status(400).json({ error: 'id, version, from required' });
+  }
+  const w = await ownedWorksheet(sql, id, userId);
+  if (!w) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  if (w.version !== version) {
+    return sendConflict(res, w.version);
+  }
+  const copied = copyVariant(w.content, from);
+  if (!copied) {
+    return res.status(400).json({ error: 'cannot copy variant', reason: 'variant' });
+  }
+  if (draftProblem(copied.content)) {
+    return res.status(400).json({ error: 'content too large', reason: 'size' });
+  }
+  const out = await writeContent(sql, id, version, copied.content);
+  if (out.conflict !== undefined) {
+    return sendConflict(res, out.conflict);
+  }
+  return res.status(200).json({
+    content: copied.content,
+    version: out.row.version,
+    variantId: copied.variantId,
+  });
+}

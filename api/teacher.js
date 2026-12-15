@@ -48,6 +48,15 @@ import {
 } from './_handlers/teacher/notifications.js';
 
 import { reportData, reportCreate, reportRevoke, reportPdf } from './_handlers/teacher/reports.js';
+import {
+  worksheetList,
+  worksheetGet,
+  worksheetCreate,
+  worksheetSave,
+  worksheetDuplicate,
+  worksheetDelete,
+  worksheetCopyVariant,
+} from './_handlers/worksheet/teacher.js';
 
 /**
  * API для учительских мутаций (курсы, приглашения, ростер, видимость наборов)
@@ -98,6 +107,14 @@ import { reportData, reportCreate, reportRevoke, reportPdf } from './_handlers/t
  * POST /api/teacher?action=report-create  { courseId, kind, studentId?, period, comment } → { code, url }
  * POST /api/teacher?action=report-revoke  { code }
  * POST /api/teacher?action=report-pdf     { courseId, kind, studentId?, period, comment } → { filename, base64 }
+ * Тесты с пропусками (plan/new/test_builder.md, этап 2):
+ * GET  /api/teacher?action=worksheet-list          ?courseId= (необязательно)
+ * GET  /api/teacher?action=worksheet-get           ?id=
+ * POST /api/teacher?action=worksheet-create        { courseId, title, lang, markup?, source? }
+ * POST /api/teacher?action=worksheet-save          { id, version, content, title? } — 409 при чужой версии
+ * POST /api/teacher?action=worksheet-duplicate     { id, courseId? }
+ * POST /api/teacher?action=worksheet-delete        { id }
+ * POST /api/teacher?action=worksheet-copy-variant  { id, version, from }
  */
 
 export default async function handler(req, res) {
@@ -156,6 +173,15 @@ export default async function handler(req, res) {
     if (action === 'report-create') return await reportCreate(req, res, sql, userId);
     if (action === 'report-revoke') return await reportRevoke(req, res, sql, userId);
     if (action === 'report-pdf') return await reportPdf(req, res, sql, userId);
+    if (action === 'worksheet-list') return await worksheetList(req, res, sql, userId);
+    if (action === 'worksheet-get') return await worksheetGet(req, res, sql, userId);
+    if (action === 'worksheet-create') return await worksheetCreate(req, res, sql, userId);
+    if (action === 'worksheet-save') return await worksheetSave(req, res, sql, userId);
+    if (action === 'worksheet-duplicate') return await worksheetDuplicate(req, res, sql, userId);
+    if (action === 'worksheet-delete') return await worksheetDelete(req, res, sql, userId);
+    if (action === 'worksheet-copy-variant') {
+      return await worksheetCopyVariant(req, res, sql, userId);
+    }
     if (action === 'teacher-notifications') {
       return await teacherNotifications(req, res, sql, userId);
     }

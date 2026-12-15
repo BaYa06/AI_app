@@ -90,6 +90,7 @@ CREATE TABLE worksheets (
   created_by  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title       TEXT NOT NULL,
   content     JSONB NOT NULL,          -- документ теста, формат ниже
+  summary     JSONB,                   -- пропуски и варианты для списка (не читать content)
   version     INT NOT NULL DEFAULT 1,  -- защита от одновременного сохранения
   source      TEXT NOT NULL DEFAULT 'manual', -- manual | paste | photo
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -167,7 +168,7 @@ CREATE TABLE worksheet_attempts (
 Новые действия в `api/teacher.js` (код в `api/_handlers/worksheet/teacher.js`), всё с проверкой
 владельца курса. Чистые правила — в `api/_worksheet/*` с тестами.
 
-- [ ] **Tests 4. Черновики:** `worksheet-list` (по курсу; статус черновик / идёт / закрыт по
+- [x] **Tests 4. Черновики:** ✅ 15.12.2026 (`api/_handlers/worksheet/teacher.js`, `worksheetTeacher.test.js`; в миграцию 061 до первого применения добавлена колонка `summary`, чтобы список не читал документы) `worksheet-list` (по курсу; статус черновик / идёт / закрыт по
   последней выдаче), `worksheet-get`, `worksheet-create` (пустой или из разметки —
   `parseMarkup`, ошибки разметки в ответе), `worksheet-save` (`content` + `version`; чужая
   версия → 409 «тест изменён в другой вкладке»; черновик можно сохранить с ошибками

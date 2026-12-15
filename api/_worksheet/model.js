@@ -461,3 +461,57 @@ export function studentView(variant, seed) {
     })),
   };
 }
+
+// ---------- сводка, копия варианта, поиск пропуска (Tests 4) ----------
+
+/** Сводка для списка тестов (worksheets.summary): цифры первого варианта + число вариантов */
+export function summarize(content) {
+  const variants = Array.isArray(content?.variants) ? content.variants : [];
+  const first = variants[0] || { exercises: [] };
+  return { lang: content?.lang ?? null, variants: variants.length, ...stats(first) };
+}
+
+/**
+ * Новый вариант — копия варианта fromId с новыми id упражнений, предложений и пропусков
+ * (id пропуска — ключ ответа, он уникален во всём документе). Исходный документ не меняется.
+ * @returns { content, variantId } или null, если варианта нет или буквы кончились
+ */
+export function copyVariant(content, fromId) {
+  const from = findVariant(content, fromId);
+  const variantId = nextVariantId(content);
+  if (!from || !variantId) {
+    return null;
+  }
+  const ids = makeIdFactory(content);
+  const copy = {
+    id: variantId,
+    exercises: (from.exercises || []).map((ex) => ({
+      ...JSON.parse(JSON.stringify(ex)),
+      id: ids.next('e'),
+      items: (ex.items || []).map((item) => ({
+        ...JSON.parse(JSON.stringify(item)),
+        id: ids.next('i'),
+        parts: (item.parts || []).map((p) => {
+          if (!isGap(p)) {
+            return p;
+          }
+          const { accepted, ...gap } = JSON.parse(JSON.stringify(p));
+          return { ...gap, gap: ids.next('g') };
+        }),
+      })),
+    })),
+  };
+  return { content: { ...content, variants: [...content.variants, copy] }, variantId };
+}
+
+/** Пропуск по id во всём документе: { variant, gap } или null */
+export function findGap(content, gapId) {
+  for (const variant of content?.variants || []) {
+    for (const { gap } of listGaps(variant)) {
+      if (gap.gap === gapId) {
+        return { variant, gap };
+      }
+    }
+  }
+  return null;
+}

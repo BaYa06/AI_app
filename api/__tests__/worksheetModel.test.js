@@ -6,7 +6,9 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   LIMITS,
+  copyVariant,
   emptyContent,
+  findGap,
   gapRules,
   isGap,
   listGaps,
@@ -16,6 +18,7 @@ import {
   recommendedMinutes,
   stats,
   studentView,
+  summarize,
   toMarkup,
   validate,
 } from '../_worksheet/model.js';
@@ -308,5 +311,52 @@ describe('studentView', () => {
       (p) => isGap(p) && p.kind === 'choice'
     );
     expect(view.options.map((o) => o.text)).toEqual(['gelesen', 'gelest', 'gelesst', 'lesen']);
+  });
+});
+
+describe('summarize, copyVariant, findGap', () => {
+  const content = () => doc(parseMarkup(SHEET).exercises);
+
+  it('сводка — по первому варианту и число вариантов', () => {
+    expect(summarize(content())).toEqual({
+      lang: 'de',
+      variants: 1,
+      exercises: 2,
+      items: 7,
+      gaps: 14,
+      write: 12,
+      choice: 2,
+      maxPoints: 14,
+    });
+  });
+
+  it('копия варианта: новая буква, новые id, без «засчитано всем», исходник не меняется', () => {
+    const c = content();
+    listGaps(c.variants[0])[0].gap.accepted = ['hats'];
+    const before = JSON.stringify(c);
+    const { content: next, variantId } = copyVariant(c, 'A');
+    expect(JSON.stringify(c)).toBe(before);
+    expect(variantId).toBe('B');
+    expect(validate(next)).toEqual([]);
+    const b = next.variants[1];
+    expect(listGaps(b)[0].gap.accepted).toBeUndefined();
+    expect(toMarkup(b.exercises)).toBe(toMarkup(c.variants[0].exercises));
+  });
+
+  it('копии нет, если варианта нет или буквы кончились', () => {
+    expect(copyVariant(content(), 'Z')).toBeNull();
+    let c = content();
+    for (let i = 0; i < 4; i++) {
+      c = copyVariant(c, 'A').content;
+    }
+    expect(c.variants.map((v) => v.id)).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(copyVariant(c, 'A')).toBeNull();
+  });
+
+  it('findGap ищет во всех вариантах', () => {
+    const c = copyVariant(content(), 'A').content;
+    const last = listGaps(c.variants[1]).at(-1).gap;
+    expect(findGap(c, last.gap)).toEqual({ variant: c.variants[1], gap: last });
+    expect(findGap(c, 'g999')).toBeNull();
   });
 });
