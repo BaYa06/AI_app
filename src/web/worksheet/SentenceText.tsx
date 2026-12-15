@@ -44,7 +44,15 @@ export function SentenceText({
         return (
           <Text
             key={part.gap}
-            onPress={onGapPress ? () => onGapPress(part.gap) : undefined}
+            onPress={
+              onGapPress
+                ? (e: { stopPropagation?: () => void }) => {
+                    // Клик по пропуску — его настройки, а не правка всей строки
+                    e?.stopPropagation?.();
+                    onGapPress(part.gap);
+                  }
+                : undefined
+            }
             accessibilityRole={onGapPress ? 'button' : undefined}
             accessibilityLabel={`Пропуск: ${part.kind === 'choice' ? 'выбор' : 'пишет'}, ${gapLabel(part)}`}
             style={{
