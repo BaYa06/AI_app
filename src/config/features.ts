@@ -56,3 +56,10 @@ export const TEACH_APPLE_SIGNIN = false;
  * false — фото нигде не показываются и не добавляются, всё как раньше.
  */
 export const CARD_PHOTOS_ENABLED = true;
+
+/**
+ * Тесты с пропусками у ученика (plan/new/test_builder.md, этап 4): список заданий просит их у сервера
+ * (my-homework?worksheets=1), карточка «Тест», экран теста. true — для проверки на TestFlight/staging:
+ * в прод-сборку с true не выпускать, пока сервер тестов не выкатан на прод.
+ */
+export const WORKSHEETS_ENABLED = true;

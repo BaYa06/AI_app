@@ -3,6 +3,9 @@
  *
  * GET  my-homework       — задания ученика: несданные (в т.ч. просроченные — сдать можно позже)
  *                          и сданные за последние 3 дня; ближайшие по сроку первыми.
+ *                          ?worksheets=1 — приложение умеет тесты с пропусками (plan/new/test_builder.md,
+ *                          Tests 15): тогда и они, тест «на уроке» — первым. Старое приложение параметр
+ *                          не шлёт и тестов не видит (оно открыло бы «Изучить» с пустым списком слов).
  * POST session-complete  { cards: [{ cardId, firstTry }] } — после ЗАКОНЧЕННОЙ сессии
  *                          «Изучить» / «Повторить» (вариант Б). Засчитывает слова заданий ученика,
  *                          сданное задание фиксирует снимком (+20 алмазов, если в срок).
@@ -11,30 +14,48 @@
  */
 import { HttpError, UUID_RE } from '../../_access.js';
 import { settleHomework, MAX_HOMEWORK_WORDS } from '../../_homework.js';
+import { issueStatus } from '../../_worksheet/settings.js';
+import { finalizeMine } from '../../_worksheet/store.js';
 
 const RECENT_SUBMITTED_DAYS = 3;
 const OVERDUE_VISIBLE_DAYS = 30;
 
-/** Задания, выданные ученику me (по курсам, где он ученик), без отменённых. */
-function myHomeworkSql(sql, me) {
+/**
+ * Задания, выданные ученику me (по курсам, где он ученик), без отменённых.
+ * worksheets — вместе с тестами с пропусками (только для приложения, которое их открывает).
+ */
+function myHomeworkSql(sql, me, { worksheets = false } = {}) {
   return sql`
     SELECT h.id FROM homework h
     JOIN course_members cm ON cm.course_id = h.course_id
       AND cm.user_id = ${me}::uuid AND cm.role = 'student'
     WHERE h.canceled_at IS NULL
-      -- Тест с пропусками (plan/new/test_builder.md, Tests 6): приложение пока не умеет его
-      -- открывать — показал бы «Изучить» с пустым списком слов. Откроем в Tests 15 по версии.
-      AND h.kind <> 'worksheet'
+      -- Тест с пропусками (plan/new/test_builder.md, Tests 6 и 15): старое приложение показало бы
+      -- «Изучить» с пустым списком слов, поэтому тест видит только то, что прислало worksheets=1
+      AND (${worksheets} OR h.kind <> 'worksheet')
       AND (h.assign_all OR EXISTS (
         SELECT 1 FROM homework_assignees ha WHERE ha.homework_id = h.id AND ha.user_id = ${me}::uuid
       ))
   `;
 }
 
-export async function myHomework(sql, me) {
+/** Пропусков в варианте A снимка (у вариантов поровну — в вебе это предупреждение, не ошибка) */
+const GAPS_PATH = '$.variants[0].exercises[*].items[*].parts[*] ? (exists(@.gap))';
+
+export async function myHomework(sql, me, { worksheets = false } = {}) {
+  if (worksheets) {
+    // Время вышло, а телефон молчал — сдаём сохранённое до того, как показать список
+    await finalizeMine(sql, me);
+  }
   const rows = await sql`
     SELECT h.id, h.course_id, c.title AS course_title, h.title, h.card_ids, h.due_at, h.min_score,
       h.kind, h.created_at, COALESCE(u.display_name, u.user_name) AS teacher,
+      h.settings, h.canceled_at,
+      CASE WHEN h.kind = 'worksheet' THEN h.worksheet_snapshot->>'lang' END AS ws_lang,
+      CASE WHEN h.kind = 'worksheet'
+        THEN jsonb_array_length(jsonb_path_query_array(h.worksheet_snapshot, ${GAPS_PATH}::jsonpath))
+      END AS ws_gaps,
+      wa.started_at AS ws_started_at, wa.deadline_at AS ws_deadline_at,
       (SELECT COUNT(*)::int FROM cards WHERE id = ANY(h.card_ids)) AS words,
       (SELECT COALESCE(array_agg(DISTINCT set_id), '{}') FROM cards WHERE id = ANY(h.card_ids)) AS set_ids,
       (SELECT COALESCE(array_agg(hc.card_id), '{}') FROM homework_credits hc
@@ -52,42 +73,76 @@ export async function myHomework(sql, me) {
     JOIN courses c ON c.id = h.course_id
     JOIN users u ON u.id = c.user_id
     LEFT JOIN homework_results r ON r.homework_id = h.id AND r.user_id = ${me}::uuid
-    WHERE h.id IN (${myHomeworkSql(sql, me)})
+    LEFT JOIN worksheet_attempts wa ON wa.homework_id = h.id AND wa.user_id = ${me}::uuid
+    WHERE h.id IN (${myHomeworkSql(sql, me, { worksheets })})
       AND h.due_at > NOW() - (${OVERDUE_VISIBLE_DAYS} * INTERVAL '1 day')
       AND (r.submitted_at IS NULL
         OR r.submitted_at > NOW() - (${RECENT_SUBMITTED_DAYS} * INTERVAL '1 day'))
-    ORDER BY (r.submitted_at IS NOT NULL), h.due_at ASC
+    ORDER BY (r.submitted_at IS NOT NULL),
+      (h.kind = 'worksheet' AND h.settings->>'mode' = 'live') DESC,
+      h.due_at ASC
     LIMIT 20
   `;
   return {
-    homework: rows.map((r) => {
-      const credited = r.credited_ids || [];
-      const wrong = r.wrong_ids || [];
-      return {
-        id: r.id,
-        courseId: r.course_id,
-        courseTitle: r.course_title,
-        title: r.title,
-        // 'review' — «Повторить трудные» (Teacher 43); старый клиент поле не читает
-        kind: r.kind || 'learn',
-        teacher: r.teacher,
-        cardIds: r.card_ids,
-        setIds: r.set_ids || [],
-        words: r.words,
-        creditedCardIds: credited,
-        wrongCardIds: wrong,
-        score: credited.length
-          ? Math.round((100 * (credited.length - wrong.length)) / credited.length)
-          : null,
-        minScore: r.min_score,
-        dueAt: r.due_at,
-        createdAt: r.created_at,
-        submitted: r.submitted_at
-          ? { at: r.submitted_at, late: !!r.late, score: r.result_score, diamonds: r.diamonds }
-          : null,
-        group: { assigned: r.group_assigned, submitted: r.group_submitted },
-      };
-    }),
+    homework: rows
+      .filter((r) => !missedWorksheet(r))
+      .map((r) => {
+        const credited = r.credited_ids || [];
+        const wrong = r.wrong_ids || [];
+        return {
+          id: r.id,
+          courseId: r.course_id,
+          courseTitle: r.course_title,
+          title: r.title,
+          // 'review' — «Повторить трудные» (Teacher 43); старый клиент поле не читает
+          kind: r.kind || 'learn',
+          teacher: r.teacher,
+          cardIds: r.card_ids,
+          setIds: r.set_ids || [],
+          words: r.words,
+          creditedCardIds: credited,
+          wrongCardIds: wrong,
+          score: credited.length
+            ? Math.round((100 * (credited.length - wrong.length)) / credited.length)
+            : null,
+          minScore: r.min_score,
+          dueAt: r.due_at,
+          createdAt: r.created_at,
+          submitted: r.submitted_at
+            ? { at: r.submitted_at, late: !!r.late, score: r.result_score, diamonds: r.diamonds }
+            : null,
+          group: { assigned: r.group_assigned, submitted: r.group_submitted },
+          ...(r.kind === 'worksheet' ? { worksheet: worksheetInfo(r) } : null),
+        };
+      }),
+  };
+}
+
+/** Тест закончился (урок прошёл / учитель закрыл), а ученик не сдавал — в списке ему нечего делать */
+function missedWorksheet(r) {
+  return r.kind === 'worksheet' && !r.submitted_at && issueStatus(r) === 'closed';
+}
+
+/**
+ * Поле worksheet строки задания (только у kind = 'worksheet'):
+ *   mode — 'homework' (срок) / 'live' (на уроке, dueAt — общий конец);
+ *   status — running / overdue (срок прошёл, сдать ещё можно) / closed;
+ *   gaps, timeLimitMin, lang, reveal (что видно после сдачи), exitControl (учитель видит выходы);
+ *   attempt — null (не начинал) или { startedAt, deadlineAt }.
+ */
+function worksheetInfo(r) {
+  const settings = r.settings || {};
+  return {
+    mode: settings.mode === 'live' ? 'live' : 'homework',
+    status: issueStatus(r),
+    gaps: r.ws_gaps ?? 0,
+    timeLimitMin: settings.timeLimitMin ?? null,
+    lang: r.ws_lang ?? null,
+    reveal: settings.reveal ?? 'full',
+    exitControl: !!settings.exitControl,
+    attempt: r.ws_started_at
+      ? { startedAt: r.ws_started_at, deadlineAt: r.ws_deadline_at ?? null }
+      : null,
   };
 }
 

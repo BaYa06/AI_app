@@ -1,7 +1,8 @@
 /**
  * Карточка задания на главной ученика вместо «Урока дня» (plan/done/teacher_cabinet.md, Teacher 26;
  * макет У2). Янтарная (токен homework), обе темы. Нажатие на карточку — экран задания (У3),
- * «Продолжить» — сразу сессия по словам задания.
+ * «Продолжить» — сразу сессия по словам задания. Тест с пропусками — та же карточка без полоски
+ * слов, «Идёт на уроке» вместо «Новое» (plan/new/test_builder.md, Tests 15).
  */
 import React from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -9,7 +10,8 @@ import { useThemeColors } from '@/store';
 import { Text } from '@/components/common/Text';
 import { Badge, Button } from '@/components/ui';
 import { alpha, borderRadius, spacing } from '@/constants';
-import type { StudentHomework } from '@/services/homework';
+import { isWorksheet, type StudentHomework } from '@/services/homework';
+import { worksheetCardTexts } from '@/screens/worksheet/worksheetText';
 import { homeworkCardTexts, teacherInitials } from './homeworkCardText';
 
 interface Props {
@@ -21,7 +23,9 @@ interface Props {
 
 export function StudentHomeworkCard({ homework, onOpen, onContinue, style }: Props) {
   const colors = useThemeColors();
-  const t = homeworkCardTexts(homework);
+  // Тест с пропусками (test_builder.md, Tests 15): та же карточка, без полоски слов
+  const w = isWorksheet(homework) ? worksheetCardTexts(homework) : null;
+  const t = w ? { ...w, pct: null } : homeworkCardTexts(homework);
   return (
     <Pressable
       accessibilityRole="button"
@@ -52,7 +56,11 @@ export function StudentHomeworkCard({ homework, onOpen, onContinue, style }: Pro
             {t.from}
           </Text>
         </View>
-        {t.isNew && <Badge label="Новое" tone="primary" />}
+        {w?.live ? (
+          <Badge label="Идёт на уроке" tone="error" />
+        ) : (
+          t.isNew && <Badge label="Новое" tone="primary" />
+        )}
       </View>
       <View>
         <Text variant="h3" style={{ color: colors.textPrimary }}>
@@ -63,14 +71,16 @@ export function StudentHomeworkCard({ homework, onOpen, onContinue, style }: Pro
         </Text>
       </View>
       <View style={st.progress}>
-        <View style={[st.track, { backgroundColor: colors.surface }]}>
-          <View
-            style={[
-              st.fill,
-              { width: `${Math.round(t.pct * 100)}%`, backgroundColor: colors.homework },
-            ]}
-          />
-        </View>
+        {t.pct !== null && (
+          <View style={[st.track, { backgroundColor: colors.surface }]}>
+            <View
+              style={[
+                st.fill,
+                { width: `${Math.round(t.pct * 100)}%`, backgroundColor: colors.homework },
+              ]}
+            />
+          </View>
+        )}
         <Text variant="bodySmall" color="secondary">
           {t.progress}
         </Text>

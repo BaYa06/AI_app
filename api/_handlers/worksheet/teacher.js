@@ -25,12 +25,16 @@ import {
 } from '../../_worksheet/results.js';
 import { issueStatus, parseAssign } from '../../_worksheet/settings.js';
 import { finalizeExpired } from '../../_worksheet/store.js';
-import { DEFAULT_TIMEZONE } from '../../_timezone.js';
+import { DEFAULT_TIMEZONE, formatInZone } from '../../_timezone.js';
 
 export const MAX_TITLE = 80;
 /** Предел документа теста: 300 пропусков × 5 вариантов с запасом */
 export const MAX_CONTENT_BYTES = 512 * 1024;
 const SOURCES = ['manual', 'paste', 'photo'];
+
+// push.js тянет firebase-admin — грузим только когда шлём пуш (plan/new/vercel_cpu.md, CPU 2)
+const sendNotification = async (...args) =>
+  (await import('../../push.js')).sendNotification(...args);
 
 const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v);
 
@@ -409,7 +413,7 @@ export async function worksheetCopyVariant(req, res, sql, userId) {
  * Выдача (Tests 5): задание kind = 'worksheet' со снимком теста. mode: 'homework' — срок dueAt;
  * 'live' — на уроке, сейчас: общий конец = выдача + timeLimitMin (обязательно).
  * С ошибками validate выдать нельзя (400, reason: 'content', errors).
- * Ученикам задание пока не видно и push не уходит — это Tests 15 (приложение должно уметь его открыть).
+ * Ученикам — пуш «Новый тест» / «Тест на уроке» (Tests 15), только приложениям, которые тест открывают.
  */
 export async function worksheetAssign(req, res, sql, userId) {
   if (req.method !== 'POST') {
@@ -463,6 +467,28 @@ export async function worksheetAssign(req, res, sql, userId) {
       ON CONFLICT DO NOTHING
     `;
   }
+
+  // Пуш «Новый тест» / «Тест на уроке» (Tests 15); старым версиям приложения не уходит
+  // (minAppVersion), тихие часы и выключенные уведомления — в sendNotification
+  const [course] = await sql`
+    SELECT COALESCE(u.display_name, u.user_name) AS teacher, c.timezone
+    FROM courses c JOIN users u ON u.id = c.user_id WHERE c.id = ${w.course_id}::uuid
+  `;
+  const students = await sql`SELECT user_id FROM (${assignedStudentsSql(sql, homeworkId)}) a`;
+  const live = parsed.settings.mode === 'live';
+  const data = {
+    mode: parsed.settings.mode,
+    teacher: course?.teacher ?? null,
+    title: w.title,
+    count: listGaps(w.content.variants[0]).length,
+    minutes: parsed.settings.timeLimitMin,
+    dueText: live ? null : formatInZone(created[0].due_at, course?.timezone || DEFAULT_TIMEZONE),
+    homeworkId,
+  };
+  await Promise.allSettled(
+    students.map((s) => sendNotification(sql, s.user_id, 'worksheet_assigned', data))
+  );
+
   return res.status(200).json({
     homework: { id: homeworkId, mode: parsed.settings.mode, dueAt: created[0].due_at },
   });

@@ -27,7 +27,8 @@ import { platformFromRequest } from './_platform.js';
  * GET  /api/progress?action=leaderboard&courseId=…&week=current|previous — рейтинг курса (этап 2)
  * POST /api/progress?action=rating-enabled  { courseId, enabled }  — учитель включает/выключает рейтинг
  * POST /api/progress?action=hide-me         { courseId, hidden }   — только вернуться в рейтинг (скрываться нельзя)
- * GET  /api/progress?action=my-homework       — задания ученика (plan/done/teacher_cabinet.md, Teacher 16)
+ * GET  /api/progress?action=my-homework       — задания ученика (plan/done/teacher_cabinet.md, Teacher 16);
+ *                                               ?worksheets=1 — и тесты с пропусками (test_builder.md, Tests 15)
  * POST /api/progress?action=session-complete  { cards: [{ cardId, firstTry }] } — после законченной
  *                                              сессии: зачёт слов заданий, снимок сдачи, +20 алмазов
  * GET  /api/progress?action=close-week      — Vercel Cron (Authorization: Bearer CRON_SECRET):
@@ -639,7 +640,10 @@ export default async function handler(req, res) {
     leaderboard: { method: 'GET', run: (me) => leaderboard(sql, me, req.query) },
     'rating-enabled': { method: 'POST', run: (me) => setRatingEnabled(sql, me, req.body || {}) },
     'hide-me': { method: 'POST', run: (me) => hideMe(sql, me, req.body || {}) },
-    'my-homework': { method: 'GET', run: (me) => myHomework(sql, me) },
+    'my-homework': {
+      method: 'GET',
+      run: (me) => myHomework(sql, me, { worksheets: req.query.worksheets === '1' }),
+    },
     'session-complete': { method: 'POST', run: (me) => sessionComplete(sql, me, req.body || {}) },
   };
   const route = Object.hasOwn(routes, action || '') ? routes[action] : null;

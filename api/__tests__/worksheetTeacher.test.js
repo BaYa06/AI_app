@@ -382,9 +382,10 @@ describe('worksheet-assign', () => {
     expect(writes()).toHaveLength(0);
   });
 
-  it('урок на 10 минут: задание kind worksheet со снимком, общий конец, без push', async () => {
+  it('урок на 10 минут: задание kind worksheet со снимком, общий конец, push «Тест на уроке»', async () => {
     iOwn();
     mockRules.push([/^INSERT INTO homework \(/, (v) => [{ id: 'hw1', due_at: v[3] }]]);
+    mockRules.push([/^SELECT user_id FROM \(/, () => [{ user_id: STUDENT }]]);
     const before = Date.now();
     const res = await call('POST', 'worksheet-assign', {
       worksheetId: WS,
@@ -405,7 +406,13 @@ describe('worksheet-assign', () => {
       timeLimitMin: 10,
       closedAt: null,
     });
-    expect(mockSent).toHaveLength(0);
+    expect(mockSent).toEqual([
+      {
+        userId: STUDENT,
+        type: 'worksheet_assigned',
+        data: expect.objectContaining({ mode: 'live', minutes: 10, count: 4, dueText: null }),
+      },
+    ]);
   });
 
   it('задание выбранным ученикам: assign_all = false и список кому', async () => {
@@ -473,15 +480,15 @@ describe('защита старых мест (Tests 6)', () => {
     });
   });
 
-  it('ученик, пуши и карточка ученика пропускают тесты (до Tests 15)', () => {
+  it('пуши учителю и карточка ученика пропускают тесты; ученику тест — только по worksheets=1', () => {
     const count = (file) =>
       (
         fs
           .readFileSync(path.resolve(process.cwd(), 'api', file), 'utf8')
           .match(/kind <> 'worksheet'/g) || []
       ).length;
-    expect(count('_handlers/homework/student.js')).toBe(1); // my-homework и session-complete
-    expect(count('push/_arbiter.js')).toBe(1); // «Завтра срок»
+    expect(count('_handlers/homework/student.js')).toBe(1); // старое приложение (Tests 15)
+    expect(count('push/_arbiter.js')).toBe(0); // «Завтра срок» тесту — worksheet_due (Tests 15)
     expect(count('push/_teacherCron.js')).toBe(3); // готовность, «все сдали», «открой юнит»
     expect(count('_handlers/teacher/roster.js')).toBe(1);
   });

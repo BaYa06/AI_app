@@ -1,5 +1,6 @@
 /** Задания учителя (plan/done/teacher_cabinet.md, этап 2): api/teacher.js и api/progress.js. */
 import { callProgressApi, callTeacherApi, type TeacherApiReason } from './core';
+import { WORKSHEETS_ENABLED } from '@/config/features';
 import type {
   HomeworkStatusData,
   HomeworkSubmission,
@@ -89,10 +90,14 @@ export const homeworkApi = {
     return res.ok ? res.data : null;
   },
 
-  /** Задания ученика; null — нет сети или ошибка (показываем кэш). */
+  /**
+   * Задания ученика; null — нет сети или ошибка (показываем кэш).
+   * worksheets=1 — приложение умеет тесты с пропусками (Tests 15), без него сервер их не отдаёт.
+   */
   async loadMyHomework(): Promise<StudentHomework[] | null> {
     const res = await callProgressApi<{ homework: StudentHomework[] }>('my-homework', {
       method: 'GET',
+      ...(WORKSHEETS_ENABLED ? { params: { worksheets: '1' } } : null),
     });
     return res ? res.homework : null;
   },

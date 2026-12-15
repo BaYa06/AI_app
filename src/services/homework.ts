@@ -11,8 +11,28 @@ import { SESSION_NEW_WORDS, SESSION_REVIEW_MAX } from './LessonService';
 import { pluralize } from '@/utils';
 
 /** Задание глазами ученика (api/progress.js?action=my-homework) */
-/** Тип задания: выучить слова или повторить трудные (Teacher 43); нет поля — 'learn' */
-export type HomeworkKind = 'learn' | 'review';
+/**
+ * Тип задания: выучить слова или повторить трудные (Teacher 43); нет поля — 'learn'.
+ * 'worksheet' — тест с пропусками (plan/new/test_builder.md, Tests 15): слов нет, поле worksheet.
+ */
+export type HomeworkKind = 'learn' | 'review' | 'worksheet';
+
+/** Тест с пропусками в списке заданий (api/_handlers/homework/student.js, worksheetInfo) */
+export interface StudentWorksheetInfo {
+  /** homework — со сроком; live — на уроке, dueAt — общий конец */
+  mode: 'homework' | 'live';
+  /** running — идёт; overdue — срок прошёл, сдать ещё можно; closed — закончен */
+  status: 'running' | 'overdue' | 'closed';
+  gaps: number;
+  timeLimitMin: number | null;
+  lang: 'en' | 'de' | null;
+  /** Что видно после сдачи: балл и разбор / только балл / ничего до срока */
+  reveal: 'full' | 'score' | 'none';
+  /** Учитель увидит выходы из приложения */
+  exitControl: boolean;
+  /** null — ещё не начинал */
+  attempt: { startedAt: string; deadlineAt: string | null } | null;
+}
 
 export interface StudentHomework {
   id: string;
@@ -36,7 +56,14 @@ export interface StudentHomework {
   createdAt: string;
   submitted: { at: string; late: boolean; score: number; diamonds: number } | null;
   group: { assigned: number; submitted: number };
+  /** Только у kind = 'worksheet' */
+  worksheet?: StudentWorksheetInfo;
 }
+
+export const isWorksheet = (
+  hw: Pick<StudentHomework, 'kind' | 'worksheet'>
+): hw is StudentHomework & { worksheet: StudentWorksheetInfo } =>
+  hw.kind === 'worksheet' && !!hw.worksheet;
 
 /** Строка списка заданий курса у учителя (api/teacher.js?action=homework-list) */
 export interface TeacherHomeworkSummary {
@@ -174,10 +201,22 @@ export function needsScoreRetry(hw: StudentHomework): boolean {
 }
 
 /** Активное задание для главной ученика: несданное, ближайшее по сроку (решение плана) */
+/**
+ * Задание для карточки на главной: тест «на уроке», который идёт, — первым (Tests 15),
+ * дальше ближайшее по сроку. Закончившийся тест и тест неизвестного вида (старый кэш) — мимо.
+ */
 export function nearestActiveHomework(list: StudentHomework[]): StudentHomework | null {
-  const active = list.filter((h) => !h.submitted);
+  const active = list.filter(
+    (h) =>
+      !h.submitted &&
+      (h.kind !== 'worksheet' || (isWorksheet(h) && h.worksheet.status !== 'closed'))
+  );
   if (active.length === 0) return null;
-  return [...active].sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt))[0];
+  const liveNow = (h: StudentHomework) =>
+    isWorksheet(h) && h.worksheet.mode === 'live' && h.worksheet.status === 'running' ? 0 : 1;
+  return [...active].sort(
+    (a, b) => liveNow(a) - liveNow(b) || Date.parse(a.dueAt) - Date.parse(b.dueAt)
+  )[0];
 }
 
 export interface HomeworkSessionPlan {

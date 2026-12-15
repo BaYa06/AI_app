@@ -169,7 +169,7 @@ const HOMEWORK_DUE_FROM_HOUR = 19;
 async function sendHomeworkDue(sql, { dryRun }) {
   const rows = await sql`
     WITH cand AS (
-      SELECT h.id AS homework_id, h.title, h.due_at, h.card_ids, cm.user_id,
+      SELECT h.id AS homework_id, h.title, h.due_at, h.card_ids, h.kind, h.settings, cm.user_id,
              COALESCE(us.timezone, ${DEFAULT_TZ}) AS tz, COALESCE(c.timezone, ${DEFAULT_TZ}) AS course_tz,
              (SELECT u.age_range IN ('under13', '13-17') FROM users u WHERE u.id = cm.user_id) AS minor
       FROM homework h
@@ -177,7 +177,8 @@ async function sendHomeworkDue(sql, { dryRun }) {
       JOIN course_members cm ON cm.course_id = h.course_id AND cm.role = 'student'
       JOIN user_stats us ON us.user_id = cm.user_id AND us.notif_enabled = true
       WHERE h.canceled_at IS NULL
-        AND h.kind <> 'worksheet' -- тест: напоминание включим в Tests 15 (test_builder.md)
+        -- Тест «на уроке» кончается в тот же час — напоминать нечего (test_builder.md, Tests 15)
+        AND NOT (h.kind = 'worksheet' AND h.settings->>'mode' = 'live')
         AND h.due_at > NOW() AND h.due_at < NOW() + INTERVAL '36 hours'
         AND (h.assign_all OR EXISTS (
           SELECT 1 FROM homework_assignees ha WHERE ha.homework_id = h.id AND ha.user_id = cm.user_id
@@ -186,7 +187,8 @@ async function sendHomeworkDue(sql, { dryRun }) {
           SELECT 1 FROM homework_results r WHERE r.homework_id = h.id AND r.user_id = cm.user_id
         )
     )
-    SELECT cand.homework_id, cand.title, cand.user_id, cand.course_tz, cand.due_at,
+    SELECT cand.homework_id, cand.title, cand.user_id, cand.course_tz, cand.due_at, cand.kind,
+      (cand.settings->>'timeLimitMin')::int AS time_limit_min,
       (SELECT COUNT(*)::int FROM cards WHERE id = ANY(cand.card_ids)) -
       (SELECT COUNT(*)::int FROM homework_credits hc
         WHERE hc.homework_id = cand.homework_id AND hc.user_id = cand.user_id
@@ -198,7 +200,7 @@ async function sendHomeworkDue(sql, { dryRun }) {
       AND EXISTS (SELECT 1 FROM push_tokens pt WHERE pt.user_id = cand.user_id AND pt.permission IS DISTINCT FROM 'denied')
       AND NOT EXISTS (
         SELECT 1 FROM push_log p
-        WHERE p.user_id = cand.user_id AND p.type = 'homework_due'
+        WHERE p.user_id = cand.user_id AND p.type IN ('homework_due', 'worksheet_due')
           AND p.payload->>'homeworkId' = cand.homework_id::text
           AND p.status NOT IN ('dry_run', 'paused', 'failed')
       )
@@ -206,25 +208,34 @@ async function sendHomeworkDue(sql, { dryRun }) {
   let sent = 0;
   const report = [];
   for (const r of rows) {
-    const data = {
-      title: r.title,
-      count: Math.max(1, r.left_words),
-      dueText: formatInZone(r.due_at, r.course_tz),
-      homeworkId: r.homework_id,
-    };
+    const worksheet = r.kind === 'worksheet';
+    const type = worksheet ? 'worksheet_due' : 'homework_due';
+    const data = worksheet
+      ? {
+          title: r.title,
+          minutes: r.time_limit_min ?? null,
+          dueText: formatInZone(r.due_at, r.course_tz),
+          homeworkId: r.homework_id,
+        }
+      : {
+          title: r.title,
+          count: Math.max(1, r.left_words),
+          dueText: formatInZone(r.due_at, r.course_tz),
+          homeworkId: r.homework_id,
+        };
     try {
-      const result = await sendNotification(sql, r.user_id, 'homework_due', data, { dryRun });
+      const result = await sendNotification(sql, r.user_id, type, data, { dryRun });
       if (result.ok) sent++;
       if (dryRun) {
         report.push({
           user_id: r.user_id,
-          type: 'homework_due',
+          type,
           status: result.reason || 'send',
           data,
         });
       }
     } catch (e) {
-      log.error('arbiter', `homework_due for ${r.user_id} failed`, e);
+      log.error('arbiter', `${type} for ${r.user_id} failed`, e);
     }
   }
   return {

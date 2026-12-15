@@ -70,3 +70,32 @@ export async function finalizeExpired(sql, hw, now = Date.now()) {
   }
   return done;
 }
+
+/**
+ * Свои попытки ученика, время которых вышло, — сдать перед списком заданий (Tests 15).
+ * Обычно открытых попыток 0–1, снимок теста читаем только для них.
+ * @returns число сданных сейчас попыток
+ */
+export async function finalizeMine(sql, userId, now = Date.now()) {
+  const open = await sql`
+    SELECT a.id, a.user_id, a.variant_id, a.answers, a.started_at, a.deadline_at, a.submitted_at,
+      h.id AS hw_id, h.due_at, h.settings, h.worksheet_snapshot
+    FROM worksheet_attempts a
+    JOIN homework h ON h.id = a.homework_id AND h.canceled_at IS NULL
+    WHERE a.user_id = ${userId}::uuid AND a.submitted_at IS NULL
+  `;
+  let done = 0;
+  for (const row of open) {
+    const hw = {
+      id: row.hw_id,
+      due_at: row.due_at,
+      settings: row.settings,
+      worksheet_snapshot: row.worksheet_snapshot,
+    };
+    const end = forcedEnd(hw, row, now);
+    if (end && (await recordSubmission(sql, hw, row, end)).submitted) {
+      done++;
+    }
+  }
+  return done;
+}

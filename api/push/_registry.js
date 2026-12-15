@@ -55,6 +55,11 @@ const SUPPORT_BODY_MAX = 120;
  * задания ведёт туда; на старые версии такие пуши не шлём. Поднять, если этап 2 выйдет позже.
  */
 export const HOMEWORK_MIN_APP_VERSION = '1.8.9';
+/**
+ * Первая версия, которая открывает тест с пропусками (plan/new/test_builder.md, Tests 15): на старые
+ * пуш о тесте не шлём — там его нет в списке заданий. Поднять, если тесты выйдут в другой версии.
+ */
+export const WORKSHEET_MIN_APP_VERSION = '2.6.0';
 /** Первая версия с экраном «Мой результат» экзамена (plan/new/live_exam.md, LiveExam 20) */
 export const EXAM_MIN_APP_VERSION = '1.9.6';
 const examLink = (data) =>
@@ -155,6 +160,42 @@ export const PUSH_TYPES = {
       ({ data }) => ({
         title: data.teacher ? `Новое задание от: ${data.teacher}` : 'Новое задание',
         body: `${data.title ? `«${data.title}» · ` : ''}${data.count} ${plural(data.count, 'слово', 'слова', 'слов')}${data.dueText ? ` · до: ${data.dueText}` : ''}`,
+      }),
+    ],
+  },
+  // Тест с пропусками (plan/new/test_builder.md, Tests 15): выдан (задание со сроком или «на уроке,
+  // сейчас») и «Завтра срок». Тап — экран задания, он сам откроет тест.
+  worksheet_assigned: {
+    category: 'course',
+    priority: 1,
+    transactional: true,
+    minIntervalDays: 0,
+    minAppVersion: WORKSHEET_MIN_APP_VERSION,
+    link: homeworkLink,
+    variants: [
+      ({ data }) =>
+        data.mode === 'live'
+          ? {
+              title: 'Тест на уроке — начинаем',
+              body: `${data.title ? `«${data.title}» · ` : ''}${data.minutes} мин. Открой и начинай`,
+            }
+          : {
+              title: data.teacher ? `Новый тест от: ${data.teacher}` : 'Новый тест',
+              body: `${data.title ? `«${data.title}» · ` : ''}${data.count} ${plural(data.count, 'пропуск', 'пропуска', 'пропусков')}${data.dueText ? ` · до: ${data.dueText}` : ''}`,
+            },
+    ],
+  },
+  worksheet_due: {
+    category: 'course',
+    priority: 1,
+    transactional: true,
+    minIntervalDays: 0,
+    minAppVersion: WORKSHEET_MIN_APP_VERSION,
+    link: homeworkLink,
+    variants: [
+      ({ data }) => ({
+        title: `Завтра срок теста${data.title ? `: ${data.title}` : ''}`,
+        body: `${data.minutes ? `Тест займёт ${data.minutes} мин` : 'Тест ещё не сдан'}${data.dueText ? `. Сдать до: ${data.dueText}` : ''}`,
       }),
     ],
   },

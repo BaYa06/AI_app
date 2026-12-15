@@ -128,7 +128,7 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
       />
       <View style={styles.layout}>
         <View style={styles.main}>
-          <Banner text="Ученики увидят тест в приложении Flashly после ближайшего обновления. Пока выдачу можно проверить только в кабинете." />
+          <Banner text="Тест увидят ученики с последней версией Flashly — им придёт уведомление." />
 
           <View style={{ gap: spacing.s }}>
             <SectionLabel>Как проходят</SectionLabel>

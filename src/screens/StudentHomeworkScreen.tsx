@@ -15,7 +15,8 @@ import { useHomeworkStore } from '@/store/homeworkStore';
 import { Text } from '@/components/common';
 import { Button, ScreenHeader, SegmentedProgressBar, toast } from '@/components/ui';
 import { alpha, borderRadius, spacing } from '@/constants';
-import { homeworkLeft } from '@/services/homework';
+import { homeworkLeft, isWorksheet } from '@/services/homework';
+import { WorksheetIntro } from './worksheet/WorksheetIntro';
 import { startHomeworkSession } from '@/components/study/homeworkSession';
 import type { RootStackParamList } from '@/types/navigation';
 import { homeworkScreenTexts } from './studentHomework/homeworkScreenText';
@@ -60,6 +61,17 @@ export function StudentHomeworkScreen({ navigation, route }: Props) {
           <Text color="secondary">Задание не найдено — возможно, учитель его отменил</Text>
         </View>
       </View>
+    );
+  }
+
+  // Тест с пропусками (test_builder.md, Tests 15): свой экран перед началом
+  if (isWorksheet(hw)) {
+    return (
+      <WorksheetIntro
+        homework={hw}
+        onBack={() => navigation.goBack()}
+        onStart={() => toast.info('Тест откроется в следующей сборке')}
+      />
     );
   }
 

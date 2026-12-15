@@ -110,7 +110,7 @@ import {
 import { LessonCard } from '@/components/home/LessonCard';
 import { StudentHomeworkCard } from '@/components/home/StudentHomeworkCard';
 import { useHomeworkStore } from '@/store/homeworkStore';
-import { nearestActiveHomework } from '@/services/homework';
+import { isWorksheet, nearestActiveHomework } from '@/services/homework';
 import { startHomeworkSession } from '@/components/study/homeworkSession';
 import { useHomeworkDoneRedirect } from '@/components/study/useHomeworkDoneRedirect';
 import { syncWidget, checkWidgetUsage } from '@/services/WidgetService';
@@ -2123,7 +2123,13 @@ export function HomeScreen({ navigation, route }: any) {
                         onOpen={() =>
                           navigation.navigate('StudentHomework', { homeworkId: activeHomework.id })
                         }
-                        onContinue={() => startHomeworkSession(navigation, activeHomework)}
+                        onContinue={() =>
+                          isWorksheet(activeHomework)
+                            ? navigation.navigate('StudentHomework', {
+                                homeworkId: activeHomework.id,
+                              })
+                            : startHomeworkSession(navigation, activeHomework)
+                        }
                         style={styles.lessonCard}
                       />
                     ) : (
