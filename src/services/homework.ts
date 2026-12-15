@@ -201,23 +201,39 @@ export function needsScoreRetry(hw: StudentHomework): boolean {
   );
 }
 
-/** Активное задание для главной ученика: несданное, ближайшее по сроку (решение плана) */
 /**
- * Задание для карточки на главной: тест «на уроке», который идёт, — первым (Tests 15),
- * дальше ближайшее по сроку. Закончившийся тест и тест неизвестного вида (старый кэш) — мимо.
+ * Активные задания ученика по порядку показа на главной: тест «на уроке», который идёт, — первым
+ * (Tests 15), дальше по сроку. Сданное, закончившийся тест и тест неизвестного вида (старый кэш) — мимо.
  */
-export function nearestActiveHomework(list: StudentHomework[]): StudentHomework | null {
+export function activeHomeworkQueue(list: StudentHomework[]): StudentHomework[] {
   const active = list.filter(
     (h) =>
       !h.submitted &&
       (h.kind !== 'worksheet' || (isWorksheet(h) && h.worksheet.status !== 'closed'))
   );
-  if (active.length === 0) return null;
   const liveNow = (h: StudentHomework) =>
     isWorksheet(h) && h.worksheet.mode === 'live' && h.worksheet.status === 'running' ? 0 : 1;
   return [...active].sort(
     (a, b) => liveNow(a) - liveNow(b) || Date.parse(a.dueAt) - Date.parse(b.dueAt)
-  )[0];
+  );
+}
+
+/** Задание для карточки на главной — первое из очереди */
+export function nearestActiveHomework(list: StudentHomework[]): StudentHomework | null {
+  return activeHomeworkQueue(list)[0] ?? null;
+}
+
+/**
+ * Строка под карточкой задания (Tests 23.1): остальные активные задания, чтобы тест не терялся
+ * за словами с более ранним сроком. rest — очередь без показанного в карточке; пусто — null.
+ * «Ещё: Тест «Perfekt» · завтра» / «Ещё 2 задания · ближайшее: Слова «Unit 3» · через 3 дня»
+ */
+export function moreHomeworkText(rest: StudentHomework[], now: number = Date.now()): string | null {
+  const next = rest[0];
+  if (!next) return null;
+  const what = `${next.kind === 'worksheet' ? 'Тест' : 'Слова'} «${next.title}» · ${dueRelative(next.dueAt, now)}`;
+  if (rest.length === 1) return `Ещё: ${what}`;
+  return `Ещё ${rest.length} ${pluralize(rest.length, 'задание', 'задания', 'заданий')} · ближайшее: ${what}`;
 }
 
 export interface HomeworkSessionPlan {

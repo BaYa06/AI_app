@@ -129,6 +129,15 @@ export const styles = StyleSheet.create({
     marginTop: spacing.m,
     marginBottom: spacing.xs,
   },
+  /** «Ещё: Тест «…» · завтра» под карточкой задания (Tests 23.1) */
+  moreHomework: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginHorizontal: screenPadding,
+    minHeight: heights.touch,
+    paddingHorizontal: spacing.xs,
+  },
   freezeRow: {
     flexDirection: 'row',
     alignItems: 'center',

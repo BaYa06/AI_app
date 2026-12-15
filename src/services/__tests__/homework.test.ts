@@ -7,6 +7,8 @@ import {
   homeworkLeft,
   homeworkVolume,
   homeworkVolumeText,
+  activeHomeworkQueue,
+  moreHomeworkText,
   nearestActiveHomework,
   needsScoreRetry,
   wordsPerDay,
@@ -95,6 +97,25 @@ describe('состояние задания', () => {
     });
     expect(nearestActiveHomework([later, done, sooner])?.id).toBe('sooner');
     expect(nearestActiveHomework([done])).toBeNull();
+  });
+
+  it('строка «Ещё» под карточкой (Tests 23.1): тест не теряется за словами', () => {
+    const words = hw({ id: 'w', title: 'Unit 3', dueAt: new Date(NOW + DAY).toISOString() });
+    const test = hw({
+      id: 't',
+      kind: 'worksheet',
+      title: 'Perfekt',
+      dueAt: new Date(NOW + 3 * DAY).toISOString(),
+      worksheet: { status: 'running', mode: 'homework' } as StudentHomework['worksheet'],
+    });
+    const more = hw({ id: 'm', title: 'Unit 4', dueAt: new Date(NOW + 5 * DAY).toISOString() });
+    const queue = activeHomeworkQueue([more, test, words]);
+    expect(queue.map((h) => h.id)).toEqual(['w', 't', 'm']);
+    expect(moreHomeworkText(queue.slice(1, 2), NOW)).toBe('Ещё: Тест «Perfekt» · через 3 дня');
+    expect(moreHomeworkText(queue.slice(1), NOW)).toBe(
+      'Ещё 2 задания · ближайшее: Тест «Perfekt» · через 3 дня'
+    );
+    expect(moreHomeworkText([], NOW)).toBeNull();
   });
 });
 

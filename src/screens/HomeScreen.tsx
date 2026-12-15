@@ -68,7 +68,7 @@ import {
   toast,
   useTabBarOverlayInset,
 } from '@/components/ui';
-import { Plus, X, Zap, Crosshair, Clock } from 'lucide-react-native';
+import { Plus, X, Zap, Crosshair, Clock, ChevronRight } from 'lucide-react-native';
 import { StreakService } from '@/services/StreakService';
 import { getSession } from '@/services/auth/session';
 import { NeonService, type CourseLeaderboard } from '@/services/NeonService';
@@ -110,7 +110,7 @@ import {
 import { LessonCard } from '@/components/home/LessonCard';
 import { StudentHomeworkCard } from '@/components/home/StudentHomeworkCard';
 import { useHomeworkStore } from '@/store/homeworkStore';
-import { isWorksheet, nearestActiveHomework } from '@/services/homework';
+import { activeHomeworkQueue, isWorksheet, moreHomeworkText } from '@/services/homework';
 import { startHomeworkSession } from '@/components/study/homeworkSession';
 import { useHomeworkDoneRedirect } from '@/components/study/useHomeworkDoneRedirect';
 import { syncWidget, checkWidgetUsage } from '@/services/WidgetService';
@@ -654,7 +654,11 @@ export function HomeScreen({ navigation, route }: any) {
         : [],
     [homeworkItems, isTeacher, activeCourseId]
   );
-  const activeHomework = useMemo(() => nearestActiveHomework(courseHomework), [courseHomework]);
+  const homeworkQueue = useMemo(() => activeHomeworkQueue(courseHomework), [courseHomework]);
+  const activeHomework = homeworkQueue[0] ?? null;
+  // Остальные задания — строкой под карточкой, чтобы тест не терялся за словами (Tests 23.1)
+  const moreHomework = homeworkQueue[1] ?? null;
+  const moreHomeworkLine = useMemo(() => moreHomeworkText(homeworkQueue.slice(1)), [homeworkQueue]);
   const homeFocused = useIsFocused();
   useHomeworkDoneRedirect(navigation, isTeacher === false && homeFocused);
   /** setId → срок ближайшего задания с этим набором */
@@ -2135,17 +2139,38 @@ export function HomeScreen({ navigation, route }: any) {
                         }
                         style={styles.lessonCard}
                       />
-                    ) : (
-                      lessonContent &&
-                      !bookClosed && (
-                        <LessonCard
-                          content={lessonContent}
-                          onPress={handleLessonPress}
-                          onSecondaryPress={openFocusSheet}
-                          style={styles.lessonCard}
-                        />
-                      )
-                    )}
+                    ) : null}
+                    {activeHomework && moreHomework && moreHomeworkLine ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={moreHomeworkLine}
+                        onPress={() =>
+                          navigation.navigate('StudentHomework', { homeworkId: moreHomework.id })
+                        }
+                        style={({ pressed }) => [styles.moreHomework, pressed && { opacity: 0.6 }]}
+                      >
+                        <Text
+                          variant="bodySmall"
+                          color="secondary"
+                          numberOfLines={2}
+                          style={{ flex: 1 }}
+                        >
+                          {moreHomeworkLine}
+                        </Text>
+                        <ChevronRight size={16} color={colors.textSecondary} />
+                      </Pressable>
+                    ) : null}
+                    {activeHomework
+                      ? null
+                      : lessonContent &&
+                        !bookClosed && (
+                          <LessonCard
+                            content={lessonContent}
+                            onPress={handleLessonPress}
+                            onSecondaryPress={openFocusSheet}
+                            style={styles.lessonCard}
+                          />
+                        )}
                     {bookEntry && !bookClosed && (
                       <CenterCourseNotes
                         center={bookEntry.center}
