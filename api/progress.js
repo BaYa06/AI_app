@@ -5,6 +5,7 @@ import { HttpError, UUID_RE, uuid, assertReadableSet } from './_access.js';
 import { courseSetIdsSql } from './_course.js';
 import { log } from './_log.js';
 import { myHomework, sessionComplete } from './_handlers/homework/student.js';
+import { worksheetStart } from './_handlers/worksheet/student.js';
 import { countDayFromAnswers } from './_handlers/data/streak.js';
 import { platformFromRequest } from './_platform.js';
 
@@ -29,6 +30,7 @@ import { platformFromRequest } from './_platform.js';
  * POST /api/progress?action=hide-me         { courseId, hidden }   — только вернуться в рейтинг (скрываться нельзя)
  * GET  /api/progress?action=my-homework       — задания ученика (plan/done/teacher_cabinet.md, Teacher 16);
  *                                               ?worksheets=1 — и тесты с пропусками (test_builder.md, Tests 15)
+ * POST /api/progress?action=worksheet-start   { homeworkId } — начать тест / вернуться в начатый (Tests 16)
  * POST /api/progress?action=session-complete  { cards: [{ cardId, firstTry }] } — после законченной
  *                                              сессии: зачёт слов заданий, снимок сдачи, +20 алмазов
  * GET  /api/progress?action=close-week      — Vercel Cron (Authorization: Bearer CRON_SECRET):
@@ -645,6 +647,7 @@ export default async function handler(req, res) {
       run: (me) => myHomework(sql, me, { worksheets: req.query.worksheets === '1' }),
     },
     'session-complete': { method: 'POST', run: (me) => sessionComplete(sql, me, req.body || {}) },
+    'worksheet-start': { method: 'POST', run: (me) => worksheetStart(sql, me, req.body || {}) },
   };
   const route = Object.hasOwn(routes, action || '') ? routes[action] : null;
   if (!route) return res.status(400).json({ error: 'Unknown action' });

@@ -1,0 +1,229 @@
+/**
+ * Тест с пропусками глазами ученика (plan/new/test_builder.md, этап 4).
+ * Правила попытки — чистые функции; SQL подставной (как в homeworkStudent.test.js).
+ */
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+
+import { listGaps, parseMarkup } from '../_worksheet/model.js';
+import { attemptDeadline, cannotStart, cleanAnswers } from '../_worksheet/attempt.js';
+
+const ME = '11111111-1111-4111-8111-111111111111';
+const HW = '66666666-6666-4666-8666-666666666666';
+
+let mockQueries = [];
+let mockRules = [];
+function mockSql(strings, ...values) {
+  const text = strings.join('?').replace(/\s+/g, ' ').trim();
+  mockQueries.push({ text, values });
+  const rule = mockRules.find(([re]) => re.test(text));
+  return Promise.resolve(rule ? rule[1](values) : []);
+}
+let mockUser = null;
+
+jest.mock('@neondatabase/serverless', () => ({ neon: () => mockSql }));
+jest.mock('../_db-init.js', () => ({ ensureDatabaseInitialized: async () => {} }));
+jest.mock('../_log.js', () => ({
+  log: { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} },
+}));
+jest.mock('../_auth.js', () => ({
+  getAuthedUserId: async () => mockUser?.id ?? null,
+  hasBearerSecret: () => false,
+}));
+
+function mockRes() {
+  return {
+    statusCode: 200,
+    body: undefined,
+    setHeader() {},
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+}
+const progress = () => require('../progress.js').default;
+const call = async (method, action, body = {}) => {
+  const res = mockRes();
+  await progress()({ method, query: { action }, body }, res);
+  return res;
+};
+
+const SHEET = `# Perfekt
+Du [hast] zwei Jahre Englisch [gelernt]. (lernen)
+Die Schüler [haben] den Text {gelesen|gelest|lesen}. (lesen)`;
+const variant = (id) => ({ id, exercises: parseMarkup(SHEET).exercises });
+const snapshot = (ids = ['A']) => ({ v: 1, lang: 'de', variants: ids.map(variant) });
+const gaps = () => listGaps(snapshot().variants[0]).map((g) => g.gap);
+
+const min = (n) => n * 60000;
+const NOW = Date.parse('2026-12-15T10:00:00Z');
+const iso = (t) => new Date(t).toISOString();
+
+const issue = (extra = {}) => ({
+  id: HW,
+  title: 'Perfekt',
+  due_at: iso(Date.now() + min(20)),
+  settings: { mode: 'live', timeLimitMin: 20, variants: 'random', reveal: 'full', closedAt: null },
+  worksheet_snapshot: snapshot(['A', 'B']),
+  canceled_at: null,
+  ...extra,
+});
+
+beforeEach(() => {
+  mockQueries = [];
+  mockRules = [];
+  mockUser = { id: ME };
+});
+
+describe('правила попытки', () => {
+  it('конец попытки: урок — общий конец, задание — начало + время, закрыт — не позже', () => {
+    const start = new Date(NOW);
+    expect(attemptDeadline(issue({ due_at: iso(NOW + min(15)) }), start)).toEqual(
+      new Date(NOW + min(15))
+    );
+    const hw = { due_at: iso(NOW + 86400e3), settings: { mode: 'homework', timeLimitMin: 30 } };
+    expect(attemptDeadline(hw, start)).toEqual(new Date(NOW + min(30)));
+    expect(attemptDeadline({ ...hw, settings: { mode: 'homework' } }, start)).toBeNull();
+    expect(
+      attemptDeadline({ ...hw, settings: { ...hw.settings, closedAt: iso(NOW + min(5)) } }, start)
+    ).toEqual(new Date(NOW + min(5)));
+  });
+
+  it('начать нельзя после урока и после закрытия; задание после срока — можно', () => {
+    expect(cannotStart(issue({ due_at: iso(NOW - 1) }), NOW)).toBe('closed');
+    expect(cannotStart(issue({ canceled_at: iso(NOW) }), NOW)).toBe('canceled');
+    const late = { due_at: iso(NOW - 1), settings: { mode: 'homework' }, canceled_at: null };
+    expect(cannotStart(late, NOW)).toBeNull();
+    expect(cannotStart({ ...late, settings: { mode: 'homework', closedAt: iso(NOW) } }, NOW)).toBe(
+      'closed'
+    );
+  });
+
+  it('ответы: только свои пропуски, выбор — номер в пределах, текст обрезан, пустое — мимо', () => {
+    const [g1, g2, g3, g4] = gaps().map((g) => g.gap);
+    const { answers, dropped } = cleanAnswers(snapshot(), 'A', {
+      [g1]: 'hast',
+      [g2]: '   ',
+      [g3]: 'x'.repeat(100),
+      [g4]: 1,
+      other: 'x',
+    });
+    expect(answers).toEqual({ [g1]: 'hast', [g3]: 'x'.repeat(60), [g4]: 1 });
+    expect(dropped).toBe(1);
+    expect(cleanAnswers(snapshot(), 'A', { [g4]: 7 })).toEqual({ answers: {}, dropped: 1 });
+    expect(cleanAnswers(snapshot(), 'A', { [g4]: '1' }).answers).toEqual({});
+    expect(cleanAnswers(snapshot(), 'Z', { [g1]: 'hast' }).answers).toEqual({});
+  });
+});
+
+describe('worksheet-start (Tests 16)', () => {
+  const mine = (hw = issue()) =>
+    mockRules.push([/^SELECT h\.id, h\.title, h\.due_at/, () => (hw ? [hw] : [])]);
+  const existing = (rows) =>
+    mockRules.push([
+      /^SELECT id, user_id, variant_id, option_seed/,
+      () => (typeof rows === 'function' ? rows() : rows),
+    ]);
+  const inserts = () => mockQueries.filter((q) => /^INSERT INTO worksheet_attempts/.test(q.text));
+
+  it('чужой или не тест — 404, без id — 400', async () => {
+    mine(null);
+    expect((await call('POST', 'worksheet-start', { homeworkId: HW })).statusCode).toBe(404);
+    expect((await call('POST', 'worksheet-start', {})).statusCode).toBe(400);
+    expect(inserts()).toHaveLength(0);
+  });
+
+  it('новая попытка: вариант, где меньше учеников, конец урока, вариант без ответов', async () => {
+    const hw = issue();
+    mine(hw);
+    existing([]);
+    mockRules.push([/GROUP BY variant_id/, () => [{ variant_id: 'A', n: 3 }]]);
+    mockRules.push([
+      /^INSERT INTO worksheet_attempts/,
+      (v) => [
+        {
+          id: 'a1',
+          user_id: ME,
+          variant_id: v[2],
+          option_seed: v[3],
+          answers: {},
+          started_at: v[4],
+          deadline_at: v[5],
+          submitted_at: null,
+          away_count: 0,
+        },
+      ],
+    ]);
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW });
+    expect(res.statusCode).toBe(200);
+    const [ins] = inserts();
+    expect(ins.values[2]).toBe('B'); // у A уже трое
+    expect(ins.values[5]).toBe(hw.due_at); // урок: конец попытки = общий конец
+    expect(res.body.test).toMatchObject({ mode: 'live', lang: 'de', gaps: 4, reveal: 'full' });
+    const text = JSON.stringify(res.body.test.view);
+    expect(text).not.toMatch(/"answers"|"correct"/);
+    expect(res.body.test.view.id).toBe('B');
+    expect(res.body.attempt).toMatchObject({ variant: 'B', submittedAt: null, answers: {} });
+  });
+
+  it('повторный вход: та же попытка с ответами, новой не создаём', async () => {
+    const [g1] = gaps().map((g) => g.gap);
+    mine();
+    existing([
+      {
+        id: 'a1',
+        user_id: ME,
+        variant_id: 'A',
+        option_seed: 7,
+        answers: { [g1]: 'hast' },
+        started_at: iso(Date.now() - min(3)),
+        deadline_at: iso(Date.now() + min(17)),
+        submitted_at: null,
+        away_count: 1,
+      },
+    ]);
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW });
+    expect(inserts()).toHaveLength(0);
+    expect(res.body.attempt).toMatchObject({
+      variant: 'A',
+      answers: { [g1]: 'hast' },
+      awayCount: 1,
+    });
+    expect(res.body.test.view.id).toBe('A');
+  });
+
+  it('урок кончился, попытки нет — 409 closed', async () => {
+    mine(issue({ due_at: iso(Date.now() - min(1)) }));
+    existing([]);
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('closed');
+    expect(inserts()).toHaveLength(0);
+  });
+
+  it('время попытки вышло — сервер сдаёт сохранённое, телефону без варианта', async () => {
+    const end = iso(Date.now() - min(2));
+    mine();
+    let submitted = null;
+    mockRules.push([/^WITH upd AS/, (v) => ((submitted = v[0]), [{ user_id: ME, diamonds: 0 }])]);
+    const row = {
+      id: 'a1',
+      user_id: ME,
+      variant_id: 'A',
+      option_seed: 7,
+      answers: {},
+      started_at: iso(Date.now() - min(30)),
+      deadline_at: end,
+      submitted_at: null,
+      away_count: 0,
+    };
+    existing(() => [submitted ? { ...row, submitted_at: submitted } : row]);
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW });
+    expect(submitted).toBe(end);
+    expect(res.body.test.view).toBeNull();
+  });
+});

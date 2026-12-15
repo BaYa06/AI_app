@@ -56,22 +56,44 @@ export function reasonFromStatus(status: number): TeacherApiReason {
   }
 }
 
-export async function callTeacherApi<T = any>(
+type ApiCallOptions = {
+  method?: 'GET' | 'POST';
+  body?: Record<string, any>;
+  params?: Record<string, string>;
+};
+export type ApiResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; status: number; reason: TeacherApiReason };
+
+export function callTeacherApi<T = any>(
   action: string,
-  {
-    method = 'GET',
-    body,
-    params,
-  }: { method?: 'GET' | 'POST'; body?: Record<string, any>; params?: Record<string, string> } = {}
-): Promise<
-  { ok: true; data: T } | { ok: false; error: string; status: number; reason: TeacherApiReason }
-> {
+  opts: ApiCallOptions = {}
+): Promise<ApiResult<T>> {
+  return callApiResult<T>('teacher', action, opts);
+}
+
+/**
+ * Как callProgressApi, но с кодом и причиной ошибки (тест с пропусками, plan/new/test_builder.md:
+ * «урок кончился» 409 надо отличать от «нет сети»).
+ */
+export function callProgressApiResult<T = any>(
+  action: string,
+  opts: ApiCallOptions = {}
+): Promise<ApiResult<T>> {
+  return callApiResult<T>('progress', action, opts);
+}
+
+async function callApiResult<T>(
+  endpoint: 'teacher' | 'progress',
+  action: string,
+  { method = 'GET', body, params }: ApiCallOptions
+): Promise<ApiResult<T>> {
   const token = await getAccessToken();
   if (!token) return { ok: false, error: 'Not authenticated', status: 401, reason: 'unauthorized' };
 
   const query = new URLSearchParams({ action, ...(params || {}) });
   try {
-    const res = await apiFetch('teacher', {
+    const res = await apiFetch(endpoint, {
       method,
       query,
       headers: authHeaders(token),

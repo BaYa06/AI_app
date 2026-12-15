@@ -1,0 +1,69 @@
+/**
+ * Попытка ученика (plan/new/test_builder.md, этап 4). Чистые функции без базы:
+ * когда кончается новая попытка, можно ли начать, какие ответы принять от телефона.
+ */
+import { findVariant, isGap, listGaps, LIMITS } from './model.js';
+import { issueStatus } from './settings.js';
+
+/**
+ * Конец новой попытки (deadline_at). Урок — общий конец (homework.due_at); задание со сроком —
+ * начало + время на тест или null (без ограничения). Учитель закрыл — не позже закрытия.
+ */
+export function attemptDeadline(hw, startedAt) {
+  const s = hw.settings || {};
+  const ends = [];
+  if (s.mode === 'live') {
+    ends.push(new Date(hw.due_at).getTime());
+  } else if (s.timeLimitMin) {
+    ends.push(startedAt.getTime() + s.timeLimitMin * 60000);
+  }
+  if (s.closedAt) {
+    ends.push(new Date(s.closedAt).getTime());
+  }
+  return ends.length ? new Date(Math.min(...ends)) : null;
+}
+
+/**
+ * Можно ли начать новую попытку: null — да, иначе причина.
+ * closed — урок кончился / учитель закрыл; canceled — выдача отменена.
+ * Задание со сроком после срока начать можно (сдаст с опозданием, без алмазов).
+ */
+export function cannotStart(hw, now = Date.now()) {
+  const status = issueStatus(hw, now);
+  return status === 'closed' || status === 'canceled' ? status : null;
+}
+
+/**
+ * Ответы от телефона → только известные пропуски варианта: «пишет» — строка ≤ LIMITS.answer
+ * (обрезаем), «выбор» — исходный номер варианта; пустое и чужое отбрасываем.
+ * @returns { answers, dropped } — dropped: сколько ключей не приняли
+ */
+export function cleanAnswers(snapshot, variantId, input) {
+  const variant = findVariant(snapshot, variantId);
+  const gaps = new Map(variant ? listGaps(variant).map(({ gap }) => [gap.gap, gap]) : []);
+  const answers = {};
+  let dropped = 0;
+  for (const [key, value] of Object.entries(input && typeof input === 'object' ? input : {})) {
+    const gap = gaps.get(key);
+    if (!gap || !isGap(gap)) {
+      dropped++;
+      continue;
+    }
+    if (gap.kind === 'choice') {
+      const i = typeof value === 'number' ? value : Number.NaN;
+      if (Number.isInteger(i) && i >= 0 && i < gap.options.length) {
+        answers[key] = i;
+      } else if (value !== null && value !== '') {
+        dropped++;
+      }
+    } else if (typeof value === 'string') {
+      const text = value.slice(0, LIMITS.answer);
+      if (text.trim() !== '') {
+        answers[key] = text;
+      }
+    } else if (value !== null) {
+      dropped++;
+    }
+  }
+  return { answers, dropped };
+}

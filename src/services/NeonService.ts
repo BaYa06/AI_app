@@ -10,6 +10,7 @@ import { streakApi } from './neon/streak';
 import { progressApi } from './neon/progress';
 import { coursesApi } from './neon/courses';
 import { homeworkApi } from './neon/homework';
+import { worksheetApi } from './neon/worksheet';
 import { lessonPrepApi } from './neon/lessonPrep';
 
 export { NetworkLoadError } from './neon/core';
@@ -33,5 +34,6 @@ export const NeonService = {
   ...progressApi,
   ...coursesApi,
   ...homeworkApi,
+  ...worksheetApi,
   ...lessonPrepApi,
 };

@@ -24,7 +24,7 @@ const OVERDUE_VISIBLE_DAYS = 30;
  * Задания, выданные ученику me (по курсам, где он ученик), без отменённых.
  * worksheets — вместе с тестами с пропусками (только для приложения, которое их открывает).
  */
-function myHomeworkSql(sql, me, { worksheets = false } = {}) {
+export function myHomeworkSql(sql, me, { worksheets = false } = {}) {
   return sql`
     SELECT h.id FROM homework h
     JOIN course_members cm ON cm.course_id = h.course_id
