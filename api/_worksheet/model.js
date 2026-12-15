@@ -155,8 +155,9 @@ function parseSentence(raw, lineNo, ids) {
     i = end + 1;
   }
   if (buf) parts.push(buf);
-  if (!parts.some(isGap))
+  if (!parts.some(isGap)) {
     return { error: lineError(lineNo, 'no_gap', 'в предложении нет пропуска') };
+  }
   return { parts, hint };
 }
 
@@ -257,8 +258,9 @@ export function listGaps(variant) {
   (variant?.exercises || []).forEach((ex, ei) => {
     (ex.items || []).forEach((item, ii) => {
       for (const part of item.parts || []) {
-        if (isGap(part))
+        if (isGap(part)) {
           out.push({ gap: part, number: out.length + 1, exercise: ei + 1, item: ii + 1 });
+        }
       }
     });
   });
@@ -328,8 +330,9 @@ export function validate(content) {
 
   const variants = Array.isArray(content.variants) ? content.variants : [];
   if (!variants.length) push('no_variants', {}, 'в тесте нет ни одного варианта');
-  if (variants.length > LIMITS.variants)
+  if (variants.length > LIMITS.variants) {
     push('too_many_variants', {}, `вариантов больше ${LIMITS.variants}`);
+  }
 
   const seenVariant = new Set();
   const seenGap = new Set();
@@ -350,8 +353,9 @@ export function validate(content) {
     exercises.forEach((ex, ei) => {
       const w = { variant: v, exercise: ei + 1 };
       if (!String(ex?.title ?? '').trim()) push('no_title', w, 'нет названия');
-      if (String(ex?.title ?? '').length > LIMITS.title)
+      if (String(ex?.title ?? '').length > LIMITS.title) {
         push('long_title', w, 'слишком длинное название');
+      }
       if (String(ex?.instruction ?? '').length > LIMITS.instruction) {
         push('long_instruction', w, 'слишком длинное задание');
       }
@@ -367,8 +371,9 @@ export function validate(content) {
         }
         const textLen = parts.filter((p) => typeof p === 'string').join('').length;
         if (textLen > LIMITS.sentence) push('long_sentence', wi, 'слишком длинное предложение');
-        if (String(item?.hint ?? '').length > LIMITS.hint)
+        if (String(item?.hint ?? '').length > LIMITS.hint) {
           push('long_hint', wi, 'слишком длинная подсказка');
+        }
 
         const gaps = parts.filter(isGap);
         if (!gaps.length) push('no_gap', wi, 'в предложении нет пропуска');
@@ -382,10 +387,12 @@ export function validate(content) {
             const answers = Array.isArray(gap.answers)
               ? gap.answers.map((a) => String(a).trim())
               : [];
-            if (!answers.length || answers.some((a) => !a))
+            if (!answers.length || answers.some((a) => !a)) {
               push('no_answer', wg, 'у пропуска нет верного ответа');
-            if (answers.some((a) => a.length > LIMITS.answer))
+            }
+            if (answers.some((a) => a.length > LIMITS.answer)) {
               push('long_answer', wg, 'слишком длинный ответ');
+            }
           } else if (gap.kind === 'choice') {
             const options = Array.isArray(gap.options)
               ? gap.options.map((o) => String(o).trim())
@@ -398,8 +405,9 @@ export function validate(content) {
               );
             }
             if (options.some((o) => !o)) push('empty_option', wg, 'пустой вариант ответа');
-            if (options.some((o) => o.length > LIMITS.answer))
+            if (options.some((o) => o.length > LIMITS.answer)) {
               push('long_answer', wg, 'слишком длинный вариант');
+            }
             if (options.some((o, i) => o && options.findIndex((x) => sameText(x, o)) !== i)) {
               push('dup_option', wg, 'варианты повторяются');
             }
@@ -416,8 +424,9 @@ export function validate(content) {
         }
       });
     });
-    if (gapCount > LIMITS.gaps)
+    if (gapCount > LIMITS.gaps) {
       push('too_many_gaps', { variant: v }, `пропусков больше ${LIMITS.gaps}`);
+    }
   }
   return errors;
 }

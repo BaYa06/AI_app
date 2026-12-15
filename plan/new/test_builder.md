@@ -141,15 +141,15 @@ CREATE TABLE worksheet_attempts (
 
 ## Этап 1. Основа: модель, разметка, проверка (Tests 1–3)
 
-- [ ] **Tests 1. Миграция `061_worksheets.sql`** (выше) + `MIGRATION_GUIDE.md`. Только staging.
-- [ ] **Tests 2. Модель и разметка** — чистый модуль `api/_worksheet/model.js` (общий для
+- [x] **Tests 1. Миграция `061_worksheets.sql`** (выше) + `MIGRATION_GUIDE.md`. Только staging. ✅ 15.12.2026 (блок в `api/_db-init.js`, `schema_061`; на staging выполнится сама при первом запросе после деплоя `dev`)
+- [x] **Tests 2. Модель и разметка** ✅ 15.12.2026 (`api/_worksheet/model.js`, 25 тестов `worksheetModel.test.js`; там же `studentView` для Tests 14 — вариант без ответов) — чистый модуль `api/_worksheet/model.js` (общий для
   сервера и веба, как `examConfig.ts`): `parseMarkup(text)` → упражнения/предложения/пропуски;
   `toMarkup(content)` обратно; `validate(content)` → список ошибок с адресом
   («упр. 2, предл. 5: у выбора нет верного»); нумерация пропусков; подсчёт «N пропусков,
   из них M с выбором»; совет по времени (пишет 30 с, выбор 15 с на пропуск). Тесты:
   разбор листа «Perfekt с haben» целиком, `[a/b]`, `{a|b|c}`, скобки внутри предложения
   («Sie (Sg.)» — это не подсказка), пустые и битые скобки.
-- [ ] **Tests 3. Проверка ответов** — `api/_worksheet/check.js`: берём `normalize` и
+- [x] **Tests 3. Проверка ответов** ✅ 15.12.2026 (`api/_worksheet/check.js`, 16 тестов `worksheetCheck.test.js`) — `api/_worksheet/check.js`: берём `normalize` и
   Левенштейн из `api/_exam/check.js`, добавляем правила пропуска (регистр, умлауты, `ß`,
   полбалла за опечатку), список «тоже засчитывать» и `accepted`; выбор — сравнение номера
   с учётом перемешивания (`option_seed`). `score(snapshot, answers)` → баллы по пропускам.
