@@ -34,6 +34,11 @@ async function ownedHomework(sql, homeworkId, userId) {
   return rows[0] || null;
 }
 
+/** Задание — тест с пропусками: у него свои действия worksheet-* (test_builder.md, Tests 6) */
+const isWorksheet = (hw) => hw.kind === 'worksheet';
+const worksheetOnly = (res) =>
+  res.status(400).json({ error: 'Use worksheet actions for tests', reason: 'worksheet' });
+
 /** Тип задания (Teacher 43): нет поля — 'learn' (старый клиент), неизвестное значение — null */
 export function parseHomeworkKind(value) {
   if (value === undefined || value === null) return 'learn';
@@ -154,6 +159,8 @@ export async function homeworkList(req, res, sql, userId) {
         WHERE hc.homework_id = h.id) AS started
     FROM homework h
     WHERE h.course_id = ${courseId}::uuid AND (${history}::boolean OR h.canceled_at IS NULL)
+      -- Тесты с пропусками — свой список worksheet-list (test_builder.md, Tests 6)
+      AND h.kind <> 'worksheet'
     ORDER BY h.due_at ASC
     LIMIT ${history ? 200 : 50}
   `;
@@ -184,6 +191,7 @@ export async function homeworkStatus(req, res, sql, userId) {
   if (!isUuid(homeworkId)) return res.status(400).json({ error: 'homeworkId required' });
   const hw = await ownedHomework(sql, homeworkId, userId);
   if (!hw) return res.status(403).json({ error: 'Not the owner' });
+  if (isWorksheet(hw)) return worksheetOnly(res);
   return res.status(200).json(await loadHomeworkStatus(sql, hw));
 }
 
@@ -255,6 +263,7 @@ export async function homeworkExport(req, res, sql, userId) {
   if (!isUuid(homeworkId)) return res.status(400).json({ error: 'homeworkId required' });
   const hw = await ownedHomework(sql, homeworkId, userId);
   if (!hw) return res.status(403).json({ error: 'Not the owner' });
+  if (isWorksheet(hw)) return worksheetOnly(res);
   const data = await loadHomeworkStatus(sql, hw);
   // exceljs (~280 мс CPU) — только здесь, а не при каждом холодном старте api/teacher.js (CPU 2)
   const { buildHomeworkWorkbook } = await import('../../_homeworkExcel.js');
@@ -290,6 +299,8 @@ export async function homeworkDue(req, res, sql, userId) {
   if (!isValidDue(dueAt)) return res.status(400).json({ error: 'invalid dueAt', reason: 'dueAt' });
   const hw = await ownedHomework(sql, homeworkId, userId);
   if (!hw) return res.status(403).json({ error: 'Not the owner' });
+  // Тест на уроке: конец двигает worksheet-extend; у теста-задания срок переносится как обычно
+  if (isWorksheet(hw) && hw.settings?.mode === 'live') return worksheetOnly(res);
   if (hw.canceled_at) return res.status(409).json({ error: 'Canceled', reason: 'canceled' });
   const rows = await sql`
     UPDATE homework SET due_at = ${new Date(dueAt).toISOString()}::timestamptz
@@ -313,6 +324,8 @@ export async function homeworkRemind(req, res, sql, userId) {
   }
   const hw = await ownedHomework(sql, homeworkId, userId);
   if (!hw) return res.status(403).json({ error: 'Not the owner' });
+  // Текст напоминания — про слова; для теста включим в Tests 15
+  if (isWorksheet(hw)) return worksheetOnly(res);
   if (hw.canceled_at) return res.status(409).json({ error: 'Canceled', reason: 'canceled' });
 
   const targets = await sql`

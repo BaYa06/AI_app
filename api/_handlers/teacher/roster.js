@@ -264,6 +264,7 @@ async function studentDetail(sql, courseId, studentId) {
       FROM homework h
       LEFT JOIN homework_results r ON r.homework_id = h.id AND r.user_id = ${studentId}::uuid
       WHERE h.course_id = ${courseId}::uuid AND h.canceled_at IS NULL
+        AND h.kind <> 'worksheet' -- тест — только в веб-кабинете (test_builder.md, Tests 6)
         AND h.due_at > NOW() - INTERVAL '2 days'
         AND (h.assign_all OR EXISTS (
           SELECT 1 FROM homework_assignees ha

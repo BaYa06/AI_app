@@ -22,6 +22,9 @@ function myHomeworkSql(sql, me) {
     JOIN course_members cm ON cm.course_id = h.course_id
       AND cm.user_id = ${me}::uuid AND cm.role = 'student'
     WHERE h.canceled_at IS NULL
+      -- Тест с пропусками (plan/new/test_builder.md, Tests 6): приложение пока не умеет его
+      -- открывать — показал бы «Изучить» с пустым списком слов. Откроем в Tests 15 по версии.
+      AND h.kind <> 'worksheet'
       AND (h.assign_all OR EXISTS (
         SELECT 1 FROM homework_assignees ha WHERE ha.homework_id = h.id AND ha.user_id = ${me}::uuid
       ))

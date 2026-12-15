@@ -53,6 +53,7 @@ async function courseReadiness(sql, courseId) {
       (SELECT COUNT(*)::int FROM homework_results r WHERE r.homework_id = h.id) AS submitted
     FROM homework h
     WHERE h.course_id = ${courseId}::uuid AND h.canceled_at IS NULL
+      AND h.kind <> 'worksheet' -- тесты с пропусками — только в веб-кабинете (test_builder.md, Tests 6)
       AND h.due_at > NOW() - INTERVAL '2 days'
     ORDER BY h.due_at ASC
     LIMIT 1
@@ -265,6 +266,7 @@ export async function sendHomeworkEvents(sql) {
     JOIN courses c ON c.id = h.course_id
     LEFT JOIN user_stats ts ON ts.user_id = c.user_id
     WHERE h.canceled_at IS NULL AND h.due_at > NOW() - INTERVAL '1 day'
+      AND h.kind <> 'worksheet' -- пуш ведёт в экран заданий телефона, теста там нет (Tests 6)
   `;
   let created = 0;
   for (const h of rows) {
@@ -340,6 +342,7 @@ export async function writeBellNotes(sql) {
       AND NOT EXISTS (
         SELECT 1 FROM homework h
         WHERE h.course_id = cu.course_id AND h.canceled_at IS NULL AND h.due_at > NOW()
+          AND h.kind <> 'worksheet'
       )
   `;
   for (const r of units) {

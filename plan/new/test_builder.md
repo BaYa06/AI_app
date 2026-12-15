@@ -182,7 +182,7 @@ CREATE TABLE worksheet_attempts (
   Проверяем `validate` (с ошибками выдать нельзя), пишем `homework` с `kind = 'worksheet'`,
   `card_ids = '{}'`, снимком и `settings`. **Ученикам задание пока не показываем и push не
   шлём** — это Tests 15, когда приложение научится его открывать.
-- [ ] **Tests 6. Защита старых мест.** Таблицу `homework` читают: список заданий ученика
+- [x] **Tests 6. Защита старых мест.** ✅ 15.12.2026 (фильтр `kind <> 'worksheet'` в 7 запросах; `homework-status/export/remind` → 400 `worksheet`; `homework-due` — нельзя только тесту на уроке) Таблицу `homework` читают: список заданий ученика
   (`my-homework`, `session-complete`), «Завтра срок» (`_arbiter.js`), пуши учителю и сводка
   курса (`_teacherCron.js`), карточка ученика в телефоне (`roster.js`), список и действия
   заданий учителя (`homework-list/status/remind/export`). Везде `kind = 'worksheet'`

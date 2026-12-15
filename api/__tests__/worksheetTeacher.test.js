@@ -4,6 +4,8 @@
  * чужой курс → 403/404 и ни одной записи; кривые данные → 400; конфликт версий → 409.
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { listGaps, parseMarkup } from '../_worksheet/model.js';
 
@@ -421,5 +423,66 @@ describe('worksheet-assign', () => {
     expect(inserted().values[4]).toBe(false);
     const assignees = writes().find((q) => /^INSERT INTO homework_assignees/.test(q.text));
     expect(assignees.values).toContainEqual([STUDENT]);
+  });
+});
+
+describe('защита старых мест (Tests 6)', () => {
+  const HW = '66666666-6666-4666-8666-666666666666';
+  const STUDENT = '22222222-2222-4222-8222-222222222222';
+  const ownHw = (extra) =>
+    mockRules.push([
+      /^SELECT h\.\*, COALESCE\(u\.display_name/,
+      () => [{ id: HW, course_id: COURSE, ...extra }],
+    ]);
+
+  it('homework-list учителя не показывает тесты', async () => {
+    iOwn();
+    await call('GET', 'homework-list', {}, { courseId: COURSE });
+    const list = mockQueries.find((q) => /FROM homework h WHERE h\.course_id/.test(q.text));
+    expect(list.text).toMatch(/AND h\.kind <> 'worksheet'/);
+  });
+
+  it('статус, выгрузка и «Напомнить» по тесту — 400 worksheet, без записей', async () => {
+    ownHw({ kind: 'worksheet', settings: { mode: 'homework' } });
+    expect((await call('GET', 'homework-status', {}, { homeworkId: HW })).body.reason).toBe(
+      'worksheet'
+    );
+    expect((await call('GET', 'homework-export', {}, { homeworkId: HW })).body.reason).toBe(
+      'worksheet'
+    );
+    const remind = await call('POST', 'homework-remind', { homeworkId: HW, userIds: [STUDENT] });
+    expect(remind.body.reason).toBe('worksheet');
+    expect(writes()).toHaveLength(0);
+    expect(mockSent).toHaveLength(0);
+  });
+
+  it('перенос срока: тест на уроке — нельзя, тест-задание — можно', async () => {
+    const dueAt = new Date(Date.now() + 86400e3).toISOString();
+    ownHw({ kind: 'worksheet', settings: { mode: 'live' } });
+    expect((await call('POST', 'homework-due', { homeworkId: HW, dueAt })).body.reason).toBe(
+      'worksheet'
+    );
+    expect(writes()).toHaveLength(0);
+
+    mockRules = [];
+    ownHw({ kind: 'worksheet', settings: { mode: 'homework' } });
+    mockRules.push([/^UPDATE homework SET due_at/, () => [{ due_at: dueAt }]]);
+    expect((await call('POST', 'homework-due', { homeworkId: HW, dueAt })).body).toEqual({
+      ok: true,
+      dueAt,
+    });
+  });
+
+  it('ученик, пуши и карточка ученика пропускают тесты (до Tests 15)', () => {
+    const count = (file) =>
+      (
+        fs
+          .readFileSync(path.resolve(process.cwd(), 'api', file), 'utf8')
+          .match(/kind <> 'worksheet'/g) || []
+      ).length;
+    expect(count('_handlers/homework/student.js')).toBe(1); // my-homework и session-complete
+    expect(count('push/_arbiter.js')).toBe(1); // «Завтра срок»
+    expect(count('push/_teacherCron.js')).toBe(3); // готовность, «все сдали», «открой юнит»
+    expect(count('_handlers/teacher/roster.js')).toBe(1);
   });
 });

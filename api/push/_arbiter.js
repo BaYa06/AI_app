@@ -177,6 +177,7 @@ async function sendHomeworkDue(sql, { dryRun }) {
       JOIN course_members cm ON cm.course_id = h.course_id AND cm.role = 'student'
       JOIN user_stats us ON us.user_id = cm.user_id AND us.notif_enabled = true
       WHERE h.canceled_at IS NULL
+        AND h.kind <> 'worksheet' -- тест: напоминание включим в Tests 15 (test_builder.md)
         AND h.due_at > NOW() AND h.due_at < NOW() + INTERVAL '36 hours'
         AND (h.assign_all OR EXISTS (
           SELECT 1 FROM homework_assignees ha WHERE ha.homework_id = h.id AND ha.user_id = cm.user_id
