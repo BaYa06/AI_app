@@ -29,6 +29,8 @@ export interface UserStats {
   total_words_learned: number;
   total_minutes_learned: number;
   total_cards_studied: number;
+  /** Разных слов, которые учил хотя бы раз («Изучено» в статистике). Нет поля — старый сервер. */
+  words_studied?: number;
   /** Заморозок серии в запасе (покупаются за алмазы, спасают один пропущенный день) */
   streak_freezes: number;
   /** Сегодня заморозка спасла серию */

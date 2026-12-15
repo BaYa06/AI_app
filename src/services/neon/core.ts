@@ -518,6 +518,8 @@ export type UserStatsData = {
   total_words_learned: number;
   total_minutes_learned: number;
   total_cards_studied: number;
+  /** Разных слов, которые учил хотя бы раз («Изучено» в статистике). Нет поля — старый сервер. */
+  words_studied?: number;
   /** Заморозок серии в запасе */
   streak_freezes: number;
   /** Сегодня заморозка спасла серию (вчера был пропуск) */
@@ -548,6 +550,7 @@ export function mapUserStatsRow(row: any): UserStatsData {
     total_words_learned: row.total_words_learned || 0,
     total_minutes_learned: row.total_minutes_learned || 0,
     total_cards_studied: row.total_cards_studied || 0,
+    ...(row.words_studied != null ? { words_studied: Number(row.words_studied) || 0 } : {}),
     streak_freezes: row.streak_freezes || 0,
     freeze_used: row.freeze_used === true,
     activity_segment: row.activity_segment || undefined,

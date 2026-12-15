@@ -201,9 +201,11 @@ export function StatisticsScreen({ navigation }: any) {
     let newCount = 0;
     let learningCount = 0;
     let masteredCount = 0;
+    let studiedCount = 0;
 
     const cards = Object.values(allCards);
     for (const card of cards) {
+      if (card.lastReviewDate > 0 || (card.learningStep || 0) > 0) studiedCount++;
       if ((card.learningStep || 0) === 0) {
         newCount++;
       } else if (isCardLearned(card)) {
@@ -212,7 +214,7 @@ export function StatisticsScreen({ navigation }: any) {
         learningCount++;
       }
     }
-    return { newCount, learningCount, masteredCount };
+    return { newCount, learningCount, masteredCount, studiedCount };
   }, [allCards]);
 
   const quickStats = useMemo(
@@ -221,7 +223,8 @@ export function StatisticsScreen({ navigation }: any) {
       {
         icon: FileText,
         color: 'warning',
-        value: formatNumber(totalCardsStudied),
+        // Разные слова, которые учил хотя бы раз; старый сервер поля не отдаёт — считаем по карточкам на устройстве
+        value: formatNumber(userStats?.words_studied ?? cardStats.studiedCount),
         label: 'Изучено',
       },
       {
@@ -249,7 +252,7 @@ export function StatisticsScreen({ navigation }: any) {
         label: 'Выучены',
       },
     ],
-    [allSets.length, totalCardsStudied, userStats?.total_minutes_learned, cardStats]
+    [allSets.length, userStats?.words_studied, userStats?.total_minutes_learned, cardStats]
   );
 
   // ---- Heatmap data ----
