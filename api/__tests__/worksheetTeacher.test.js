@@ -100,6 +100,14 @@ function iOwn(ws = row()) {
     (v) => (v[0] === COURSE ? [{ id: COURSE }] : []),
   ]);
   mockRules.push([/^SELECT w\.\* FROM worksheets w/, (v) => (v[1] === WS && ws ? [ws] : [])]);
+  // Курсы выдачи (Tests 26): мои — только COURSE
+  mockRules.push([
+    /^SELECT c\.id, c\.timezone/,
+    (v) =>
+      v[0]
+        .filter((id) => id === COURSE)
+        .map((id) => ({ id, timezone: 'Asia/Bishkek', teacher: 'Айгуль' })),
+  ]);
 }
 
 beforeEach(() => {
@@ -338,40 +346,79 @@ describe('worksheet-list и worksheet-get', () => {
     const future = new Date(Date.now() + 3600e3).toISOString();
     const past = new Date(Date.now() - 3600e3).toISOString();
     mockRules.push([
-      /FROM worksheets w JOIN courses c/,
+      /FROM worksheets w LEFT JOIN courses c/,
       () => [
-        { id: 'w1', title: 'Черновик', homework_id: null },
+        { id: 'w1', title: 'Черновик', groups: null, course_id: null },
         {
           id: 'w2',
           title: 'Урок',
-          homework_id: 'h2',
-          settings: { mode: 'live' },
-          due_at: future,
-          assigned: 18,
-          submitted: 20,
+          groups: [
+            {
+              homework_id: 'h2',
+              course_id: COURSE,
+              course_title: 'A2',
+              settings: { mode: 'live' },
+              due_at: future,
+              assigned: 18,
+              submitted: 20,
+            },
+          ],
         },
         {
           id: 'w3',
           title: 'Дома',
-          homework_id: 'h3',
-          settings: { mode: 'homework' },
-          due_at: past,
-          assigned: 12,
-          submitted: 7,
-          avg_score: 81,
+          groups: [
+            {
+              homework_id: 'h3',
+              course_id: OTHER_COURSE,
+              course_title: 'B1',
+              settings: { mode: 'homework' },
+              due_at: past,
+              assigned: 12,
+              submitted: 7,
+              avg_score: 81,
+            },
+          ],
         },
       ],
     ]);
     const res = await call('GET', 'worksheet-list', {}, {});
     const list = res.body.worksheets;
     expect(list[0].issue).toBeNull();
+    expect(list[0].courseId).toBeNull();
+    expect(list[0].tags).toEqual([]);
     expect(list[1].issue).toMatchObject({ mode: 'live', status: 'running', submitted: 18 });
     expect(list[2].issue).toMatchObject({
       mode: 'homework',
       status: 'overdue',
       submitted: 7,
       avgScore: 81,
+      courseTitle: 'B1',
     });
+    // «Мои тесты»: только свои, не по курсу
+    const q = mockQueries.find((x) => /FROM worksheets w LEFT JOIN courses c/.test(x.text));
+    expect(q.text).toMatch(/WHERE w\.created_by = \?::uuid/);
+  });
+
+  it('в курсе: issue — выдача этому курсу, groups — по всем курсам', async () => {
+    const { listRowJson } = require('../_handlers/worksheet/teacher.js');
+    const g = (id, course, created) => ({
+      homework_id: id,
+      course_id: course,
+      course_title: course === COURSE ? 'A2' : 'B1',
+      settings: { mode: 'homework' },
+      due_at: new Date(Date.now() + 3600e3).toISOString(),
+      issued_at: created,
+    });
+    const r = {
+      id: WS,
+      title: 'T',
+      course_id: null,
+      groups: [g('h-b1', OTHER_COURSE, '2026-12-15'), g('h-a2', COURSE, '2026-12-14')],
+    };
+    expect(listRowJson(r).issue.homeworkId).toBe('h-b1');
+    expect(listRowJson(r, COURSE).issue.homeworkId).toBe('h-a2');
+    expect(listRowJson(r, COURSE).groups.map((x) => x.courseTitle)).toEqual(['B1', 'A2']);
   });
 
   it('get возвращает документ и ошибки validate', async () => {
@@ -820,5 +867,126 @@ describe('итоги и управление (Tests 7)', () => {
       given: 'lesen',
       verdict: 'wrong',
     });
+  });
+});
+
+describe('«Мои тесты» (Tests 24, 26)', () => {
+  const STUDENT2 = '99999999-9999-4999-8999-999999999999';
+  const homeworkInserts = () => writes().filter((q) => /^INSERT INTO homework \(/.test(q.text));
+
+  it('тест без курса и с метками; плохие метки — 400', async () => {
+    mockRules.push([
+      /^INSERT INTO worksheets/,
+      (v) => [row({ course_id: v[0], tags: v[6], content: JSON.parse(v[3]), version: 1 })],
+    ]);
+    const res = await call('POST', 'worksheet-create', {
+      title: 'Perfekt',
+      lang: 'de',
+      tags: [' A2 ', 'a2', 'Perfekt', ''],
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.worksheet.courseId).toBeNull();
+    expect(res.body.worksheet.tags).toEqual(['A2', 'Perfekt']);
+    // курс не проверяли — его нет
+    expect(mockQueries.some((q) => /FROM courses/.test(q.text))).toBe(false);
+
+    const bad = await call('POST', 'worksheet-create', {
+      title: 'T',
+      lang: 'de',
+      tags: ['x'.repeat(25)],
+    });
+    expect(bad.body.reason).toBe('tags');
+  });
+
+  it('метки сохраняются вместе с документом', async () => {
+    iOwn();
+    mockRules.push([/^UPDATE worksheets SET content/, () => [{ version: 4, updated_at: 'now' }]]);
+    const res = await call('POST', 'worksheet-save', {
+      id: WS,
+      version: 3,
+      content: content(),
+      tags: ['A2', 'контрольная'],
+    });
+    expect(res.statusCode).toBe(200);
+    const upd = writes().find((q) => /^UPDATE worksheets SET content/.test(q.text));
+    expect(upd.values).toContainEqual(['A2', 'контрольная']);
+  });
+
+  it('две группы сразу: у каждой своя выдача, срок и вариант', async () => {
+    iOwn();
+    mockRules.unshift([
+      /^SELECT c\.id, c\.timezone/,
+      (v) => v[0].map((id) => ({ id, timezone: 'Asia/Bishkek', teacher: 'Айгуль' })),
+    ]);
+    let n = 0;
+    mockRules.push([/^INSERT INTO homework \(/, (v) => [{ id: `hw${++n}`, due_at: v[3] }]]);
+    mockRules.push([/^SELECT user_id FROM \(/, () => [{ user_id: STUDENT2 }]]);
+    const soon = new Date(Date.now() + 86400e3).toISOString();
+    const later = new Date(Date.now() + 3 * 86400e3).toISOString();
+    const res = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      mode: 'homework',
+      timeLimitMin: 20,
+      groups: [
+        { courseId: COURSE, dueAt: soon },
+        { courseId: OTHER_COURSE, dueAt: later },
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.homeworks.map((h) => h.courseId)).toEqual([COURSE, OTHER_COURSE]);
+    const ins = homeworkInserts();
+    expect(ins.map((q) => q.values[0])).toEqual([COURSE, OTHER_COURSE]);
+    expect(ins.map((q) => q.values[3])).toEqual([soon, later]);
+    expect(mockSent).toHaveLength(2);
+  });
+
+  it('чужой курс среди групп — 403, никому не выдаём; ученики выбраны при двух группах — 400', async () => {
+    iOwn();
+    const due = new Date(Date.now() + 86400e3).toISOString();
+    const res = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      dueAt: due,
+      groups: [{ courseId: COURSE }, { courseId: OTHER_COURSE }],
+    });
+    expect(res.statusCode).toBe(403);
+    expect(writes()).toHaveLength(0);
+
+    const two = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      dueAt: due,
+      groups: [{ courseId: COURSE, userIds: [STUDENT2] }, { courseId: OTHER_COURSE }],
+    });
+    expect(two.body.reason).toBe('userIds');
+    const dup = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      dueAt: due,
+      groups: [{ courseId: COURSE }, { courseId: COURSE }],
+    });
+    expect(dup.body.reason).toBe('groups');
+  });
+
+  it('у теста без курса выдача без групп — 400 courseId; ошибка срока в одной группе — никому', async () => {
+    iOwn(row({ course_id: null }));
+    const due = new Date(Date.now() + 86400e3).toISOString();
+    expect(
+      (await call('POST', 'worksheet-assign', { worksheetId: WS, dueAt: due })).body.reason
+    ).toBe('courseId');
+    const res = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      dueAt: due,
+      groups: [{ courseId: COURSE }, { courseId: OTHER_COURSE, dueAt: 'вчера' }],
+    });
+    expect(res.body).toMatchObject({ reason: 'dueAt', courseId: OTHER_COURSE });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('удаление курса отвязывает его тесты, а не удаляет', async () => {
+    mockRules.push([/^DELETE FROM courses/, () => [{ id: COURSE }]]);
+    const res = await call('POST', 'delete-course', { courseId: COURSE });
+    expect(res.statusCode).toBe(200);
+    const i = mockQueries.findIndex((q) => /^UPDATE worksheets SET course_id = NULL/.test(q.text));
+    const d = mockQueries.findIndex((q) => /^DELETE FROM courses/.test(q.text));
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(i).toBeLessThan(d);
   });
 });

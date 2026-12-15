@@ -2,9 +2,26 @@
  * api/teacher.js — курс: удалить, переименовать, расписание занятий (Clean 10 — перенесено без изменений).
  */
 
+/**
+ * Тесты учителя живут в «Моих тестах», курс у них — только «где создан» (test_builder.md, Tests 24):
+ * перед удалением курса отвязываем их, иначе ON DELETE CASCADE удалил бы тесты вместе с курсом.
+ * Не получилось (например, таблицы ещё нет) — курс всё равно удаляем.
+ */
+async function detachWorksheets(sql, courseId, userId) {
+  try {
+    await sql`
+      UPDATE worksheets SET course_id = NULL
+      WHERE course_id = ${courseId}::uuid AND created_by = ${userId}::uuid
+    `;
+  } catch {
+    // тесты курса удалятся вместе с ним, как до Tests 24
+  }
+}
+
 export async function deleteCourse(req, res, sql, userId) {
   const { courseId, withSets } = req.body || {};
   if (!courseId) return res.status(400).json({ error: 'courseId required' });
+  await detachWorksheets(sql, courseId, userId);
 
   if (withSets !== true) {
     // Старые версии: наборы остаются, card_sets.course_id обнуляется (ON DELETE SET NULL)

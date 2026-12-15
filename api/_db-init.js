@@ -7,7 +7,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_061';
+const SCHEMA_VERSION = 'schema_062';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1456,6 +1456,16 @@ async function applyMigrations(sql) {
     await sql`CREATE INDEX IF NOT EXISTS idx_worksheet_attempts_user ON worksheet_attempts(user_id)`;
   } catch (e) {
     log.error('db-init', 'Migration 061_worksheets failed', e);
+  }
+
+  // Migration 062: «Мои тесты» (plan/new/test_builder.md, Tests 24) — тест принадлежит учителю,
+  // курс необязателен, метки. Комментарии — database/migrations/062_worksheet_library.sql.
+  try {
+    await sql`ALTER TABLE worksheets ALTER COLUMN course_id DROP NOT NULL`;
+    await sql`ALTER TABLE worksheets ADD COLUMN IF NOT EXISTS tags TEXT[] NOT NULL DEFAULT '{}'`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_worksheets_owner ON worksheets(created_by, updated_at DESC) WHERE deleted_at IS NULL`;
+  } catch (e) {
+    log.error('db-init', 'Migration 062_worksheet_library failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)

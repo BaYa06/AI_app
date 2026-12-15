@@ -1,6 +1,7 @@
 /**
  * api/teacher.js — тесты с пропусками для учителя (plan/new/test_builder.md, этап 2).
- * Права: только учитель — владелец курса (courses.user_id). Правила теста — api/_worksheet/*.
+ * Права: тест — того, кто его создал (worksheets.created_by, «Мои тесты», Tests 24); выдача и итоги —
+ * учителю курса (courses.user_id). Правила теста — api/_worksheet/*.
  */
 import { UUID_RE } from '../../_access.js';
 import { assignedStudentsSql } from '../../_homework.js';
@@ -29,12 +30,41 @@ export const MAX_TITLE = 80;
 /** Предел документа теста: 300 пропусков × 5 вариантов с запасом */
 export const MAX_CONTENT_BYTES = 512 * 1024;
 const SOURCES = ['manual', 'paste', 'photo'];
+/** Метки теста (Tests 24): «A2», «Perfekt», «контрольная» */
+export const MAX_TAGS = 8;
+export const MAX_TAG_LENGTH = 24;
+/** Сколько групп за одну выдачу */
+export const MAX_GROUPS = 10;
 
 // push.js тянет firebase-admin — грузим только когда шлём пуш (plan/new/vercel_cpu.md, CPU 2)
 const sendNotification = async (...args) =>
   (await import('../../push.js')).sendNotification(...args);
 
 const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v);
+
+/** Метки: строки без пустых и повторов (без учёта регистра); не массив или слишком много — null */
+export function cleanTags(tags) {
+  if (!Array.isArray(tags)) {
+    return null;
+  }
+  const out = [];
+  for (const t of tags) {
+    if (typeof t !== 'string') {
+      return null;
+    }
+    const tag = t.replace(/\s+/g, ' ').trim();
+    if (!tag) {
+      continue;
+    }
+    if (tag.length > MAX_TAG_LENGTH) {
+      return null;
+    }
+    if (!out.some((o) => o.toLowerCase() === tag.toLowerCase())) {
+      out.push(tag);
+    }
+  }
+  return out.length <= MAX_TAGS ? out : null;
+}
 
 function cleanTitle(title) {
   if (typeof title !== 'string') {
@@ -85,12 +115,11 @@ async function ownedCourse(sql, courseId, userId) {
   return rows.length > 0;
 }
 
-/** Тест (не удалённый), если текущий пользователь — учитель его курса */
+/** Тест (не удалённый), если его создал текущий пользователь — «Мои тесты» (Tests 24) */
 async function ownedWorksheet(sql, id, userId) {
   const rows = await sql`
     SELECT w.* FROM worksheets w
-    JOIN courses c ON c.id = w.course_id AND c.user_id = ${userId}::uuid
-    WHERE w.id = ${id}::uuid AND w.deleted_at IS NULL
+    WHERE w.created_by = ${userId}::uuid AND w.id = ${id}::uuid AND w.deleted_at IS NULL
   `;
   return rows[0] || null;
 }
@@ -98,8 +127,9 @@ async function ownedWorksheet(sql, id, userId) {
 function worksheetJson(w, extra = {}) {
   return {
     id: w.id,
-    courseId: w.course_id,
+    courseId: w.course_id ?? null,
     title: w.title,
+    tags: w.tags ?? [],
     content: w.content,
     version: w.version,
     source: w.source,
@@ -126,6 +156,8 @@ function issueJson(r) {
   const assigned = r.assigned ?? 0;
   return {
     homeworkId: r.homework_id,
+    courseId: r.course_id ?? null,
+    courseTitle: r.course_title ?? null,
     mode: r.settings?.mode || 'homework',
     status: issueStatus({ due_at: r.due_at, canceled_at: r.canceled_at, settings: r.settings }),
     dueAt: r.due_at,
@@ -137,8 +169,10 @@ function issueJson(r) {
 }
 
 /**
- * GET ?courseId= (необязательно) → { worksheets: [...] } — тесты курсов учителя, свежие первыми.
- * У каждого — сводка (summary) и последняя неотменённая выдача (issue) или null (черновик).
+ * GET ?courseId= (необязательно) → { worksheets: [...] } — «Мои тесты» (Tests 24), свежие первыми.
+ * С courseId — тесты, созданные в этом курсе или выданные ему. У строки: сводка (summary), метки,
+ * курс «где создан» (может быть null), issue — последняя неотменённая выдача (в этом курсе, если он
+ * задан) или null (черновик), groups — последняя выдача в каждом курсе, куда тест выдавали.
  */
 export async function worksheetList(req, res, sql, userId) {
   const { courseId = null } = req.query;
@@ -149,40 +183,51 @@ export async function worksheetList(req, res, sql, userId) {
     return res.status(403).json({ error: 'Not the owner' });
   }
   const rows = await sql`
-    SELECT w.id, w.title, w.course_id, c.title AS course_title, w.summary, w.source,
-      w.created_at, w.updated_at,
-      last.id AS homework_id, last.settings, last.due_at, last.canceled_at,
-      last.created_at AS issued_at, last.assigned, last.submitted, last.avg_score
+    SELECT w.id, w.title, w.course_id, c.title AS course_title, w.summary, w.source, w.tags,
+      w.created_at, w.updated_at, g.groups
     FROM worksheets w
-    JOIN courses c ON c.id = w.course_id AND c.user_id = ${userId}::uuid
+    LEFT JOIN courses c ON c.id = w.course_id
     LEFT JOIN LATERAL (
-      SELECT h.id, h.settings, h.due_at, h.canceled_at, h.created_at,
-        ${assignedCountSql(sql)} AS assigned,
-        (SELECT COUNT(*)::int FROM homework_results r WHERE r.homework_id = h.id) AS submitted,
-        (SELECT ROUND(AVG(r.score))::int FROM homework_results r WHERE r.homework_id = h.id) AS avg_score
-      FROM homework h
-      WHERE h.worksheet_id = w.id AND h.canceled_at IS NULL
-      ORDER BY h.created_at DESC
-      LIMIT 1
-    ) last ON true
-    WHERE w.deleted_at IS NULL
-      AND (${courseId}::uuid IS NULL OR w.course_id = ${courseId}::uuid)
+      SELECT json_agg(x ORDER BY x.issued_at DESC) AS groups FROM (
+        SELECT DISTINCT ON (h.course_id) h.id AS homework_id, h.course_id, hc.title AS course_title,
+          h.settings, h.due_at, h.canceled_at, h.created_at AS issued_at,
+          ${assignedCountSql(sql)} AS assigned,
+          (SELECT COUNT(*)::int FROM homework_results r WHERE r.homework_id = h.id) AS submitted,
+          (SELECT ROUND(AVG(r.score))::int FROM homework_results r WHERE r.homework_id = h.id) AS avg_score
+        FROM homework h
+        JOIN courses hc ON hc.id = h.course_id AND hc.user_id = ${userId}::uuid
+        WHERE h.worksheet_id = w.id AND h.canceled_at IS NULL
+        ORDER BY h.course_id, h.created_at DESC
+      ) x
+    ) g ON true
+    WHERE w.created_by = ${userId}::uuid AND w.deleted_at IS NULL
+      AND (${courseId}::uuid IS NULL OR w.course_id = ${courseId}::uuid OR EXISTS (
+        SELECT 1 FROM homework h2
+        WHERE h2.worksheet_id = w.id AND h2.course_id = ${courseId}::uuid AND h2.canceled_at IS NULL
+      ))
     ORDER BY w.updated_at DESC
-    LIMIT 200
+    LIMIT 300
   `;
-  return res.status(200).json({
-    worksheets: rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      courseId: r.course_id,
-      courseTitle: r.course_title,
-      summary: r.summary || null,
-      source: r.source,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-      issue: r.homework_id ? issueJson(r) : null,
-    })),
-  });
+  return res.status(200).json({ worksheets: rows.map((r) => listRowJson(r, courseId)) });
+}
+
+/** Строка списка: groups — свежие выдачи первыми; issue — в курсе courseId или самая свежая */
+export function listRowJson(r, courseId = null) {
+  const groups = (Array.isArray(r.groups) ? r.groups : []).map(issueJson);
+  const issue = courseId ? groups.find((g) => g.courseId === courseId) : groups[0];
+  return {
+    id: r.id,
+    title: r.title,
+    courseId: r.course_id ?? null,
+    courseTitle: r.course_title ?? null,
+    tags: r.tags ?? [],
+    summary: r.summary || null,
+    source: r.source,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    issue: issue ?? null,
+    groups,
+  };
 }
 
 /** GET ?id= → тест целиком + ошибки validate + все выдачи (свежие первыми) */
@@ -196,11 +241,13 @@ export async function worksheetGet(req, res, sql, userId) {
     return res.status(404).json({ error: 'Not found' });
   }
   const issues = await sql`
-    SELECT h.id AS homework_id, h.settings, h.due_at, h.canceled_at, h.created_at AS issued_at,
+    SELECT h.id AS homework_id, h.course_id, hc.title AS course_title, h.settings, h.due_at,
+      h.canceled_at, h.created_at AS issued_at,
       ${assignedCountSql(sql)} AS assigned,
       (SELECT COUNT(*)::int FROM homework_results r WHERE r.homework_id = h.id) AS submitted,
       (SELECT ROUND(AVG(r.score))::int FROM homework_results r WHERE r.homework_id = h.id) AS avg_score
     FROM homework h
+    JOIN courses hc ON hc.id = h.course_id AND hc.user_id = ${userId}::uuid
     WHERE h.worksheet_id = ${id}::uuid
     ORDER BY h.created_at DESC
     LIMIT 50
@@ -209,7 +256,8 @@ export async function worksheetGet(req, res, sql, userId) {
 }
 
 /**
- * POST { courseId, title, lang, markup?, exercises?, source? } → { worksheet, markupErrors }
+ * POST { courseId?, title, lang, markup?, exercises?, source?, tags? } → { worksheet, markupErrors }
+ * courseId — «где создан», необязателен (Tests 24): тест живёт в «Моих тестах» учителя.
  * Пустой тест, из разметки (вставка текста, Tests 9) или из готовых упражнений варианта A
  * (из фото после проверки учителем, Tests 21). Строки с ошибкой разметки пропускаются и
  * возвращаются в markupErrors.
@@ -218,10 +266,20 @@ export async function worksheetCreate(req, res, sql, userId) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
-  const { courseId, lang, markup = null, exercises = null, source = 'manual' } = req.body || {};
+  const {
+    courseId = null,
+    lang,
+    markup = null,
+    exercises = null,
+    source = 'manual',
+  } = req.body || {};
   const title = cleanTitle((req.body || {}).title);
-  if (!isUuid(courseId)) {
-    return res.status(400).json({ error: 'courseId required' });
+  const tags = cleanTags((req.body || {}).tags ?? []);
+  if (courseId !== null && !isUuid(courseId)) {
+    return res.status(400).json({ error: 'invalid courseId' });
+  }
+  if (!tags) {
+    return res.status(400).json({ error: 'invalid tags', reason: 'tags' });
   }
   if (!title) {
     return res.status(400).json({ error: 'invalid title', reason: 'title' });
@@ -238,7 +296,7 @@ export async function worksheetCreate(req, res, sql, userId) {
   if (exercises !== null && (markup !== null || !Array.isArray(exercises))) {
     return res.status(400).json({ error: 'invalid exercises', reason: 'content' });
   }
-  if (!(await ownedCourse(sql, courseId, userId))) {
+  if (courseId && !(await ownedCourse(sql, courseId, userId))) {
     return res.status(403).json({ error: 'Not the owner' });
   }
 
@@ -257,21 +315,22 @@ export async function worksheetCreate(req, res, sql, userId) {
     return res.status(400).json({ error: `invalid ${reason}`, reason });
   }
   const rows = await sql`
-    INSERT INTO worksheets (course_id, created_by, title, content, summary, source)
+    INSERT INTO worksheets (course_id, created_by, title, content, summary, source, tags)
     VALUES (${courseId}::uuid, ${userId}::uuid, ${title}, ${JSON.stringify(content)}::jsonb,
-      ${JSON.stringify(summarize(content))}::jsonb, ${source})
+      ${JSON.stringify(summarize(content))}::jsonb, ${source}, ${tags}::text[])
     RETURNING *
   `;
   return res.status(200).json({ worksheet: worksheetJson(rows[0]), markupErrors });
 }
 
 /** Запись документа с проверкой версии: { row } или { conflict: текущая версия } */
-async function writeContent(sql, id, version, content, title = null) {
+async function writeContent(sql, id, version, content, title = null, tags = null) {
   const rows = await sql`
     UPDATE worksheets
     SET content = ${JSON.stringify(content)}::jsonb,
       summary = ${JSON.stringify(summarize(content))}::jsonb,
       title = COALESCE(${title}, title),
+      tags = COALESCE(${tags}::text[], tags),
       version = version + 1,
       updated_at = NOW()
     WHERE id = ${id}::uuid AND version = ${version} AND deleted_at IS NULL
@@ -293,7 +352,7 @@ function sendConflict(res, version) {
 }
 
 /**
- * POST { id, version, content, title? } → { version, updatedAt, errors }
+ * POST { id, version, content, title?, tags? } → { version, updatedAt, errors }
  * version — та, с которой редактор начал править; чужая → 409 с текущей версией.
  */
 export async function worksheetSave(req, res, sql, userId) {
@@ -312,6 +371,11 @@ export async function worksheetSave(req, res, sql, userId) {
   if (rawTitle !== undefined && !title) {
     return res.status(400).json({ error: 'invalid title', reason: 'title' });
   }
+  const rawTags = (req.body || {}).tags;
+  const tags = rawTags === undefined ? null : cleanTags(rawTags);
+  if (rawTags !== undefined && !tags) {
+    return res.status(400).json({ error: 'invalid tags', reason: 'tags' });
+  }
   const problem = draftProblem(content);
   if (problem) {
     return res.status(400).json({ error: `invalid ${problem}`, reason: problem });
@@ -324,7 +388,7 @@ export async function worksheetSave(req, res, sql, userId) {
     // Язык меняет правила проверки — только через новый тест
     return res.status(400).json({ error: 'lang cannot change', reason: 'lang' });
   }
-  const out = await writeContent(sql, id, version, content, title);
+  const out = await writeContent(sql, id, version, content, title, tags);
   if (out.conflict !== undefined) {
     return sendConflict(res, out.conflict);
   }
@@ -348,15 +412,15 @@ export async function worksheetDuplicate(req, res, sql, userId) {
   if (!w) {
     return res.status(404).json({ error: 'Not found' });
   }
-  const target = courseId || w.course_id;
-  if (target !== w.course_id && !(await ownedCourse(sql, target, userId))) {
+  const target = courseId || w.course_id || null;
+  if (target && target !== w.course_id && !(await ownedCourse(sql, target, userId))) {
     return res.status(403).json({ error: 'Not the owner' });
   }
   const title = `${w.title} (копия)`.slice(0, MAX_TITLE);
   const rows = await sql`
-    INSERT INTO worksheets (course_id, created_by, title, content, summary, source)
+    INSERT INTO worksheets (course_id, created_by, title, content, summary, source, tags)
     VALUES (${target}::uuid, ${userId}::uuid, ${title}, ${JSON.stringify(w.content)}::jsonb,
-      ${JSON.stringify(summarize(w.content))}::jsonb, ${w.source})
+      ${JSON.stringify(summarize(w.content))}::jsonb, ${w.source}, ${w.tags ?? []}::text[])
     RETURNING *
   `;
   return res.status(200).json({ worksheet: worksheetJson(rows[0]) });
@@ -414,54 +478,120 @@ export async function worksheetCopyVariant(req, res, sql, userId) {
 }
 
 /**
+ * Группы выдачи (Tests 26): groups: [{ courseId, dueAt?, variants?, userIds? }] поверх общих
+ * настроек; без groups — одна группа { courseId ?? курс теста, userIds }. Выбранные ученики —
+ * только когда группа одна. → { groups } | { error }
+ */
+export function readGroups(body, worksheetCourseId) {
+  const raw = Array.isArray(body.groups)
+    ? body.groups
+    : [{ courseId: body.courseId ?? worksheetCourseId, userIds: body.userIds ?? null }];
+  if (raw.length === 0 || raw.length > MAX_GROUPS) {
+    return { error: 'groups' };
+  }
+  const groups = [];
+  for (const g of raw) {
+    if (!g || typeof g !== 'object' || !isUuid(g.courseId)) {
+      return { error: raw === body.groups ? 'groups' : 'courseId' };
+    }
+    if (groups.some((x) => x.courseId === g.courseId)) {
+      return { error: 'groups' };
+    }
+    const userIds = g.userIds ?? null;
+    const pick = userIds === null ? null : Array.isArray(userIds) ? [...new Set(userIds)] : [];
+    if (pick !== null && (pick.length === 0 || !pick.every(isUuid) || raw.length > 1)) {
+      return { error: 'userIds' };
+    }
+    const overrides = {};
+    for (const key of ['dueAt', 'variants']) {
+      if (g[key] !== undefined) {
+        overrides[key] = g[key];
+      }
+    }
+    groups.push({ courseId: g.courseId, pick, overrides });
+  }
+  return { groups };
+}
+
+/**
  * POST { worksheetId, mode, dueAt?, timeLimitMin?, variants?, reveal?, retake?, exitControl?,
- *        userIds? } → { homework: { id, mode, dueAt } }
+ *        courseId?, userIds?, groups? } → { homework: { id, courseId, mode, dueAt }, homeworks: [...] }
  * Выдача (Tests 5): задание kind = 'worksheet' со снимком теста. mode: 'homework' — срок dueAt;
  * 'live' — на уроке, сейчас: общий конец = выдача + timeLimitMin (обязательно).
- * С ошибками validate выдать нельзя (400, reason: 'content', errors).
- * Ученикам — пуш «Новый тест» / «Тест на уроке» (Tests 15), только приложениям, которые тест открывают.
+ * Нескольким группам сразу (Tests 26) — groups, у каждой свои срок и вариант, своя выдача и итоги.
+ * С ошибками validate выдать нельзя (400, reason: 'content', errors). Ошибка в одной группе —
+ * не выдаём никому. Ученикам — пуш «Новый тест» / «Тест на уроке» (Tests 15), только приложениям,
+ * которые тест открывают.
  */
 export async function worksheetAssign(req, res, sql, userId) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
   const body = req.body || {};
-  const { worksheetId, userIds = null } = body;
+  const { worksheetId } = body;
   if (!isUuid(worksheetId)) {
     return res.status(400).json({ error: 'worksheetId required' });
-  }
-  const pick = userIds === null ? null : Array.isArray(userIds) ? [...new Set(userIds)] : [];
-  if (pick !== null && (pick.length === 0 || !pick.every(isUuid))) {
-    return res.status(400).json({ error: 'invalid userIds', reason: 'userIds' });
   }
   const w = await ownedWorksheet(sql, worksheetId, userId);
   if (!w) {
     return res.status(404).json({ error: 'Not found' });
+  }
+  const read = readGroups(body, w.course_id);
+  if (read.error) {
+    const reason = read.error === 'courseId' ? 'courseId' : read.error;
+    return res.status(400).json({ error: `invalid ${reason}`, reason });
   }
   const errors = validate(w.content);
   if (errors.length > 0) {
     return res.status(400).json({ error: 'test has errors', reason: 'content', errors });
   }
   const variantIds = w.content.variants.map((v) => v.id);
-  const parsed = parseAssign(body, variantIds);
-  if (parsed.error) {
-    return res.status(400).json({ error: `invalid ${parsed.error}`, reason: parsed.error });
+  const plans = [];
+  for (const g of read.groups) {
+    const parsed = parseAssign({ ...body, ...g.overrides }, variantIds);
+    if (parsed.error) {
+      return res
+        .status(400)
+        .json({ error: `invalid ${parsed.error}`, reason: parsed.error, courseId: g.courseId });
+    }
+    plans.push({ ...g, parsed });
   }
+
+  const ids = plans.map((p) => p.courseId);
+  const courses = await sql`
+    SELECT c.id, c.timezone, COALESCE(u.display_name, u.user_name) AS teacher
+    FROM courses c JOIN users u ON u.id = c.user_id
+    WHERE c.id = ANY(${ids}::uuid[]) AND c.user_id = ${userId}::uuid
+  `;
+  if (courses.length !== ids.length) {
+    return res.status(403).json({ error: 'Not the owner' });
+  }
+  const pick = plans[0].pick;
   if (pick !== null) {
     const members = await sql`
       SELECT COUNT(*)::int AS n FROM course_members
-      WHERE course_id = ${w.course_id}::uuid AND role = 'student' AND user_id = ANY(${pick}::uuid[])
+      WHERE course_id = ${plans[0].courseId}::uuid AND role = 'student' AND user_id = ANY(${pick}::uuid[])
     `;
     if (members[0].n !== pick.length) {
       return res.status(400).json({ error: 'students not in course', reason: 'userIds' });
     }
   }
 
+  const homeworks = [];
+  for (const plan of plans) {
+    homeworks.push(await issueToCourse(sql, userId, w, plan, courses));
+  }
+  return res.status(200).json({ homework: homeworks[0], homeworks });
+}
+
+/** Одна выдача: задание, выбранные ученики, пуш «Новый тест» ученикам этой группы */
+async function issueToCourse(sql, userId, w, plan, courses) {
+  const { courseId, pick, parsed } = plan;
   const created = await sql`
     INSERT INTO homework (course_id, created_by, title, card_ids, kind, due_at, min_score,
       assign_all, worksheet_id, worksheet_snapshot, settings)
-    VALUES (${w.course_id}::uuid, ${userId}::uuid, ${w.title}, '{}'::uuid[], 'worksheet',
-      ${parsed.dueAt.toISOString()}::timestamptz, NULL, ${pick === null}, ${worksheetId}::uuid,
+    VALUES (${courseId}::uuid, ${userId}::uuid, ${w.title}, '{}'::uuid[], 'worksheet',
+      ${parsed.dueAt.toISOString()}::timestamptz, NULL, ${pick === null}, ${w.id}::uuid,
       ${JSON.stringify(w.content)}::jsonb, ${JSON.stringify(parsed.settings)}::jsonb)
     RETURNING id, due_at
   `;
@@ -476,10 +606,7 @@ export async function worksheetAssign(req, res, sql, userId) {
 
   // Пуш «Новый тест» / «Тест на уроке» (Tests 15); старым версиям приложения не уходит
   // (minAppVersion), тихие часы и выключенные уведомления — в sendNotification
-  const [course] = await sql`
-    SELECT COALESCE(u.display_name, u.user_name) AS teacher, c.timezone
-    FROM courses c JOIN users u ON u.id = c.user_id WHERE c.id = ${w.course_id}::uuid
-  `;
+  const course = courses.find((c) => c.id === courseId);
   const students = await sql`SELECT user_id FROM (${assignedStudentsSql(sql, homeworkId)}) a`;
   const live = parsed.settings.mode === 'live';
   const data = {
@@ -494,10 +621,7 @@ export async function worksheetAssign(req, res, sql, userId) {
   await Promise.allSettled(
     students.map((s) => sendNotification(sql, s.user_id, 'worksheet_assigned', data))
   );
-
-  return res.status(200).json({
-    homework: { id: homeworkId, mode: parsed.settings.mode, dueAt: created[0].due_at },
-  });
+  return { id: homeworkId, courseId, mode: parsed.settings.mode, dueAt: created[0].due_at };
 }
 
 // ---------- Tests 7: итоги, монитор урока, «засчитать всем», закрыть, +N минут ----------
