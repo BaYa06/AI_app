@@ -33,6 +33,7 @@ import {
   Screen,
   SkeletonCard,
   TextField,
+  useTabBarOverlayInset,
   type IconComponent,
 } from '@/components/ui';
 import { useCatalogStore, useSettingsStore, useThemeColors } from '@/store';
@@ -253,6 +254,8 @@ function ResultRow({
 export function LibraryCatalogScreen() {
   const navigation = useNavigation<Nav>();
   const colors = useThemeColors();
+  // Стеклянный таб-бар iOS лежит поверх экрана — без отступа нижняя полка книг уходит под него
+  const tabBarInset = useTabBarOverlayInset();
 
   const catalog = useCatalogStore((st) => st.catalog?.data ?? null);
   const catalogError = useCatalogStore((st) => st.catalogError);
@@ -698,7 +701,7 @@ export function LibraryCatalogScreen() {
         )
       }
       scrollProps={{ keyboardShouldPersistTaps: 'handled', keyboardDismissMode: 'on-drag' }}
-      contentStyle={s.content}
+      contentStyle={[s.content, tabBarInset > 0 && { paddingBottom: tabBarInset + spacing.m }]}
     >
       {searching ? renderSearch() : renderCatalog()}
     </Screen>
