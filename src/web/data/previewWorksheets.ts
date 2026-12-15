@@ -207,8 +207,8 @@ function addIssue(ws: Stored, mode: 'homework' | 'live', opts: { closed?: boolea
       answers: started
         ? fakeAnswers(ws.content, variant, 0.45 + (i % 5) * 0.12, submitted ? 1 : 0.2 + i * 0.07)
         : {},
-      started_at: started ? iso(issuedAt + 60_000 * (i + 1)) : null,
-      submitted_at: submitted ? iso(issuedAt + 60_000 * (8 + i)) : null,
+      started_at: started ? iso(issuedAt + 20_000 * (i + 1)) : null,
+      submitted_at: submitted ? iso(issuedAt + 60_000 * (mode === 'live' ? 3 + i : 8 + i)) : null,
       away_count: i === 4 ? 2 : i === 7 ? 1 : 0,
       away_at: mode === 'live' && i === 7 ? iso(now - 30_000) : null,
     };
