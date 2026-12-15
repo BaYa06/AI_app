@@ -3,16 +3,28 @@
  * Права: только учитель — владелец курса (courses.user_id). Правила теста — api/_worksheet/*.
  */
 import { UUID_RE } from '../../_access.js';
+import { assignedStudentsSql } from '../../_homework.js';
 import {
   LANGS,
   copyVariant,
   emptyContent,
+  findVariant,
+  listGaps,
   makeIdFactory,
   parseMarkup,
   summarize,
   validate,
 } from '../../_worksheet/model.js';
+import {
+  attemptStatus,
+  filledCount,
+  gapStats,
+  planAccept,
+  scoreAttempt,
+  sentenceText,
+} from '../../_worksheet/results.js';
 import { issueStatus, parseAssign } from '../../_worksheet/settings.js';
+import { finalizeExpired } from '../../_worksheet/store.js';
 
 export const MAX_TITLE = 80;
 /** Предел документа теста: 300 пропусков × 5 вариантов с запасом */
@@ -453,4 +465,301 @@ export async function worksheetAssign(req, res, sql, userId) {
   return res.status(200).json({
     homework: { id: homeworkId, mode: parsed.settings.mode, dueAt: created[0].due_at },
   });
+}
+
+// ---------- Tests 7: итоги, монитор урока, «засчитать всем», закрыть, +N минут ----------
+
+/** Максимум «+N минут» за раз */
+export const MAX_EXTEND_MIN = 60;
+
+/** Выданный тест (homework kind = 'worksheet'), если текущий пользователь — учитель курса */
+async function ownedIssue(sql, homeworkId, userId) {
+  const rows = await sql`
+    SELECT h.* FROM homework h
+    JOIN courses c ON c.id = h.course_id AND c.user_id = ${userId}::uuid
+    WHERE h.id = ${homeworkId}::uuid AND h.kind = 'worksheet'
+  `;
+  return rows[0] || null;
+}
+
+function minutesBetween(from, to) {
+  return from && to ? Math.max(0, Math.round((new Date(to) - new Date(from)) / 60000)) : null;
+}
+
+/**
+ * GET ?homeworkId= → итоги и монитор урока (веб спрашивает раз в 5 с).
+ * Сначала сдаёт попытки, время которых вышло. Ответ: issue (способ, статус, конец), totals,
+ * students (статус, вариант, заполнено N из M, балл, время, выходы), gaps («где ошибаются»).
+ */
+export async function worksheetResults(req, res, sql, userId) {
+  const { homeworkId } = req.query;
+  if (!isUuid(homeworkId)) {
+    return res.status(400).json({ error: 'homeworkId required' });
+  }
+  const hw = await ownedIssue(sql, homeworkId, userId);
+  if (!hw) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  await finalizeExpired(sql, hw);
+
+  const rows = await sql`
+    SELECT u.id AS user_id, COALESCE(u.display_name, u.user_name, u.email) AS name,
+      a.id, a.variant_id, a.answers, a.started_at, a.deadline_at, a.submitted_at,
+      a.score, a.points, a.max_points, a.away_count, a.away_at
+    FROM (${assignedStudentsSql(sql, homeworkId)}) s
+    JOIN users u ON u.id = s.user_id
+    LEFT JOIN worksheet_attempts a ON a.homework_id = ${homeworkId}::uuid AND a.user_id = u.id
+    ORDER BY name
+  `;
+  const snapshot = hw.worksheet_snapshot;
+  const gapsIn = Object.fromEntries(
+    (snapshot?.variants || []).map((v) => [v.id, listGaps(v).length])
+  );
+  const students = rows.map((r) => {
+    const status = attemptStatus(r);
+    return {
+      userId: r.user_id,
+      name: r.name,
+      status,
+      variant: r.variant_id || null,
+      filled: r.id ? filledCount(r.answers) : 0,
+      total: r.variant_id ? (gapsIn[r.variant_id] ?? 0) : null,
+      score: status === 'submitted' ? r.score : null,
+      points: status === 'submitted' ? Number(r.points) : null,
+      startedAt: r.started_at || null,
+      deadlineAt: r.deadline_at || null,
+      submittedAt: r.submitted_at || null,
+      minutes: minutesBetween(r.started_at, r.submitted_at),
+      awayCount: r.away_count ?? 0,
+      away: !!r.away_at,
+    };
+  });
+  const submitted = students.filter((s) => s.status === 'submitted');
+  const settings = hw.settings || {};
+  return res.status(200).json({
+    issue: {
+      homeworkId: hw.id,
+      worksheetId: hw.worksheet_id,
+      title: hw.title,
+      lang: snapshot?.lang ?? null,
+      mode: settings.mode || 'homework',
+      status: issueStatus(hw),
+      dueAt: hw.due_at,
+      issuedAt: hw.created_at,
+      timeLimitMin: settings.timeLimitMin ?? null,
+      closedAt: settings.closedAt ?? null,
+      settings,
+    },
+    totals: {
+      assigned: students.length,
+      submitted: submitted.length,
+      writing: students.filter((s) => s.status === 'writing').length,
+      notStarted: students.filter((s) => s.status === 'not_started').length,
+      avgScore: submitted.length
+        ? Math.round(submitted.reduce((n, s) => n + s.score, 0) / submitted.length)
+        : null,
+    },
+    students,
+    gaps: gapStats(
+      snapshot,
+      rows.filter((r) => r.id)
+    ),
+  });
+}
+
+/**
+ * GET ?homeworkId=&studentId= → ответы ученика по пропускам: предложение, верный ответ,
+ * ответ ученика (у выбора — текстом), вердикт и баллы. Для карточки ученика в итогах.
+ */
+export async function worksheetAttempt(req, res, sql, userId) {
+  const { homeworkId, studentId } = req.query;
+  if (!isUuid(homeworkId) || !isUuid(studentId)) {
+    return res.status(400).json({ error: 'homeworkId and studentId required' });
+  }
+  const hw = await ownedIssue(sql, homeworkId, userId);
+  if (!hw) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  await finalizeExpired(sql, hw);
+  const rows = await sql`
+    SELECT id, user_id, variant_id, answers, started_at, deadline_at, submitted_at, score,
+      away_count
+    FROM worksheet_attempts
+    WHERE homework_id = ${homeworkId}::uuid AND user_id = ${studentId}::uuid
+  `;
+  const a = rows[0];
+  if (!a) {
+    return res.status(200).json({ attempt: null });
+  }
+  const snapshot = hw.worksheet_snapshot;
+  const variant = findVariant(snapshot, a.variant_id) || { exercises: [] };
+  const scored = scoreAttempt(snapshot, a);
+  const gaps = listGaps(variant).map(({ gap, number, exercise, item }) => {
+    const raw = a.answers?.[gap.gap];
+    const given =
+      raw === undefined || raw === null || String(raw).trim() === ''
+        ? null
+        : gap.kind === 'choice'
+          ? (gap.options[Number(raw)] ?? null)
+          : String(raw);
+    return {
+      gapId: gap.gap,
+      number,
+      exercise,
+      item,
+      kind: gap.kind,
+      sentence: sentenceText(variant.exercises[exercise - 1].items[item - 1], gap.gap),
+      answer: gap.kind === 'choice' ? gap.options[gap.correct] : gap.answers[0],
+      given,
+      ...scored.gaps[gap.gap],
+    };
+  });
+  return res.status(200).json({
+    attempt: {
+      status: attemptStatus(a),
+      variant: a.variant_id,
+      startedAt: a.started_at,
+      submittedAt: a.submitted_at,
+      score: a.submitted_at ? a.score : null,
+      points: scored.points,
+      maxPoints: scored.maxPoints,
+      awayCount: a.away_count ?? 0,
+      gaps,
+    },
+  });
+}
+
+/**
+ * POST { homeworkId, gapId, answer, apply? } — «засчитать всем».
+ * Без apply — только расчёт: у скольких и как изменится балл. С apply: true — новый снимок
+ * и пересчёт сданных попыток и homework_results (алмазы не меняются). Дальнейшие сдачи
+ * проверяются уже по новому снимку.
+ * answer — текст («пишет») или исходный номер варианта («выбор»).
+ */
+export async function worksheetAccept(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { homeworkId, gapId, answer, apply = false } = req.body || {};
+  if (!isUuid(homeworkId) || typeof gapId !== 'string') {
+    return res.status(400).json({ error: 'homeworkId and gapId required' });
+  }
+  const hw = await ownedIssue(sql, homeworkId, userId);
+  if (!hw) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  await finalizeExpired(sql, hw);
+  const attempts = await sql`
+    SELECT id, user_id, variant_id, answers, submitted_at
+    FROM worksheet_attempts
+    WHERE homework_id = ${homeworkId}::uuid AND submitted_at IS NOT NULL
+  `;
+  const plan = planAccept(hw.worksheet_snapshot, gapId, answer, attempts);
+  if (plan.error) {
+    return res.status(400).json({ error: `cannot accept: ${plan.error}`, reason: plan.error });
+  }
+  if (apply !== true) {
+    return res
+      .status(200)
+      .json({ applied: false, affected: plan.changes.length, changes: plan.changes });
+  }
+
+  // Снимок меняем, только если его не поменяли параллельно (второй «засчитать» в другой вкладке)
+  const updated = await sql`
+    UPDATE homework SET worksheet_snapshot = ${JSON.stringify(plan.snapshot)}::jsonb
+    WHERE id = ${homeworkId}::uuid
+      AND worksheet_snapshot = ${JSON.stringify(hw.worksheet_snapshot)}::jsonb
+    RETURNING id
+  `;
+  if (updated.length === 0) {
+    return res.status(409).json({ error: 'Итоги изменились, обнови страницу', reason: 'snapshot' });
+  }
+  for (const c of plan.changes) {
+    await sql`
+      UPDATE worksheet_attempts SET score = ${c.score}, points = ${c.points}
+      WHERE id = ${c.attemptId}::uuid
+    `;
+    await sql`
+      UPDATE homework_results SET score = ${c.score}
+      WHERE homework_id = ${homeworkId}::uuid AND user_id = ${c.userId}::uuid
+    `;
+  }
+  return res
+    .status(200)
+    .json({ applied: true, affected: plan.changes.length, changes: plan.changes });
+}
+
+/**
+ * POST { homeworkId } — закрыть досрочно («Закончить для всех» на уроке). Начатые попытки
+ * сдаются с тем, что сохранено; кто не начал — уже не начнёт.
+ */
+export async function worksheetClose(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { homeworkId } = req.body || {};
+  if (!isUuid(homeworkId)) {
+    return res.status(400).json({ error: 'homeworkId required' });
+  }
+  const hw = await ownedIssue(sql, homeworkId, userId);
+  if (!hw) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  const status = issueStatus(hw);
+  if (status === 'closed' || status === 'canceled') {
+    return res.status(409).json({ error: 'Already closed', reason: status });
+  }
+  const closedAt = new Date().toISOString();
+  const settings = { ...(hw.settings || {}), closedAt };
+  const rows = await sql`
+    UPDATE homework SET settings = ${JSON.stringify(settings)}::jsonb
+    WHERE id = ${homeworkId}::uuid AND canceled_at IS NULL AND (settings->>'closedAt') IS NULL
+    RETURNING settings
+  `;
+  if (rows.length === 0) {
+    return res.status(409).json({ error: 'Already closed', reason: 'closed' });
+  }
+  const submittedNow = await finalizeExpired(sql, { ...hw, settings });
+  return res.status(200).json({ closedAt, submittedNow });
+}
+
+/**
+ * POST { homeworkId, minutes } — «+N минут» на уроке (1–60): общий конец и время всех,
+ * кто ещё пишет, сдвигаются вперёд. Только идущий урок.
+ */
+export async function worksheetExtend(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { homeworkId, minutes } = req.body || {};
+  if (!isUuid(homeworkId)) {
+    return res.status(400).json({ error: 'homeworkId required' });
+  }
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_EXTEND_MIN) {
+    return res.status(400).json({ error: 'invalid minutes', reason: 'minutes' });
+  }
+  const hw = await ownedIssue(sql, homeworkId, userId);
+  if (!hw) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  if (hw.settings?.mode !== 'live') {
+    return res.status(400).json({ error: 'Only for a test in class', reason: 'mode' });
+  }
+  if (issueStatus(hw) !== 'running') {
+    return res.status(409).json({ error: 'Class test is over', reason: 'status' });
+  }
+  const rows = await sql`
+    UPDATE homework SET due_at = due_at + (${minutes} * INTERVAL '1 minute')
+    WHERE id = ${homeworkId}::uuid AND canceled_at IS NULL AND due_at > NOW()
+      AND (settings->>'closedAt') IS NULL
+    RETURNING due_at
+  `;
+  if (rows.length === 0) {
+    return res.status(409).json({ error: 'Class test is over', reason: 'status' });
+  }
+  await sql`
+    UPDATE worksheet_attempts SET deadline_at = deadline_at + (${minutes} * INTERVAL '1 minute')
+    WHERE homework_id = ${homeworkId}::uuid AND submitted_at IS NULL AND deadline_at IS NOT NULL
+  `;
+  return res.status(200).json({ dueAt: rows[0].due_at });
 }
