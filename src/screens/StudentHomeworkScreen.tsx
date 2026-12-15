@@ -71,6 +71,7 @@ export function StudentHomeworkScreen({ navigation, route }: Props) {
         homework={hw}
         onBack={() => navigation.goBack()}
         onStart={() => navigation.navigate('Worksheet', { homeworkId: hw.id })}
+        onResult={() => navigation.navigate('WorksheetResult', { homeworkId: hw.id })}
       />
     );
   }

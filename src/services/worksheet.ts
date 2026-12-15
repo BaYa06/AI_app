@@ -168,3 +168,72 @@ export function submitConfirm(empty: number): { title: string; message: string }
     message: 'Пустой пропуск — это ноль баллов. Сдать тест сейчас?',
   };
 }
+
+/** Пропуск в разборе (Tests 19): ответ ученика, верный ответ, вердикт */
+export interface ReviewGap {
+  gap: string;
+  number: number;
+  given: string | null;
+  answer: string;
+  verdict: 'correct' | 'half' | 'wrong' | 'none';
+  points: number;
+}
+export interface ReviewItem {
+  id: string;
+  hint?: string;
+  parts: (string | ReviewGap)[];
+}
+export interface ReviewExercise {
+  id: string;
+  title: string;
+  instruction: string;
+  items: ReviewItem[];
+}
+
+/** Ответ worksheet-result */
+export interface WorksheetResult {
+  title: string;
+  lang: 'en' | 'de' | null;
+  submittedAt: string;
+  /** Учитель скрыл итоги до срока */
+  hidden: boolean;
+  showAt: string | null;
+  score: number | null;
+  bestScore: number | null;
+  points: number | null;
+  maxPoints: number | null;
+  late: boolean;
+  diamonds: number;
+  retake: boolean;
+  /** null — учитель показывает только балл (или итоги скрыты) */
+  review: { exercises: ReviewExercise[] } | null;
+}
+
+export const isReviewGap = (p: string | ReviewGap): p is ReviewGap => typeof p !== 'string';
+
+/** Разбор: только предложения с ошибками (неверно, полбалла, пусто) */
+export function mistakesOnly(exercises: ReviewExercise[]): ReviewExercise[] {
+  return exercises
+    .map((ex) => ({
+      ...ex,
+      items: ex.items.filter((it) =>
+        it.parts.some((p) => isReviewGap(p) && p.verdict !== 'correct')
+      ),
+    }))
+    .filter((ex) => ex.items.length > 0);
+}
+
+/** Счёт разбора: верно / полбалла / неверно / пусто */
+export function reviewCounts(exercises: ReviewExercise[]) {
+  const out = { correct: 0, half: 0, wrong: 0, none: 0 };
+  for (const ex of exercises) {
+    for (const it of ex.items) {
+      for (const p of it.parts) if (isReviewGap(p)) out[p.verdict]++;
+    }
+  }
+  return out;
+}
+
+/** «2,5 из 4» — баллы с половинками через запятую */
+export const pointsText = (points: number, max: number) =>
+  `${String(points).replace('.', ',')} из ${max}`;

@@ -8,7 +8,6 @@ import {
   LANGS,
   copyVariant,
   emptyContent,
-  findVariant,
   listGaps,
   makeIdFactory,
   parseMarkup,
@@ -16,12 +15,11 @@ import {
   validate,
 } from '../../_worksheet/model.js';
 import {
+  attemptReview,
   attemptStatus,
   filledCount,
   gapStats,
   planAccept,
-  scoreAttempt,
-  sentenceText,
 } from '../../_worksheet/results.js';
 import { issueStatus, parseAssign } from '../../_worksheet/settings.js';
 import { finalizeExpired } from '../../_worksheet/store.js';
@@ -647,29 +645,7 @@ export async function worksheetAttempt(req, res, sql, userId) {
   if (!a) {
     return res.status(200).json({ attempt: null });
   }
-  const snapshot = hw.worksheet_snapshot;
-  const variant = findVariant(snapshot, a.variant_id) || { exercises: [] };
-  const scored = scoreAttempt(snapshot, a);
-  const gaps = listGaps(variant).map(({ gap, number, exercise, item }) => {
-    const raw = a.answers?.[gap.gap];
-    const given =
-      raw === undefined || raw === null || String(raw).trim() === ''
-        ? null
-        : gap.kind === 'choice'
-          ? (gap.options[Number(raw)] ?? null)
-          : String(raw);
-    return {
-      gapId: gap.gap,
-      number,
-      exercise,
-      item,
-      kind: gap.kind,
-      sentence: sentenceText(variant.exercises[exercise - 1].items[item - 1], gap.gap),
-      answer: gap.kind === 'choice' ? gap.options[gap.correct] : gap.answers[0],
-      given,
-      ...scored.gaps[gap.gap],
-    };
-  });
+  const review = attemptReview(hw.worksheet_snapshot, a);
   return res.status(200).json({
     attempt: {
       status: attemptStatus(a),
@@ -677,10 +653,10 @@ export async function worksheetAttempt(req, res, sql, userId) {
       startedAt: a.started_at,
       submittedAt: a.submitted_at,
       score: a.submitted_at ? a.score : null,
-      points: scored.points,
-      maxPoints: scored.maxPoints,
+      points: review.points,
+      maxPoints: review.maxPoints,
       awayCount: a.away_count ?? 0,
-      gaps,
+      gaps: review.gaps,
     },
   });
 }

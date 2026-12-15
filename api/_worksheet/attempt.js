@@ -84,3 +84,19 @@ export function cannotRetake(hw, attempt, now = Date.now()) {
   }
   return issueStatus(hw, now) === 'running' ? null : 'closed';
 }
+
+/**
+ * Что ученик видит после сдачи (Tests 19, настройка учителя reveal):
+ *   full — балл и разбор; score — только балл; none — ничего, пока тест идёт, после срока — всё.
+ * @returns { score: boolean, review: boolean }
+ */
+export function resultVisibility(hw, now = Date.now()) {
+  const reveal = hw.settings?.reveal ?? 'full';
+  if (reveal === 'score') {
+    return { score: true, review: false };
+  }
+  if (reveal === 'none' && issueStatus(hw, now) === 'running') {
+    return { score: false, review: false };
+  }
+  return { score: true, review: true };
+}

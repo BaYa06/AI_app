@@ -124,6 +124,7 @@ import { TestJoinScreen } from '@/screens/TestJoinScreen';
 import { TestWaitingScreen } from '@/screens/TestWaitingScreen';
 import { ExamTakeScreen } from '@/screens/ExamTakeScreen';
 import { WorksheetScreen } from '@/screens/WorksheetScreen';
+import { WorksheetResultScreen } from '@/screens/WorksheetResultScreen';
 import { ExamResultScreen } from '@/screens/ExamResultScreen';
 import { MyExamsScreen } from '@/screens/MyExamsScreen';
 import { TestExamScreen } from '@/screens/TestExamScreen';
@@ -655,6 +656,11 @@ export function AppNavigator() {
           name="Worksheet"
           component={WorksheetScreen}
           options={{ headerShown: false, gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="WorksheetResult"
+          component={WorksheetResultScreen}
+          options={{ headerShown: false, gestureEnabled: true }}
         />
         <Stack.Screen
           name="TeacherHomework"

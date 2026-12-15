@@ -8,6 +8,7 @@
  * POST worksheet-submit { homeworkId, answers } — сдать (Tests 18).
  * POST worksheet-away / worksheet-back { homeworkId } — вышел из приложения / вернулся (Tests 18).
  * POST worksheet-retake { homeworkId } — пройти ещё раз, если учитель разрешил (Tests 18).
+ * GET  worksheet-result ?homeworkId= — результат и разбор по настройке учителя (Tests 19).
  */
 import { HttpError, UUID_RE } from '../../_access.js';
 import { myHomeworkSql } from '../homework/student.js';
@@ -18,8 +19,9 @@ import {
   cannotRetake,
   cannotStart,
   cleanAnswers,
+  resultVisibility,
 } from '../../_worksheet/attempt.js';
-import { forcedEnd } from '../../_worksheet/results.js';
+import { forcedEnd, studentReview } from '../../_worksheet/results.js';
 import { pickVariant } from '../../_worksheet/settings.js';
 import { recordSubmission } from '../../_worksheet/store.js';
 
@@ -263,6 +265,41 @@ export async function worksheetRetake(sql, me, body) {
       submitted_at, score, away_count
   `;
   return attemptPayload(hw, rows[0] || (await myAttempt(sql, me, hw.id)));
+}
+
+/**
+ * Результат сданного теста (Tests 19). По настройке учителя (resultVisibility): балл и разбор /
+ * только балл / «итоги после срока» (hidden, showAt — срок). Разбор — упражнения и предложения
+ * как в тесте, в каждом пропуске ответ ученика, верный ответ и вердикт. 409 not_submitted.
+ */
+export async function worksheetResult(sql, me, query) {
+  const hw = await myIssue(sql, me, query?.homeworkId);
+  const attempt = await settleIfExpired(sql, hw, await myAttempt(sql, me, hw.id));
+  if (!attempt?.submitted_at) {
+    throw new HttpError(409, 'not_submitted');
+  }
+  const [mine] = await sql`
+    SELECT late, diamonds, score FROM homework_results
+    WHERE homework_id = ${hw.id}::uuid AND user_id = ${me}::uuid
+  `;
+  const show = resultVisibility(hw);
+  const review = show.review ? studentReview(hw.worksheet_snapshot, attempt) : null;
+  return {
+    title: hw.title,
+    lang: hw.worksheet_snapshot?.lang ?? null,
+    submittedAt: attempt.submitted_at,
+    hidden: !show.score,
+    showAt: show.score ? null : hw.due_at,
+    score: show.score ? attempt.score : null,
+    /** Лучший балл в оценке задания (после пересдачи может быть выше последнего) */
+    bestScore: show.score ? (mine?.score ?? attempt.score) : null,
+    points: review?.points ?? null,
+    maxPoints: review?.maxPoints ?? null,
+    late: !!mine?.late,
+    diamonds: mine?.diamonds ?? 0,
+    retake: !cannotRetake(hw, attempt),
+    review: review ? { exercises: review.exercises } : null,
+  };
 }
 
 export const __test = { attemptPayload };

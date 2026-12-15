@@ -18,10 +18,12 @@ interface Props {
   homework: StudentHomework & { worksheet: StudentWorksheetInfo };
   onBack: () => void;
   onStart: () => void;
+  /** Сданный тест — «Посмотреть результат» (Tests 19) */
+  onResult: () => void;
   starting?: boolean;
 }
 
-export function WorksheetIntro({ homework, onBack, onStart, starting }: Props) {
+export function WorksheetIntro({ homework, onBack, onStart, onResult, starting }: Props) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const t = worksheetIntroTexts(homework);
@@ -87,7 +89,7 @@ export function WorksheetIntro({ homework, onBack, onStart, starting }: Props) {
         ) : null}
       </ScrollView>
 
-      {!submitted && !t.closed ? (
+      {submitted || !t.closed ? (
         <View
           style={[
             st.footer,
@@ -98,7 +100,11 @@ export function WorksheetIntro({ homework, onBack, onStart, starting }: Props) {
             },
           ]}
         >
-          <Button title={t.button} onPress={onStart} loading={starting} fullWidth />
+          {submitted ? (
+            <Button title="Посмотреть результат" onPress={onResult} fullWidth />
+          ) : (
+            <Button title={t.button} onPress={onStart} loading={starting} fullWidth />
+          )}
         </View>
       ) : null}
     </View>

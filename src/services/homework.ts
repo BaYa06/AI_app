@@ -54,7 +54,8 @@ export interface StudentHomework {
   minScore: number | null;
   dueAt: string;
   createdAt: string;
-  submitted: { at: string; late: boolean; score: number; diamonds: number } | null;
+  /** score: null — тест с «итогами после срока», срок ещё не прошёл (Tests 19) */
+  submitted: { at: string; late: boolean; score: number | null; diamonds: number } | null;
   group: { assigned: number; submitted: number };
   /** Только у kind = 'worksheet' */
   worksheet?: StudentWorksheetInfo;

@@ -46,9 +46,9 @@ function mockRes() {
   };
 }
 const progress = () => require('../progress.js').default;
-const call = async (method, action, body = {}) => {
+const call = async (method, action, body = {}, query = {}) => {
   const res = mockRes();
-  await progress()({ method, query: { action }, body }, res);
+  await progress()({ method, query: { action, ...query }, body }, res);
   return res;
 };
 
@@ -373,5 +373,78 @@ describe('сдача, выходы, пересдача (Tests 18)', () => {
     expect(retakes()).toHaveLength(1);
     expect(res.body.test.view.id).toBe('A');
     expect(res.body.attempt.answers).toEqual({});
+  });
+});
+
+describe('результат и разбор (Tests 19)', () => {
+  const mine = (hw) => mockRules.push([/^SELECT h\.id, h\.title, h\.due_at/, () => [hw]]);
+  const submitted = (answers) =>
+    mockRules.push([
+      /^SELECT id, user_id, variant_id, option_seed/,
+      () => [
+        {
+          id: 'a1',
+          user_id: ME,
+          variant_id: 'A',
+          option_seed: 7,
+          answers,
+          started_at: iso(Date.now() - min(10)),
+          deadline_at: null,
+          submitted_at: iso(Date.now() - min(1)),
+          score: 50,
+          away_count: 0,
+        },
+      ],
+    ]);
+  const homeworkSettings = (reveal) => ({
+    mode: 'homework',
+    timeLimitMin: null,
+    reveal,
+    closedAt: null,
+  });
+
+  it('балл и разбор: предложение как в тесте, в пропуске ответ, верный ответ и вердикт', async () => {
+    const [g1, g2, , g4] = gaps().map((g) => g.gap);
+    mine(issue({ settings: homeworkSettings('full'), worksheet_snapshot: snapshot() }));
+    submitted({ [g1]: 'hast', [g2]: 'gelernd', [g4]: 1 });
+    mockRules.push([/FROM homework_results/, () => [{ late: false, diamonds: 20, score: 50 }]]);
+    const res = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
+    expect(res.body).toMatchObject({ hidden: false, score: 50, diamonds: 20, maxPoints: 4 });
+    const parts = res.body.review.exercises[0].items.flatMap((i) => i.parts).filter((p) => p.gap);
+    expect(parts.map((p) => [p.number, p.given, p.answer, p.verdict])).toEqual([
+      [1, 'hast', 'hast', 'correct'],
+      [2, 'gelernd', 'gelernt', 'wrong'],
+      [3, null, 'haben', 'none'],
+      [4, 'gelest', 'gelesen', 'wrong'],
+    ]);
+    expect(res.body.review.exercises[0].items[0].parts[0]).toBe('Du ');
+  });
+
+  it('только балл; «итоги после срока» — до срока ничего, после — всё', async () => {
+    mine(issue({ settings: homeworkSettings('score'), worksheet_snapshot: snapshot() }));
+    submitted({});
+    let res = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
+    expect(res.body).toMatchObject({ hidden: false, score: 50, review: null });
+
+    mockRules = [];
+    const hw = issue({ settings: homeworkSettings('none'), worksheet_snapshot: snapshot() });
+    mine({ ...hw, due_at: iso(Date.now() + 86400e3) });
+    submitted({});
+    res = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
+    expect(res.body).toMatchObject({ hidden: true, score: null, review: null });
+    expect(res.body.showAt).toBeTruthy();
+
+    mockRules = [];
+    mine({ ...hw, due_at: iso(Date.now() - 1000) });
+    submitted({});
+    res = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
+    expect(res.body.hidden).toBe(false);
+    expect(res.body.review).not.toBeNull();
+  });
+
+  it('не сдан — 409', async () => {
+    mine(issue());
+    mockRules.push([/^SELECT id, user_id, variant_id, option_seed/, () => []]);
+    expect((await call('GET', 'worksheet-result', {}, { homeworkId: HW })).statusCode).toBe(409);
   });
 });

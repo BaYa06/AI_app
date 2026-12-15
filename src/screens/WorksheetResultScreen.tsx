@@ -1,0 +1,351 @@
+/**
+ * Результат теста с пропусками (plan/new/test_builder.md, Tests 19; макет 3, 4).
+ *
+ * По настройке учителя: балл и разбор / только балл / «Итоги после срока». Разбор — предложения
+ * как в тесте: верный ответ зелёным; неверный — ответ ученика зачёркнут, рядом верный;
+ * опечатка — полбалла, жёлтым; пусто — прочерк и верный ответ. «Только ошибки» — фильтр.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CalendarClock, Gem } from 'lucide-react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useThemeColors } from '@/store';
+import { useHomeworkStore } from '@/store/homeworkStore';
+import { Text } from '@/components/common';
+import { Button, Chip, ErrorState, ScreenHeader, SkeletonCard, toast } from '@/components/ui';
+import { alpha, borderRadius, spacing } from '@/constants';
+import { NeonService } from '@/services/NeonService';
+import { writeCache } from '@/services/localCache';
+import { formatDue } from '@/services/homework';
+import {
+  isReviewGap,
+  mistakesOnly,
+  pointsText,
+  reviewCounts,
+  type ReviewGap,
+  type ReviewItem,
+  type WorksheetResult,
+} from '@/services/worksheet';
+import type { RootStackParamList } from '@/types/navigation';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'WorksheetResult'>;
+
+export function WorksheetResultScreen({ navigation, route }: Props) {
+  const { homeworkId, justSubmitted } = route.params;
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const [result, setResult] = useState<WorksheetResult | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [onlyMistakes, setOnlyMistakes] = useState(false);
+  const [retaking, setRetaking] = useState(false);
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    const res = await NeonService.loadWorksheetResult(homeworkId);
+    if (res.ok) setResult(res.result);
+    else setFailed(true);
+  }, [homeworkId]);
+
+  useEffect(() => {
+    load().catch(() => setFailed(true));
+  }, [load]);
+
+  const done = () => {
+    useHomeworkStore
+      .getState()
+      .load()
+      .catch(() => undefined);
+    navigation.goBack();
+  };
+
+  const retake = async () => {
+    setRetaking(true);
+    try {
+      const res = await NeonService.retakeWorksheet(homeworkId);
+      if (!res.ok) {
+        toast.error(
+          res.reason === 'closed'
+            ? 'Тест уже закончился — пройти ещё раз нельзя'
+            : 'Не получилось — проверь интернет'
+        );
+        return;
+      }
+      // Ответы прошлой попытки в телефоне новой не нужны
+      writeCache(`worksheet_answers:${homeworkId}`, {});
+      navigation.replace('Worksheet', { homeworkId });
+    } finally {
+      setRetaking(false);
+    }
+  };
+
+  const exercises = useMemo(() => {
+    const all = result?.review?.exercises ?? [];
+    return onlyMistakes ? mistakesOnly(all) : all;
+  }, [result, onlyMistakes]);
+  const counts = useMemo(() => reviewCounts(result?.review?.exercises ?? []), [result]);
+  const mistakes = counts.wrong + counts.half + counts.none;
+
+  const header = (
+    <ScreenHeader
+      onBack={done}
+      center={
+        <Text variant="h3" numberOfLines={1}>
+          {result?.title ?? 'Результат'}
+        </Text>
+      }
+    />
+  );
+
+  if (failed && !result) {
+    return (
+      <View style={[st.screen, { backgroundColor: colors.background }]}>
+        {header}
+        <ErrorState
+          title="Не получилось загрузить результат"
+          description="Проверь интернет и попробуй ещё раз."
+          onRetry={() => {
+            load().catch(() => setFailed(true));
+          }}
+        />
+      </View>
+    );
+  }
+  if (!result) {
+    return (
+      <View style={[st.screen, { backgroundColor: colors.background }]}>
+        {header}
+        <View style={st.pad}>
+          <SkeletonCard />
+          <SkeletonCard />
+        </View>
+      </View>
+    );
+  }
+
+  const scoreColor =
+    result.score === null
+      ? colors.textPrimary
+      : result.score >= 80
+        ? colors.successText
+        : result.score >= 50
+          ? colors.warningText
+          : colors.errorText;
+
+  return (
+    <View style={[st.screen, { backgroundColor: colors.background }]}>
+      {header}
+      <ScrollView contentContainerStyle={st.content}>
+        <View style={[st.summary, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+          <Text variant="overline" color="secondary">
+            {justSubmitted ? 'Тест сдан' : 'Результат'}
+          </Text>
+          {result.hidden ? (
+            <View style={st.hidden}>
+              <CalendarClock size={28} color={colors.primary} />
+              <Text variant="bodyLarge" align="center">
+                {result.showAt
+                  ? `Итоги покажут после срока: ${formatDue(result.showAt)}`
+                  : 'Итоги покажут после срока'}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Text variant="display" style={{ color: scoreColor }}>
+                {`${result.score ?? 0} %`}
+              </Text>
+              {result.points !== null && result.maxPoints !== null ? (
+                <Text color="secondary">{`верно ${pointsText(result.points, result.maxPoints)}`}</Text>
+              ) : null}
+              {result.bestScore !== null &&
+              result.score !== null &&
+              result.bestScore > result.score ? (
+                <Text variant="caption" color="secondary">
+                  {`В оценку идёт лучший результат: ${result.bestScore} %`}
+                </Text>
+              ) : null}
+            </>
+          )}
+          {justSubmitted && result.diamonds > 0 ? (
+            <View style={[st.diamonds, { backgroundColor: alpha(colors.primary, 10) }]}>
+              <Gem size={16} color={colors.primary} />
+              <Text variant="label" style={{ color: colors.primary }}>
+                {`+${result.diamonds} за сдачу в срок`}
+              </Text>
+            </View>
+          ) : null}
+          {result.late ? (
+            <Text variant="caption" color="secondary">
+              Сдан после срока — без алмазов.
+            </Text>
+          ) : null}
+        </View>
+
+        {result.review ? (
+          <View style={st.section}>
+            <View style={st.reviewHead}>
+              <Text variant="h3">Разбор</Text>
+              {mistakes > 0 ? (
+                <Chip
+                  label={`Только ошибки · ${mistakes}`}
+                  selected={onlyMistakes}
+                  onPress={() => setOnlyMistakes((v) => !v)}
+                />
+              ) : null}
+            </View>
+            {mistakes === 0 ? <Text color="secondary">Ни одной ошибки — всё верно.</Text> : null}
+            {exercises.map((ex, e) => (
+              <View key={ex.id} style={st.exercise}>
+                {ex.title ? <Text variant="label">{ex.title}</Text> : null}
+                {ex.items.map((item) => (
+                  <ReviewSentence key={item.id} item={item} />
+                ))}
+                {e < exercises.length - 1 ? (
+                  <View style={[st.divider, { backgroundColor: colors.border }]} />
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : !result.hidden ? (
+          <Text color="secondary">Учитель показывает только балл — разбор будет на уроке.</Text>
+        ) : null}
+      </ScrollView>
+
+      <View
+        style={[
+          st.footer,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            paddingBottom: Math.max(insets.bottom, spacing.m),
+          },
+        ]}
+      >
+        {result.retake ? (
+          <Button
+            title="Пройти ещё раз"
+            variant="secondary"
+            loading={retaking}
+            onPress={() => {
+              retake().catch(() => undefined);
+            }}
+            fullWidth
+          />
+        ) : null}
+        <Button title="Готово" onPress={done} fullWidth />
+      </View>
+    </View>
+  );
+}
+
+/** Предложение разбора: слова и пропуски в одну строку с переносом */
+function ReviewSentence({ item }: { item: ReviewItem }) {
+  return (
+    <View style={st.line}>
+      {item.parts.map((p, k) =>
+        isReviewGap(p) ? (
+          <ReviewPill key={p.gap} gap={p} />
+        ) : (
+          (p.match(/\S+\s*|\s+/g) ?? []).map((w, j) => (
+            <Text key={`${k}-${j}`} variant="bodyLarge" style={st.word}>
+              {w}
+            </Text>
+          ))
+        )
+      )}
+      {item.hint ? (
+        <Text variant="bodyLarge" color="secondary" style={st.word}>
+          {` (${item.hint})`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ReviewPill({ gap }: { gap: ReviewGap }) {
+  const colors = useThemeColors();
+  const tone =
+    gap.verdict === 'correct'
+      ? { fg: colors.successText, bg: alpha(colors.success, 10), label: 'верно' }
+      : gap.verdict === 'half'
+        ? { fg: colors.warningText, bg: alpha(colors.warning, 10), label: 'опечатка, полбалла' }
+        : gap.verdict === 'wrong'
+          ? { fg: colors.errorText, bg: alpha(colors.error, 10), label: 'неверно' }
+          : { fg: colors.textSecondary, bg: colors.surfaceMuted, label: 'без ответа' };
+  const showAnswer = gap.verdict !== 'correct';
+  return (
+    <View
+      accessibilityLabel={`Пропуск ${gap.number}: ${tone.label}. Твой ответ: ${gap.given ?? 'нет'}${
+        showAnswer ? `. Верно: ${gap.answer}` : ''
+      }`}
+      style={[st.pill, { backgroundColor: tone.bg }]}
+    >
+      <Text
+        variant="bodyLarge"
+        style={[
+          st.pillText,
+          { color: tone.fg },
+          gap.verdict === 'wrong' && gap.given ? st.struck : null,
+        ]}
+      >
+        {gap.given ?? '—'}
+      </Text>
+      {showAnswer ? (
+        <Text variant="bodyLarge" style={[st.pillText, { color: colors.successText }]}>
+          {gap.answer}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  screen: { flex: 1 },
+  pad: { padding: spacing.m, gap: spacing.m },
+  content: { padding: spacing.m, gap: spacing.l, paddingBottom: spacing.xl },
+  summary: {
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.l,
+    borderRadius: borderRadius.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  hidden: { alignItems: 'center', gap: spacing.s, paddingVertical: spacing.s },
+  diamonds: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    paddingHorizontal: spacing.s,
+    paddingVertical: spacing.xxs,
+    borderRadius: borderRadius.full,
+    marginTop: spacing.xs,
+  },
+  section: { gap: spacing.m },
+  reviewHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.s,
+  },
+  exercise: { gap: spacing.m },
+  divider: { height: StyleSheet.hairlineWidth },
+  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', rowGap: spacing.xs },
+  word: { lineHeight: 32 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 2,
+    borderRadius: borderRadius.s,
+    marginHorizontal: 2,
+  },
+  pillText: { fontWeight: '600' },
+  struck: { textDecorationLine: 'line-through' },
+  footer: {
+    paddingHorizontal: spacing.m,
+    paddingTop: spacing.s,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: spacing.xs,
+  },
+});

@@ -8,6 +8,7 @@ import { myHomework, sessionComplete } from './_handlers/homework/student.js';
 import {
   worksheetAway,
   worksheetBack,
+  worksheetResult,
   worksheetRetake,
   worksheetSave,
   worksheetStart,
@@ -42,6 +43,7 @@ import { platformFromRequest } from './_platform.js';
  * POST /api/progress?action=worksheet-submit  { homeworkId, answers } — сдать тест (Tests 18)
  * POST /api/progress?action=worksheet-away / worksheet-back { homeworkId } — контроль выхода (Tests 18)
  * POST /api/progress?action=worksheet-retake  { homeworkId } — пройти ещё раз (Tests 18)
+ * GET  /api/progress?action=worksheet-result  ?homeworkId= — результат и разбор (Tests 19)
  * POST /api/progress?action=session-complete  { cards: [{ cardId, firstTry }] } — после законченной
  *                                              сессии: зачёт слов заданий, снимок сдачи, +20 алмазов
  * GET  /api/progress?action=close-week      — Vercel Cron (Authorization: Bearer CRON_SECRET):
@@ -664,6 +666,7 @@ export default async function handler(req, res) {
     'worksheet-away': { method: 'POST', run: (me) => worksheetAway(sql, me, req.body || {}) },
     'worksheet-back': { method: 'POST', run: (me) => worksheetBack(sql, me, req.body || {}) },
     'worksheet-retake': { method: 'POST', run: (me) => worksheetRetake(sql, me, req.body || {}) },
+    'worksheet-result': { method: 'GET', run: (me) => worksheetResult(sql, me, req.query) },
   };
   const route = Object.hasOwn(routes, action || '') ? routes[action] : null;
   if (!route) return res.status(400).json({ error: 'Unknown action' });

@@ -187,3 +187,74 @@ export function planAccept(snapshot, gapId, answer, attempts) {
   }
   return { snapshot: next, changes };
 }
+
+/** Ответ ученика текстом: «выбор» — текст варианта; пусто — null */
+export function givenText(gap, raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return null;
+  }
+  return gap.kind === 'choice' ? (gap.options[Number(raw)] ?? null) : String(raw);
+}
+
+/** Верный ответ для показа: «выбор» — текст верного варианта, «пишет» — первый ответ */
+export const shownAnswer = (gap) =>
+  gap.kind === 'choice' ? gap.options[gap.correct] : gap.answers[0];
+
+/**
+ * Разбор попытки по пропускам (карточка ученика у учителя, Tests 7/14): предложение с ответом
+ * в скобках, верный ответ, ответ ученика текстом, вердикт и баллы.
+ */
+export function attemptReview(snapshot, attempt) {
+  const variant = findVariant(snapshot, attempt.variant_id) || { exercises: [] };
+  const scored = scoreAttempt(snapshot, attempt);
+  const gaps = listGaps(variant).map(({ gap, number, exercise, item }) => ({
+    gapId: gap.gap,
+    number,
+    exercise,
+    item,
+    kind: gap.kind,
+    sentence: sentenceText(variant.exercises[exercise - 1].items[item - 1], gap.gap),
+    answer: shownAnswer(gap),
+    given: givenText(gap, attempt.answers?.[gap.gap]),
+    ...scored.gaps[gap.gap],
+  }));
+  return { points: scored.points, maxPoints: scored.maxPoints, gaps };
+}
+
+/**
+ * Разбор для телефона ученика (Tests 19): упражнения и предложения как в тесте, а в каждом
+ * пропуске — его ответ, верный ответ и вердикт. Номера пропусков сквозные.
+ */
+export function studentReview(snapshot, attempt) {
+  const variant = findVariant(snapshot, attempt.variant_id) || { exercises: [] };
+  const scored = scoreAttempt(snapshot, attempt);
+  let number = 0;
+  return {
+    points: scored.points,
+    maxPoints: scored.maxPoints,
+    exercises: variant.exercises.map((ex) => ({
+      id: ex.id,
+      title: ex.title,
+      instruction: ex.instruction || '',
+      items: ex.items.map((item) => ({
+        id: item.id,
+        ...(item.hint ? { hint: item.hint } : {}),
+        parts: item.parts.map((p) => {
+          if (!isGap(p)) {
+            return p;
+          }
+          number++;
+          const res = scored.gaps[p.gap] || { verdict: 'none', points: 0, accepted: false };
+          return {
+            gap: p.gap,
+            number,
+            given: givenText(p, attempt.answers?.[p.gap]),
+            answer: shownAnswer(p),
+            verdict: res.verdict,
+            points: res.points,
+          };
+        }),
+      })),
+    })),
+  };
+}

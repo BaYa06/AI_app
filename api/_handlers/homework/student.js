@@ -109,13 +109,24 @@ export async function myHomework(sql, me, { worksheets = false } = {}) {
           dueAt: r.due_at,
           createdAt: r.created_at,
           submitted: r.submitted_at
-            ? { at: r.submitted_at, late: !!r.late, score: r.result_score, diamonds: r.diamonds }
+            ? {
+                at: r.submitted_at,
+                late: !!r.late,
+                // Тест с «итогами после срока»: до срока балл не показываем (Tests 19)
+                score: scoreHidden(r) ? null : r.result_score,
+                diamonds: r.diamonds,
+              }
             : null,
           group: { assigned: r.group_assigned, submitted: r.group_submitted },
           ...(r.kind === 'worksheet' ? { worksheet: worksheetInfo(r) } : null),
         };
       }),
   };
+}
+
+/** Учитель скрыл итоги теста до срока, а срок не прошёл */
+function scoreHidden(r) {
+  return r.kind === 'worksheet' && r.settings?.reveal === 'none' && issueStatus(r) === 'running';
 }
 
 /** Тест закончился (урок прошёл / учитель закрыл), а ученик не сдавал — в списке ему нечего делать */

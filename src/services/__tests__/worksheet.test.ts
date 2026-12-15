@@ -100,3 +100,32 @@ describe('окно сдачи', () => {
     expect(submitConfirm(12).title).toBe('Осталось 12 пустых пропусков');
   });
 });
+
+describe('разбор', () => {
+  it('только ошибки и счёт', async () => {
+    const { mistakesOnly, reviewCounts, pointsText } = await import('../worksheet');
+    const g = (gap: string, verdict: 'correct' | 'half' | 'wrong' | 'none') => ({
+      gap,
+      number: 1,
+      given: 'x',
+      answer: 'y',
+      verdict,
+      points: 0,
+    });
+    const exercises = [
+      {
+        id: 'e1',
+        title: '',
+        instruction: '',
+        items: [
+          { id: 'i1', parts: ['a ', g('g1', 'correct')] },
+          { id: 'i2', parts: [g('g2', 'wrong'), g('g3', 'half')] },
+        ],
+      },
+      { id: 'e2', title: '', instruction: '', items: [{ id: 'i3', parts: [g('g4', 'correct')] }] },
+    ];
+    expect(mistakesOnly(exercises).map((e) => e.items.map((i) => i.id))).toEqual([['i2']]);
+    expect(reviewCounts(exercises)).toEqual({ correct: 2, half: 1, wrong: 1, none: 0 });
+    expect(pointsText(2.5, 4)).toBe('2,5 из 4');
+  });
+});

@@ -212,6 +212,24 @@ describe('my-homework: тесты с пропусками (test_builder.md, Test
     });
   });
 
+  it('итоги после срока: до срока балл сданного теста не отдаём', async () => {
+    mockRules = [
+      [
+        /FROM homework h JOIN courses c/,
+        () => [
+          wsRow({
+            settings: { mode: 'homework', reveal: 'none' },
+            due_at: soon(60),
+            submitted_at: soon(-1),
+            result_score: 90,
+          }),
+        ],
+      ],
+    ];
+    const res = await call('GET', 'my-homework', {}, { worksheets: '1' });
+    expect(res.body.homework[0].submitted.score).toBeNull();
+  });
+
   it('пропущенный урок (закончился, не сдавал) в список не попадает', async () => {
     mockRules = [
       [

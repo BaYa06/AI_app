@@ -10,7 +10,7 @@
  *
  * Сдача (Tests 18): «Сдать тест» → окно «Осталось N пустых» → worksheet-submit. Время вышло —
  * телефон сдаёт сам; телефон молчит — сервер сдаёт сохранённое при следующем запросе. Контроль
- * выхода — useWorksheetPresence. «Пройти ещё раз» — если учитель разрешил и тест ещё идёт.
+ * выхода — useWorksheetPresence. Сдан — экран результата WorksheetResult (Tests 19).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake } from '@sayem314/react-native-keep-awake';
-import { CheckCircle2, X } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { useHomeworkStore } from '@/store/homeworkStore';
@@ -56,7 +56,6 @@ import {
   type ViewGap,
   type WorksheetAnswers,
   type WorksheetSession,
-  type WorksheetSubmitResult,
 } from '@/services/worksheet';
 import type { RootStackParamList } from '@/types/navigation';
 import { log } from '@/utils/logger';
@@ -72,9 +71,6 @@ const SAVE_EVERY_MS = 5000;
 const UMLAUTS = ['ä', 'ö', 'ü', 'ß'];
 const LETTERS = ['A', 'B', 'C', 'D'];
 const cacheKey = (homeworkId: string) => `worksheet_answers:${homeworkId}`;
-/** Сдал сервер (время вышло / учитель закончил урок) или тест открыт уже сданным */
-const timeUpText = (mode: 'homework' | 'live') =>
-  mode === 'live' ? 'Тест закончился — ответы сданы' : 'Тест сдан';
 
 export function WorksheetScreen({ navigation, route }: Props) {
   const { homeworkId } = route.params;
@@ -88,9 +84,9 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const [focused, setFocused] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<ChoiceGap | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [result, setResult] = useState<WorksheetSubmitResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [retaking, setRetaking] = useState(false);
+  /** Сдал сам этой кнопкой — на экране результата покажем «+алмазы» */
+  const [byMe, setByMe] = useState(false);
 
   const offsetRef = useRef(0); // серверное время − локальное
   const answersRef = useRef<WorksheetAnswers>({});
@@ -224,7 +220,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
       }
       dirtyRef.current = false;
       writeCache(cacheKey(homeworkId), {});
-      setResult(res);
+      setByMe(!res.already);
       setPhase('submitted');
       afterSubmit();
     } finally {
@@ -245,30 +241,11 @@ export function WorksheetScreen({ navigation, route }: Props) {
     if (ok) await submit();
   };
 
-  const retake = async () => {
-    setRetaking(true);
-    try {
-      const res = await NeonService.retakeWorksheet(homeworkId);
-      if (!res.ok) {
-        toast.error(
-          res.reason === 'closed'
-            ? 'Тест уже закончился — пройти ещё раз нельзя'
-            : 'Не получилось — проверь интернет'
-        );
-        return;
-      }
-      writeCache(cacheKey(homeworkId), {});
-      answersRef.current = {};
-      dirtyRef.current = false;
-      offsetRef.current = Date.parse(res.session.serverNow) - Date.now();
-      setAnswers({});
-      setResult(null);
-      setSession(res.session);
-      setPhase('test');
-    } finally {
-      setRetaking(false);
-    }
-  };
+  // Сдан (кнопкой, по времени, сервером) — экран результата вместо теста (Tests 19)
+  useEffect(() => {
+    if (phase !== 'submitted') return;
+    navigation.replace('WorksheetResult', { homeworkId, justSubmitted: byMe });
+  }, [phase, byMe, homeworkId, navigation]);
 
   // Контроль выхода: учитель видит «вне приложения» и сколько раз выходил
   useWorksheetPresence(homeworkId, phase === 'test' && !!session?.test.exitControl);
@@ -406,49 +383,12 @@ export function WorksheetScreen({ navigation, route }: Props) {
     );
   }
   if (phase === 'submitted' || !view) {
+    // Сдан — дальше экран результата (эффект выше)
     return (
       <View style={[st.screen, { backgroundColor: colors.background }]}>
         {header}
-        <View style={st.center}>
-          <CheckCircle2 size={48} color={colors.success} />
-          <Text variant="h3" align="center">
-            {result && !result.already ? 'Тест сдан' : timeUpText(session?.test.mode ?? 'homework')}
-          </Text>
-          {result?.score != null ? (
-            <Text variant="display" align="center">
-              {`${result.score} %`}
-            </Text>
-          ) : null}
-          <Text color="secondary" align="center">
-            {result?.reveal === 'none' || result?.score == null
-              ? 'Ответы у учителя. Итоги покажут после срока.'
-              : 'Ответы у учителя.'}
-          </Text>
-          {result && result.diamonds > 0 ? (
-            <Text variant="label" align="center" style={{ color: colors.primary }}>
-              {`+${result.diamonds} алмазов за сдачу в срок`}
-            </Text>
-          ) : null}
-          {result?.retake ? (
-            <Button
-              title="Пройти ещё раз"
-              variant="secondary"
-              loading={retaking}
-              onPress={() => {
-                retake().catch(() => undefined);
-              }}
-            />
-          ) : null}
-          <Button
-            title="Готово"
-            onPress={() => {
-              useHomeworkStore
-                .getState()
-                .load()
-                .catch(() => undefined);
-              navigation.goBack();
-            }}
-          />
+        <View style={st.pad}>
+          <SkeletonCard />
         </View>
       </View>
     );

@@ -1,6 +1,11 @@
 /** Тест с пропусками у ученика (plan/new/test_builder.md, этап 4): api/progress.js?action=worksheet-* */
 import { callProgressApiResult, type TeacherApiReason } from './core';
-import type { WorksheetAnswers, WorksheetSession, WorksheetSubmitResult } from '../worksheet';
+import type {
+  WorksheetAnswers,
+  WorksheetResult,
+  WorksheetSession,
+  WorksheetSubmitResult,
+} from '../worksheet';
 
 /** closed — урок кончился / учитель закрыл, а тест не начат; остальное — сеть, 404 и т. п. */
 export type WorksheetFail = { ok: false; reason: 'closed' | TeacherApiReason; status: number };
@@ -72,5 +77,16 @@ export const worksheetApi = {
       status: res.status,
       reason: res.status === 409 && res.error === 'closed' ? 'closed' : res.reason,
     };
+  },
+
+  /** Результат и разбор (Tests 19). not_submitted — тест ещё не сдан */
+  async loadWorksheetResult(
+    homeworkId: string
+  ): Promise<{ ok: true; result: WorksheetResult } | WorksheetFail> {
+    const res = await callProgressApiResult<WorksheetResult>('worksheet-result', {
+      params: { homeworkId },
+    });
+    if (res.ok) return { ok: true, result: res.data };
+    return { ok: false, status: res.status, reason: res.reason };
   },
 };
