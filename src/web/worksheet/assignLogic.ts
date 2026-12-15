@@ -3,7 +3,7 @@
  * Те же пределы, что у сервера (api/_worksheet/settings.js). Чистые функции — проверяются тестами.
  */
 import { pluralize } from '@/utils';
-import type { AssignInput, IssueMode, Reveal } from '../data/worksheet';
+import type { AssignInput, IssueMode, Reveal, WorksheetIssue } from '../data/worksheet';
 import { TIME_LIMIT_MAX, TIME_LIMIT_MIN } from './model';
 
 export type AssignForm = {
@@ -40,36 +40,108 @@ export const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 /** Что мешает выдать, или null */
 export function assignProblem(
   f: AssignForm,
-  ctx: { students: number; errors: number; now: Date }
+  ctx: {
+    /** Учеников в группе; null — групп несколько, считает сервер */
+    students: number | null;
+    errors: number;
+    now: Date;
+    groups?: number;
+    /** Сроки групп (Tests 26), если групп несколько */
+    dues?: Date[];
+  }
 ): string | null {
+  const groups = ctx.groups ?? 1;
   if (ctx.errors > 0) return 'Сначала исправь ошибки в тесте';
+  if (groups === 0) return 'Выбери группу';
+  if (groups > MAX_GROUPS) return `Не больше ${MAX_GROUPS} групп за раз`;
+  if (f.mode === 'live' && groups > 1) return 'На уроке тест пишет одна группа — выбери одну';
   if (ctx.students === 0) return 'В курсе пока нет учеников';
-  if (!f.pickAll && f.picked.length === 0) return 'Отметь хотя бы одного ученика';
+  if (groups === 1 && !f.pickAll && f.picked.length === 0) {
+    return 'Отметь хотя бы одного ученика';
+  }
   if ((f.mode === 'live' || f.timed) && f.minutes === null) {
     return `Время на тест — от ${TIME_LIMIT_MIN} до ${TIME_LIMIT_MAX} минут`;
   }
-  if (f.mode === 'homework' && f.due.getTime() <= ctx.now.getTime()) {
-    return 'Срок уже прошёл — выбери другой';
+  if (f.mode === 'homework') {
+    const dues = ctx.dues?.length ? ctx.dues : [f.due];
+    if (dues.some((d) => d.getTime() <= ctx.now.getTime())) {
+      return 'Срок уже прошёл — выбери другой';
+    }
   }
   return null;
 }
 
-export function toAssignInput(worksheetId: string, f: AssignForm): AssignInput {
+/** Сколько групп можно выдать за раз (как у сервера, MAX_GROUPS в worksheet/teacher.js) */
+export const MAX_GROUPS = 10;
+
+/** С какими группами открыть страницу: ?courseId=, иначе курс теста, иначе единственный курс */
+export function initialGroups(
+  queryCourseId: string | null,
+  worksheetCourseId: string | null,
+  courseIds: string[]
+): string[] {
+  for (const id of [queryCourseId, worksheetCourseId]) {
+    if (id && courseIds.includes(id)) return [id];
+  }
+  return courseIds.length === 1 ? [courseIds[0]] : [];
+}
+
+/** Группы, которые уже писали тест, кроме выбранных: «у них могли остаться ответы» */
+export function earlierGroups(issues: WorksheetIssue[] | undefined, selected: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const i of issues ?? []) {
+    if (i.status === 'canceled' || !i.courseId || selected.includes(i.courseId)) continue;
+    if (seen.has(i.courseId)) continue;
+    seen.add(i.courseId);
+    out.push(i.courseTitle ?? 'другая группа');
+  }
+  return out;
+}
+
+/**
+ * Одна группа — courseId (+ ученики на выбор); несколько — groups, у каждой свой срок
+ * (dues[courseId], иначе общий).
+ */
+export function toAssignInput(
+  worksheetId: string,
+  f: AssignForm,
+  groups: string[] = [],
+  dues: Record<string, Date> = {}
+): AssignInput {
   const timeLimitMin = f.mode === 'live' || f.timed ? f.minutes : null;
-  return {
+  const common = {
     worksheetId,
     mode: f.mode,
-    ...(f.mode === 'homework' ? { dueAt: f.due.toISOString() } : {}),
     timeLimitMin,
     variants: f.variants,
     reveal: f.reveal,
     retake: f.retake,
     exitControl: f.exitControl,
+  };
+  if (groups.length > 1) {
+    return {
+      ...common,
+      userIds: null,
+      groups: groups.map((courseId) => ({
+        courseId,
+        ...(f.mode === 'homework' ? { dueAt: (dues[courseId] ?? f.due).toISOString() } : {}),
+      })),
+    };
+  }
+  return {
+    ...common,
+    ...(groups[0] ? { courseId: groups[0] } : {}),
+    ...(f.mode === 'homework' ? { dueAt: f.due.toISOString() } : {}),
     userIds: f.pickAll ? null : f.picked,
   };
 }
 
-export function assignButtonText(mode: IssueMode, students: number): string {
+/** students — сколько учеников в одной группе; при нескольких группах — их число */
+export function assignButtonText(mode: IssueMode, students: number, groups = 1): string {
+  if (groups > 1) {
+    return `Выдать ${groups} ${pluralize(groups, 'группе', 'группам', 'группам')}`;
+  }
   const who = `${students} ${pluralize(students, 'ученику', 'ученикам', 'ученикам')}`;
   return mode === 'live' ? `Начать тест · ${who}` : `Выдать ${who}`;
 }

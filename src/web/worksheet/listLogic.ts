@@ -79,21 +79,86 @@ export function issueText(issue: WorksheetIssue | null): string | null {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export function filterRows(
-  rows: WorksheetRow[],
-  f: { query: string; status: StatusFilter; courseId: string | null }
-): WorksheetRow[] {
+export type ListFilter = {
+  query: string;
+  status: StatusFilter;
+  courseId: string | null;
+  /** Метка (Tests 25); null — любые */
+  tag?: string | null;
+};
+
+/** Тест «относится» к курсу: создан в нём или выдан ему */
+export function inCourse(r: WorksheetRow, courseId: string): boolean {
+  return r.courseId === courseId || (r.groups ?? []).some((g) => g.courseId === courseId);
+}
+
+export function filterRows(rows: WorksheetRow[], f: ListFilter): WorksheetRow[] {
   const q = f.query.trim().toLowerCase();
+  const tag = f.tag?.toLowerCase() ?? null;
   return rows.filter((r) => {
-    if (f.courseId && r.courseId !== f.courseId) return false;
+    if (f.courseId && !inCourse(r, f.courseId)) return false;
+    if (tag && !(r.tags ?? []).some((t) => t.toLowerCase() === tag)) return false;
     const draft = rowStatus(r.issue) === 'draft';
     if (f.status === 'draft' && !draft) return false;
     if (f.status === 'issued' && draft) return false;
-    if (q && !r.title.toLowerCase().includes(q) && !r.courseTitle.toLowerCase().includes(q)) {
-      return false;
+    if (q) {
+      const hay = [r.title, r.courseTitle ?? '', ...(r.tags ?? [])].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
     }
     return true;
   });
+}
+
+/** Все метки тестов по частоте (для фишек-фильтров) */
+export function allTags(rows: WorksheetRow[]): string[] {
+  const count = new Map<string, { tag: string; n: number }>();
+  for (const r of rows) {
+    for (const t of r.tags ?? []) {
+      const key = t.toLowerCase();
+      const cur = count.get(key);
+      count.set(key, { tag: cur?.tag ?? t, n: (cur?.n ?? 0) + 1 });
+    }
+  }
+  return [...count.values()]
+    .sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag))
+    .map((x) => x.tag);
+}
+
+/** Курсы списка для фишек: где создан и куда выдан */
+export function rowCourses(rows: WorksheetRow[]): { id: string; title: string }[] {
+  const seen = new Map<string, string>();
+  for (const r of rows) {
+    if (r.courseId && r.courseTitle) seen.set(r.courseId, r.courseTitle);
+    for (const g of r.groups ?? [])
+      if (g.courseId && g.courseTitle) seen.set(g.courseId, g.courseTitle);
+  }
+  return [...seen].map(([id, title]) => ({ id, title }));
+}
+
+/** Коротко о выдаче одной группе: «78 %» / «идёт» / «урок идёт» / «сдали 0» */
+export function groupState(g: WorksheetIssue): string {
+  if (g.status === 'running') return g.mode === 'live' ? 'урок идёт' : 'идёт';
+  if (g.avgScore !== null && g.submitted > 0) return `${g.avgScore} %`;
+  return `сдали ${g.submitted} из ${g.assigned}`;
+}
+
+/** «Выдан: A2 · 78 %, B1 · идёт» — по последней выдаче в каждой группе; не выдавали — null */
+export function groupsText(groups: WorksheetIssue[], max = 3): string | null {
+  const shown = groups.filter((g) => g.status !== 'canceled');
+  if (shown.length === 0) return null;
+  const parts = shown.slice(0, max).map((g) => `${g.courseTitle ?? 'курс'} · ${groupState(g)}`);
+  const rest = shown.length - max;
+  return `Выдан: ${parts.join(', ')}${rest > 0 ? ` и ещё ${rest}` : ''}`;
+}
+
+export const TAG_LIMITS = { count: 8, length: 24 };
+
+/** Метка из поля ввода: как на сервере (cleanTags) — без пустых, длинных и повторов */
+export function addTag(tags: string[], raw: string): string[] {
+  const tag = raw.replace(/\s+/g, ' ').trim().slice(0, TAG_LIMITS.length);
+  if (!tag || tags.length >= TAG_LIMITS.count) return tags;
+  if (tags.some((t) => t.toLowerCase() === tag.toLowerCase())) return tags;
+  return [...tags, tag];
 }
 
 /** Куда ведёт строка: урок идёт — монитор, выданный — итоги, черновик — редактор */

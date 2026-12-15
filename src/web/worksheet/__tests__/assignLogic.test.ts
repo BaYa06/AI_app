@@ -1,6 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   assignButtonText,
+  earlierGroups,
+  initialGroups,
   assignErrorText,
   assignProblem,
   assignSummary,
@@ -84,5 +86,64 @@ describe('assign logic (Tests 12)', () => {
     ).toEqual(['Задание: каждый проходит, когда удобно', 'Время не ограничено', 'Всем вариант A']);
     expect(assignErrorText('dueAt')).toMatch(/полгода/);
     expect(assignErrorText('x')).toBeNull();
+  });
+});
+
+describe('несколько групп (Tests 26)', () => {
+  const today = new Date('2026-12-15T10:00:00Z');
+  const soon = new Date('2026-12-18T10:00:00Z');
+
+  it('группы при открытии: ?courseId=, курс теста, единственный курс', () => {
+    expect(initialGroups('c2', 'c1', ['c1', 'c2'])).toEqual(['c2']);
+    expect(initialGroups('чужой', 'c1', ['c1', 'c2'])).toEqual(['c1']);
+    expect(initialGroups(null, null, ['c1'])).toEqual(['c1']);
+    expect(initialGroups(null, null, ['c1', 'c2'])).toEqual([]);
+  });
+
+  it('несколько групп — groups со своими сроками, без учеников', () => {
+    const f = form({ mode: 'homework', due: soon, pickAll: false, picked: ['s1'] });
+    const other = new Date('2026-12-20T10:00:00Z');
+    const input = toAssignInput('w1', f, ['c1', 'c2'], { c2: other });
+    expect(input.userIds).toBeNull();
+    expect(input.courseId).toBeUndefined();
+    expect(input.groups).toEqual([
+      { courseId: 'c1', dueAt: soon.toISOString() },
+      { courseId: 'c2', dueAt: other.toISOString() },
+    ]);
+  });
+
+  it('одна группа — courseId и ученики', () => {
+    const input = toAssignInput('w1', form({ pickAll: false, picked: ['s1'] }), ['c1']);
+    expect(input.courseId).toBe('c1');
+    expect(input.groups).toBeUndefined();
+    expect(input.userIds).toEqual(['s1']);
+  });
+
+  it('проверки групп', () => {
+    const hw = form({ mode: 'homework', due: soon });
+    expect(assignProblem(hw, { students: null, errors: 0, now: today, groups: 0 })).toBe(
+      'Выбери группу'
+    );
+    expect(assignProblem(form(), { students: null, errors: 0, now: today, groups: 2 })).toMatch(
+      /одна группа/
+    );
+    expect(
+      assignProblem(hw, { students: null, errors: 0, now: today, groups: 2, dues: [soon, soon] })
+    ).toBeNull();
+    expect(
+      assignProblem(hw, { students: null, errors: 0, now: today, groups: 2, dues: [soon, today] })
+    ).toMatch(/Срок уже прошёл/);
+  });
+
+  it('кнопка и прежние группы', () => {
+    expect(assignButtonText('homework', 0, 3)).toBe('Выдать 3 группам');
+    const issue = (courseId: string, courseTitle: string, status = 'closed') =>
+      ({ courseId, courseTitle, status }) as never;
+    expect(
+      earlierGroups(
+        [issue('c1', 'A2'), issue('c2', 'B1'), issue('c2', 'B1'), issue('c3', 'C1', 'canceled')],
+        ['c1']
+      )
+    ).toEqual(['B1']);
   });
 });

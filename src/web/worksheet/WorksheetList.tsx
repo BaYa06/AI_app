@@ -1,11 +1,12 @@
 /**
  * Список тестов (plan/new/test_builder.md, Tests 8; макет T1): поиск, фильтр «черновики / выданные»,
- * курс (на общей странице), строки со статусом и итогом последней выдачи, меню строки.
- * Один компонент для страницы «Тесты» и вкладки «Тесты» курса.
+ * курс и метки (на общей странице), строки со статусом, итогом последней выдачи и группами, куда
+ * тест выдавали («Мои тесты», Tests 25), меню строки. Один компонент для страницы «Тесты» и вкладки
+ * «Тесты» курса (там — тесты, созданные в курсе или выданные ему).
  */
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Copy, MoreHorizontal, NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import { Copy, MoreHorizontal, NotebookPen, Pencil, Plus, Send, Trash2 } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -26,8 +27,11 @@ import { useShowMore } from '../ui/useShowMore';
 import { useSingleFlight } from '../ui/useSingleFlight';
 import {
   STATUS_FILTERS,
+  allTags,
   filterRows,
+  groupsText,
   issueText,
+  rowCourses,
   rowStatus,
   rowTarget,
   statusBadge,
@@ -39,11 +43,17 @@ export function newWorksheetPath(courseId?: string | null): string {
   return courseId ? `/worksheets/new?courseId=${courseId}` : '/worksheets/new';
 }
 
+/** «Выдать»: с курсом — он сразу выбран на странице выдачи */
+export function assignPath(worksheetId: string, courseId?: string | null): string {
+  return `/worksheets/${worksheetId}/assign${courseId ? `?courseId=${courseId}` : ''}`;
+}
+
 export function WorksheetList({ courseId }: { courseId?: string }) {
   const list = useLoad(() => WorksheetData.list(courseId), [courseId ?? '']);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [course, setCourse] = useState<string | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
   const [menu, setMenu] = useState<WorksheetRow | null>(null);
   const [deleting, setDeleting] = useState<WorksheetRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,14 +61,11 @@ export function WorksheetList({ courseId }: { courseId?: string }) {
   const once = useSingleFlight();
 
   const rows = useMemo(() => list.data ?? [], [list.data]);
-  const courses = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const r of rows) seen.set(r.courseId, r.courseTitle);
-    return [...seen].map(([id, title]) => ({ id, title }));
-  }, [rows]);
+  const courses = useMemo(() => rowCourses(rows), [rows]);
+  const tags = useMemo(() => allTags(rows), [rows]);
   const shown = useMemo(
-    () => filterRows(rows, { query, status, courseId: course }),
-    [rows, query, status, course]
+    () => filterRows(rows, { query, status, courseId: course, tag }),
+    [rows, query, status, course, tag]
   );
   const more = useShowMore(shown.length);
 
@@ -128,6 +135,19 @@ export function WorksheetList({ courseId }: { courseId?: string }) {
           />
         ))}
       </View>
+      {tags.length > 0 ? (
+        <View style={styles.filters}>
+          <Chip label="Все метки" selected={tag === null} onPress={() => setTag(null)} />
+          {tags.map((t) => (
+            <Chip
+              key={t}
+              label={t}
+              selected={tag === t}
+              onPress={() => setTag(tag === t ? null : t)}
+            />
+          ))}
+        </View>
+      ) : null}
       {!courseId && courses.length > 1 ? (
         <View style={styles.filters}>
           <Chip label="Все курсы" selected={course === null} onPress={() => setCourse(null)} />
@@ -154,6 +174,7 @@ export function WorksheetList({ courseId }: { courseId?: string }) {
               row={row}
               first={i === 0}
               showCourse={!courseId}
+              courseId={courseId}
               onMenu={() => setMenu(row)}
             />
           ))}
@@ -179,6 +200,17 @@ export function WorksheetList({ courseId }: { courseId?: string }) {
               const id = menu?.id;
               setMenu(null);
               if (id) navigate(`/worksheets/${id}`);
+            }}
+          />
+          <Button
+            variant="quiet"
+            tone="secondary"
+            icon={Send}
+            title={courseId ? 'Выдать этому курсу' : 'Выдать группам'}
+            onPress={() => {
+              const id = menu?.id;
+              setMenu(null);
+              if (id) navigate(assignPath(id, courseId));
             }}
           />
           <Button
@@ -227,16 +259,22 @@ function Row({
   row,
   first,
   showCourse,
+  courseId,
   onMenu,
 }: {
   row: WorksheetRow;
   first: boolean;
   showCourse: boolean;
+  courseId?: string;
   onMenu: () => void;
 }) {
   const colors = useThemeColors();
   const badge = statusBadge(rowStatus(row.issue));
   const meta = [summaryText(row.summary), issueText(row.issue)].filter(Boolean).join(' · ');
+  // На общей странице — все группы; в курсе — остальные группы, если тест выдавали ещё кому-то
+  const groups = groupsText(
+    courseId ? row.groups.filter((g) => g.courseId !== courseId) : row.groups
+  );
   return (
     <View style={[styles.row, !first && { borderTopWidth: 1, borderTopColor: colors.border }]}>
       <Pressable
@@ -251,15 +289,24 @@ function Row({
         <View style={{ flex: 1, gap: spacing.xxs }}>
           <Text variant="body" numberOfLines={1}>
             {row.title}
-            {showCourse ? (
+            {row.tags.length > 0 ? (
               <Text variant="body" color="secondary">
-                {` · ${row.courseTitle}`}
+                {` · ${row.tags.join(', ')}`}
               </Text>
             ) : null}
           </Text>
           <Text variant="caption" color="secondary" numberOfLines={1}>
             {meta}
           </Text>
+          {groups ? (
+            <Text variant="caption" color="secondary" numberOfLines={1}>
+              {courseId ? groups.replace(/^Выдан:/, 'Ещё выдан:') : groups}
+            </Text>
+          ) : showCourse && !row.issue ? (
+            <Text variant="caption" color="secondary" numberOfLines={1}>
+              {row.courseTitle ? `Создан в курсе ${row.courseTitle}` : 'Ещё не выдавали'}
+            </Text>
+          ) : null}
         </View>
         <View style={{ alignSelf: 'center' }}>
           <Badge label={badge.label} tone={badge.tone} />
@@ -304,4 +351,106 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.s,
   },
   more: { justifyContent: 'center', paddingRight: spacing.xs },
+  pick: { gap: spacing.xxs, paddingVertical: spacing.s, paddingHorizontal: spacing.xs },
 });
+
+/**
+ * «Выдать из моих тестов» во вкладке курса (Tests 25): выбрать тест из библиотеки → страница выдачи,
+ * где этот курс уже выбран.
+ */
+export function IssueFromLibraryButton({ courseId }: { courseId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="s"
+        icon={Send}
+        title="Выдать из моих тестов"
+        onPress={() => setOpen(true)}
+      />
+      {open ? <PickWorksheetDialog courseId={courseId} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function PickWorksheetDialog({ courseId, onClose }: { courseId: string; onClose: () => void }) {
+  const colors = useThemeColors();
+  const list = useLoad(() => WorksheetData.list(), []);
+  const [query, setQuery] = useState('');
+  const rows = useMemo(
+    () =>
+      filterRows(list.data ?? [], { query, status: 'all', courseId: null }).filter(
+        (r) => (r.summary?.gaps ?? 0) > 0
+      ),
+    [list.data, query]
+  );
+  return (
+    <Dialog visible onClose={onClose} title="Какой тест выдать?">
+      <View style={{ paddingHorizontal: spacing.m, paddingBottom: spacing.m, gap: spacing.s }}>
+        <TextField
+          variant="search"
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Название или метка"
+          accessibilityLabel="Найти тест"
+          autoFocus
+        />
+        {list.error && !list.data ? (
+          <Text variant="bodySmall" color="error">
+            {describeApiError(list.error)}
+          </Text>
+        ) : !list.data ? (
+          <Text variant="body" color="secondary">
+            Загружаю тесты…
+          </Text>
+        ) : rows.length === 0 ? (
+          <Text variant="body" color="secondary">
+            {query
+              ? 'Ничего не нашлось.'
+              : 'Пока нет готовых тестов. Создай первый — «Новый тест».'}
+          </Text>
+        ) : (
+          <View style={{ maxHeight: 420, overflow: 'scroll' as 'hidden' }}>
+            {rows.map((r, i) => {
+              const done = r.groups.find((g) => g.courseId === courseId);
+              return (
+                <Pressable
+                  key={r.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Выдать тест ${r.title}`}
+                  onPress={() => {
+                    onClose();
+                    navigate(assignPath(r.id, courseId));
+                  }}
+                  style={(state) => [
+                    styles.pick,
+                    i > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
+                    (state as { hovered?: boolean }).hovered && {
+                      backgroundColor: colors.surfaceMuted,
+                    },
+                  ]}
+                >
+                  <Text variant="body" numberOfLines={1}>
+                    {r.title}
+                    {r.tags.length ? (
+                      <Text variant="body" color="secondary">{` · ${r.tags.join(', ')}`}</Text>
+                    ) : null}
+                  </Text>
+                  <Text variant="caption" color="secondary" numberOfLines={1}>
+                    {[
+                      summaryText(r.summary),
+                      done ? 'этой группе уже выдавали' : groupsText(r.groups),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    </Dialog>
+  );
+}

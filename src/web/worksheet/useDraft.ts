@@ -20,9 +20,14 @@ export const MAX_TITLE = 80;
 export function useDraft(initial: Worksheet) {
   const [content, setContentState] = useState<Content>(initial.content);
   const [title, setTitleState] = useState(initial.title);
+  const [tags, setTagsState] = useState<string[]>(initial.tags ?? []);
   const [state, setState] = useState<SaveState>('saved');
 
-  const latest = useRef({ content: initial.content, title: initial.title });
+  const latest = useRef({
+    content: initial.content,
+    title: initial.title,
+    tags: initial.tags ?? [],
+  });
   const version = useRef(initial.version);
   const seq = useRef(0); // номер последней правки
   const savedSeq = useRef(0); // номер правки, которая точно на сервере
@@ -40,7 +45,7 @@ export function useDraft(initial: Worksheet) {
     if (seq.current === savedSeq.current) return Promise.resolve();
 
     const sent = seq.current;
-    const { content: c, title: t } = latest.current;
+    const { content: c, title: t, tags: tg } = latest.current;
     const cleanTitle = t.trim().slice(0, MAX_TITLE);
     setState('saving');
     const run = (async () => {
@@ -49,6 +54,7 @@ export function useDraft(initial: Worksheet) {
           id: initial.id,
           version: version.current,
           content: c,
+          tags: tg,
           ...(cleanTitle ? { title: cleanTitle } : {}),
         });
         version.current = res.version;
@@ -105,6 +111,16 @@ export function useDraft(initial: Worksheet) {
     [touch]
   );
 
+  /** Метки (Tests 25) уходят на сервер вместе с документом */
+  const setTags = useCallback(
+    (next: string[]) => {
+      latest.current = { ...latest.current, tags: next };
+      setTagsState(next);
+      touch();
+    },
+    [touch]
+  );
+
   // Несохранённое: вопрос браузера при закрытии вкладки; переход внутри кабинета — сохраняем и уходим
   const unsaved = state === 'dirty' || state === 'saving' || state === 'error';
   useEffect(() => {
@@ -134,5 +150,5 @@ export function useDraft(initial: Worksheet) {
 
   const errors = useMemo(() => validate(content), [content]);
 
-  return { content, title, setContent, setTitle, state, errors, flush, version };
+  return { content, title, tags, setContent, setTitle, setTags, state, errors, flush, version };
 }

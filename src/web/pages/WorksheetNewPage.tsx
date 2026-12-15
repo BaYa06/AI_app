@@ -25,6 +25,7 @@ import { PageHeader, SectionLabel } from '../ui/kit';
 import { parseMarkup, stats, type Lang } from '../worksheet/model';
 import { MARKUP_EXAMPLE, MarkupHelp } from '../worksheet/MarkupHelp';
 import { SentenceText } from '../worksheet/SentenceText';
+import { TagsEditor } from '../worksheet/TagsEditor';
 import { summaryText } from '../worksheet/listLogic';
 import { PhotoImport } from '../worksheet/PhotoImport';
 import {
@@ -63,6 +64,7 @@ export function WorksheetNewPage() {
   const query = useQuery();
   const [courseId, setCourseId] = useState<string | null>(query.get('courseId'));
   const [title, setTitle] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [lang, setLang] = useState<Lang>(savedLang);
   const [start, setStart] = useState<Start>('paste');
   const [markup, setMarkup] = useState('');
@@ -98,28 +100,26 @@ export function WorksheetNewPage() {
       <LoadingPage />
     );
   }
-  const course =
-    courses.find((c) => c.id === courseId) ?? (courses.length === 1 ? courses[0] : null);
+  // Курс необязателен (Tests 25): тест живёт в «Моих тестах», курс — только «где создан»
+  const course = courses.find((c) => c.id === courseId) ?? null;
   const back = course
     ? { label: course.title, path: `/courses/${course.id}?tab=worksheets` }
-    : { label: 'Тесты', path: '/worksheets' };
+    : { label: 'Мои тесты', path: '/worksheets' };
 
   const autoTitle =
     start === 'photo' ? photo?.title?.trim() || '' : parsed.exercises[0]?.title?.trim() || '';
   const finalTitle = (title.trim() || (start !== 'scratch' ? autoTitle : '')).slice(0, MAX_TITLE);
-  const problem = !course
-    ? 'Выбери курс'
-    : !finalTitle
-      ? 'Напиши название теста'
-      : start === 'photo' && !photo
-        ? 'Добавь фото листа и нажми «Распознать»'
-        : start === 'paste' && parsedStats.gaps === 0
-          ? 'Вставь текст с пропусками в квадратных или фигурных скобках'
-          : null;
+  const problem = !finalTitle
+    ? 'Напиши название теста'
+    : start === 'photo' && !photo
+      ? 'Добавь фото листа и нажми «Распознать»'
+      : start === 'paste' && parsedStats.gaps === 0
+        ? 'Вставь текст с пропусками в квадратных или фигурных скобках'
+        : null;
 
   const create = () =>
     once(async () => {
-      if (problem || !course) return;
+      if (problem) return;
       setSaving(true);
       setError(null);
       try {
@@ -129,8 +129,9 @@ export function WorksheetNewPage() {
       }
       try {
         const out = await WorksheetData.create({
-          courseId: course.id,
+          courseId: course?.id ?? null,
           title: finalTitle,
+          tags,
           lang,
           ...(start === 'photo'
             ? { exercises: photoExercises, source: 'photo' as const }
@@ -168,10 +169,23 @@ export function WorksheetNewPage() {
             />
           </View>
 
-          {courses.length > 1 ? (
+          <View style={{ gap: spacing.s }}>
+            <SectionLabel>Метки</SectionLabel>
+            <TagsEditor tags={tags} onChange={setTags} />
+            <Text variant="caption" color="secondary">
+              Необязательно. Например, уровень и тема: по ним тест легко найти в «Моих тестах».
+            </Text>
+          </View>
+
+          {courses.length > 0 ? (
             <View style={{ gap: spacing.s }}>
               <SectionLabel>Курс</SectionLabel>
               <View style={styles.chips}>
+                <Chip
+                  label="Без курса"
+                  selected={course === null}
+                  onPress={() => setCourseId(null)}
+                />
                 {courses.map((c) => (
                   <Chip
                     key={c.id}
@@ -181,6 +195,9 @@ export function WorksheetNewPage() {
                   />
                 ))}
               </View>
+              <Text variant="caption" color="secondary">
+                Тест можно выдать любой группе — курс здесь только для порядка.
+              </Text>
             </View>
           ) : null}
 

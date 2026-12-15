@@ -75,6 +75,9 @@ export type WorksheetSummary = {
 /** Одна выдача теста (homework kind = 'worksheet') */
 export type WorksheetIssue = {
   homeworkId: string;
+  /** Кому выдан (Tests 24): тест выдают разным группам */
+  courseId: string | null;
+  courseTitle: string | null;
   mode: IssueMode;
   status: IssueStatus;
   dueAt: string;
@@ -87,20 +90,25 @@ export type WorksheetIssue = {
 export type WorksheetRow = {
   id: string;
   title: string;
-  courseId: string;
-  courseTitle: string;
+  /** Курс, где тест создан; null — тест без курса («Мои тесты», Tests 24) */
+  courseId: string | null;
+  courseTitle: string | null;
+  tags: string[];
   summary: WorksheetSummary | null;
   source: 'manual' | 'paste' | 'photo';
   createdAt: string;
   updatedAt: string;
-  /** Последняя неотменённая выдача; null — черновик */
+  /** Последняя неотменённая выдача (в курсе списка, если он задан); null — черновик */
   issue: WorksheetIssue | null;
+  /** Последняя выдача в каждом курсе, свежие первыми */
+  groups: WorksheetIssue[];
 };
 
 export type Worksheet = {
   id: string;
-  courseId: string;
+  courseId: string | null;
   title: string;
+  tags: string[];
   content: Content;
   version: number;
   source: string;
@@ -119,9 +127,16 @@ export type AssignInput = {
   reveal: Reveal;
   retake: boolean;
   exitControl: boolean;
-  /** null — все ученики курса */
+  /** null — все ученики курса; только при одной группе */
   userIds: string[] | null;
+  /** Кому выдать, если групп нет: курс (по умолчанию — курс теста) */
+  courseId?: string;
+  /** Несколько групп сразу (Tests 26): у каждой свои срок и вариант поверх общих настроек */
+  groups?: AssignGroup[];
 };
+
+export type AssignGroup = { courseId: string; dueAt?: string; variants?: string };
+export type AssignedIssue = { id: string; courseId: string; mode: IssueMode; dueAt: string };
 
 export type StudentStatus = 'not_started' | 'writing' | 'submitted';
 
@@ -237,8 +252,9 @@ export const WorksheetData = {
   },
 
   create(input: {
-    courseId: string;
+    courseId: string | null;
     title: string;
+    tags?: string[];
     lang: Lang;
     markup?: string | null;
     exercises?: Exercise[];
@@ -292,6 +308,7 @@ export const WorksheetData = {
     version: number;
     content: Content;
     title?: string;
+    tags?: string[];
   }): Promise<{ version: number; updatedAt: string; errors: ValidationError[] }> {
     const fake = preview();
     if (fake) return fake.save(input);
@@ -324,14 +341,15 @@ export const WorksheetData = {
     return call('worksheet-copy-variant', { method: 'POST', body: { id, version, from } });
   },
 
-  async assign(input: AssignInput): Promise<{ id: string; mode: IssueMode; dueAt: string }> {
+  /** Выдать: одной группе или нескольким (groups) — по выдаче на группу */
+  async assign(input: AssignInput): Promise<AssignedIssue[]> {
     const fake = preview();
-    if (fake) return fake.assign(input);
-    const data = await call<{ homework: { id: string; mode: IssueMode; dueAt: string } }>(
+    if (fake) return (await fake.assign(input)).homeworks;
+    const data = await call<{ homework: AssignedIssue; homeworks?: AssignedIssue[] }>(
       'worksheet-assign',
       { method: 'POST', body: { ...input } }
     );
-    return data.homework;
+    return data.homeworks ?? [data.homework];
   },
 
   results(homeworkId: string): Promise<WorksheetResults> {

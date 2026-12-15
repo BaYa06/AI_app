@@ -1,20 +1,19 @@
 /**
- * «Тесты» (plan/new/test_builder.md, Tests 8; макет T1): все тесты с пропусками по курсам учителя.
+ * «Мои тесты» (plan/new/test_builder.md, Tests 8, 25; макет T1): все тесты учителя — с курсом и без.
+ * Один тест выдаётся сколько угодно группам; метки помогают найти нужный.
  */
 import React from 'react';
 import { View } from 'react-native';
-import { useCourses } from '../data/CoursesContext';
 import { PageHeader } from '../ui/kit';
 import { NewWorksheetButton, WorksheetList } from '../worksheet/WorksheetList';
 
 export function WorksheetsPage() {
-  const { courses } = useCourses();
   return (
     <View>
       <PageHeader
-        title="Тесты"
-        subtitle="Предложения с пропусками: ученик пишет ответ сам или выбирает из вариантов"
-        actions={courses && courses.length > 0 ? <NewWorksheetButton /> : null}
+        title="Мои тесты"
+        subtitle="Собери тест один раз и выдавай любым группам. Ученик пишет ответ сам или выбирает из вариантов"
+        actions={<NewWorksheetButton />}
       />
       <WorksheetList />
     </View>

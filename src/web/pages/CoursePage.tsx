@@ -24,7 +24,11 @@ import { ExamData } from '../data/exam';
 import { ExamList } from '../exam/ExamList';
 import { NewExamButton } from './ExamsPage';
 import { QuickHistory } from '../exam/QuickHistory';
-import { NewWorksheetButton, WorksheetList } from '../worksheet/WorksheetList';
+import {
+  IssueFromLibraryButton,
+  NewWorksheetButton,
+  WorksheetList,
+} from '../worksheet/WorksheetList';
 import {
   CourseMenuDialog,
   DeleteCourseDialog,
@@ -146,7 +150,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
         <HomeworkTab courseId={courseId} />
       ) : tab === 'worksheets' ? (
         <View style={{ gap: spacing.m }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.s }}>
+            <IssueFromLibraryButton courseId={courseId} />
             <NewWorksheetButton courseId={courseId} />
           </View>
           <WorksheetList courseId={courseId} />

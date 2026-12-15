@@ -80,11 +80,12 @@ const PAST = `# Past Simple
 2. She [didn't call/did not call] me last night. (not call)
 3. We {bought|buyed|boughted} a new car.`;
 
-type Stored = Worksheet & { courseTitle: string };
+type Stored = Worksheet & { courseTitle: string | null };
 type Issue = {
   homeworkId: string;
   worksheetId: string;
   courseId: string;
+  courseTitle: string;
   title: string;
   snapshot: Content;
   settings: Record<string, unknown> & { mode: 'homework' | 'live'; timeLimitMin: number | null };
@@ -152,19 +153,27 @@ const now = Date.now();
 const WS: Stored[] = [];
 const ISSUES: Issue[] = [];
 
+const COURSE_TITLES: Record<string, string> = {
+  c1: 'A2 · вечерняя группа',
+  c2: 'B1 Intermediate, понедельник и среда',
+  c3: 'Новая группа',
+};
+
 function addWorksheet(
   id: string,
-  courseId: string,
-  courseTitle: string,
+  courseId: string | null,
+  courseTitle: string | null,
   title: string,
   content: Content,
-  daysAgo: number
+  daysAgo: number,
+  tags: string[] = []
 ) {
   WS.push({
     id,
     courseId,
     courseTitle,
     title,
+    tags,
     content,
     version: 3,
     source: 'paste',
@@ -174,8 +183,13 @@ function addWorksheet(
   });
 }
 
-addWorksheet('ws1', 'c1', 'A2 · вечерняя группа', 'Perfekt mit haben', build('de', PERFEKT, 2), 1);
-addWorksheet('ws2', 'c1', 'A2 · вечерняя группа', 'Past Simple — проверка', build('en', PAST), 3);
+addWorksheet('ws1', 'c1', 'A2 · вечерняя группа', 'Perfekt mit haben', build('de', PERFEKT, 2), 1, [
+  'A2',
+  'Perfekt',
+]);
+addWorksheet('ws2', 'c1', 'A2 · вечерняя группа', 'Past Simple — проверка', build('en', PAST), 3, [
+  'контрольная',
+]);
 addWorksheet(
   'ws3',
   'c2',
@@ -192,10 +206,17 @@ addWorksheet(
   emptyContent('de'),
   0
 );
+addWorksheet('ws5', null, null, 'Modalverben — шаблон', build('de', PERFEKT), 6, ['A2']);
 
-function addIssue(ws: Stored, mode: 'homework' | 'live', opts: { closed?: boolean }) {
+function addIssue(
+  ws: Stored,
+  mode: 'homework' | 'live',
+  opts: { closed?: boolean; courseId?: string; daysAgo?: number; skill?: number }
+) {
   const ids = ws.content.variants.map((v) => v.id);
-  const issuedAt = mode === 'live' ? now - 6 * 60_000 : now - 4 * 86_400_000;
+  const courseId = opts.courseId ?? (ws.courseId as string);
+  const skill = opts.skill ?? 0;
+  const issuedAt = mode === 'live' ? now - 6 * 60_000 : now - (opts.daysAgo ?? 4) * 86_400_000;
   const dueAt = mode === 'live' ? now + 14 * 60_000 : now - 86_400_000;
   const attempts: FakeAttempt[] = NAMES.map((name, i) => {
     const variant = ids[i % ids.length];
@@ -207,7 +228,12 @@ function addIssue(ws: Stored, mode: 'homework' | 'live', opts: { closed?: boolea
       name,
       variant_id: started ? variant : null,
       answers: started
-        ? fakeAnswers(ws.content, variant, 0.45 + (i % 5) * 0.12, submitted ? 1 : 0.2 + i * 0.07)
+        ? fakeAnswers(
+            ws.content,
+            variant,
+            0.45 + (i % 5) * 0.12 + skill,
+            submitted ? 1 : 0.2 + i * 0.07
+          )
         : {},
       started_at: started ? iso(issuedAt + 20_000 * (i + 1)) : null,
       submitted_at: submitted ? iso(issuedAt + 60_000 * (mode === 'live' ? 3 + i : 8 + i)) : null,
@@ -216,9 +242,10 @@ function addIssue(ws: Stored, mode: 'homework' | 'live', opts: { closed?: boolea
     };
   });
   ISSUES.push({
-    homeworkId: `h-${ws.id}`,
+    homeworkId: `h-${ws.id}${opts.courseId ? `-${opts.courseId}` : ''}`,
     worksheetId: ws.id,
-    courseId: ws.courseId,
+    courseId,
+    courseTitle: COURSE_TITLES[courseId] ?? 'Курс',
     title: ws.title,
     snapshot: JSON.parse(JSON.stringify(ws.content)),
     settings: {
@@ -236,6 +263,7 @@ function addIssue(ws: Stored, mode: 'homework' | 'live', opts: { closed?: boolea
     attempts,
   });
 }
+addIssue(WS[0], 'homework', { closed: true, courseId: 'c2', daysAgo: 9, skill: 0.15 });
 addIssue(WS[0], 'homework', { closed: false });
 addIssue(WS[2], 'live', {});
 
@@ -251,6 +279,8 @@ function issueSummary(i: Issue): WorksheetIssue {
   const scores = done.map((a) => R.scoreAttempt(i.snapshot, a).score as number);
   return {
     homeworkId: i.homeworkId,
+    courseId: i.courseId,
+    courseTitle: i.courseTitle,
     mode: i.settings.mode,
     status: status(i),
     dueAt: i.dueAt,
@@ -302,23 +332,36 @@ function tick(i: Issue) {
 export const PreviewWorksheets = {
   list(courseId?: string): Promise<WorksheetRow[]> {
     return wait(
-      WS.filter((w) => !courseId || w.courseId === courseId)
+      WS.map((w) => {
+        const live = ISSUES.filter((i) => i.worksheetId === w.id && !i.canceledAt);
+        const byCourse = new Map<string, Issue>();
+        for (const i of live) {
+          const prev = byCourse.get(i.courseId);
+          if (!prev || prev.issuedAt < i.issuedAt) byCourse.set(i.courseId, i);
+        }
+        const groups = [...byCourse.values()]
+          .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
+          .map(issueSummary);
+        const s = stats(w.content.variants[0]);
+        return {
+          id: w.id,
+          title: w.title,
+          courseId: w.courseId,
+          courseTitle: w.courseTitle,
+          tags: w.tags,
+          summary: { lang: w.content.lang, variants: w.content.variants.length, ...s },
+          source: 'paste' as const,
+          createdAt: w.createdAt,
+          updatedAt: w.updatedAt,
+          issue: (courseId ? groups.find((g) => g.courseId === courseId) : groups[0]) ?? null,
+          groups,
+        };
+      })
+        .filter(
+          (r) =>
+            !courseId || r.courseId === courseId || r.groups.some((g) => g.courseId === courseId)
+        )
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .map((w) => {
-          const last = ISSUES.filter((i) => i.worksheetId === w.id && !i.canceledAt).pop();
-          const s = stats(w.content.variants[0]);
-          return {
-            id: w.id,
-            title: w.title,
-            courseId: w.courseId,
-            courseTitle: w.courseTitle,
-            summary: { lang: w.content.lang, variants: w.content.variants.length, ...s },
-            source: 'paste' as const,
-            createdAt: w.createdAt,
-            updatedAt: w.updatedAt,
-            issue: last ? issueSummary(last) : null,
-          };
-        })
     );
   },
 
@@ -334,8 +377,9 @@ export const PreviewWorksheets = {
   },
 
   create(input: {
-    courseId: string;
+    courseId: string | null;
     title: string;
+    tags?: string[];
     lang: Lang;
     markup?: string | null;
     exercises?: Content['variants'][number]['exercises'];
@@ -344,7 +388,15 @@ export const PreviewWorksheets = {
     const parsed = input.markup ? parseMarkup(input.markup) : { exercises: [], errors: [] };
     content.variants[0].exercises = input.exercises ?? parsed.exercises;
     const id = nextId('ws');
-    addWorksheet(id, input.courseId, 'Курс', input.title, content, 0);
+    addWorksheet(
+      id,
+      input.courseId,
+      input.courseId ? (COURSE_TITLES[input.courseId] ?? 'Курс') : null,
+      input.title,
+      content,
+      0,
+      input.tags ?? []
+    );
     find(id).version = 1;
     return wait({ worksheet: find(id), markupErrors: parsed.errors });
   },
@@ -415,11 +467,12 @@ export const PreviewWorksheets = {
     );
   },
 
-  save(input: { id: string; version: number; content: Content; title?: string }) {
+  save(input: { id: string; version: number; content: Content; title?: string; tags?: string[] }) {
     const w = find(input.id);
     if (w.version !== input.version) throw new WebApiError('unknown', 409, 'version');
     w.content = JSON.parse(JSON.stringify(input.content));
     if (input.title) w.title = input.title;
+    if (input.tags) w.tags = [...input.tags];
     w.version += 1;
     w.updatedAt = iso(Date.now());
     return wait({ version: w.version, updatedAt: w.updatedAt, errors: validate(w.content) });
@@ -428,7 +481,7 @@ export const PreviewWorksheets = {
   duplicate(id: string): Promise<Worksheet> {
     const w = find(id);
     const copy = nextId('ws');
-    addWorksheet(copy, w.courseId, w.courseTitle, `${w.title} (копия)`, w.content, 0);
+    addWorksheet(copy, w.courseId, w.courseTitle, `${w.title} (копия)`, w.content, 0, w.tags);
     return wait(find(copy));
   },
 
@@ -450,36 +503,50 @@ export const PreviewWorksheets = {
   assign(input: AssignInput) {
     const w = find(input.worksheetId);
     if (validate(w.content).length) throw new WebApiError('unknown', 400, 'content');
-    const parsed = SET.parseAssign(
-      input,
-      w.content.variants.map((v) => v.id)
-    ) as { error?: string; dueAt: Date; settings: Issue['settings'] };
-    if (parsed.error) throw new WebApiError('unknown', 400, parsed.error);
-    const homeworkId = nextId('h');
-    const count = input.userIds ? input.userIds.length : 8;
-    ISSUES.push({
-      homeworkId,
-      worksheetId: w.id,
-      courseId: w.courseId,
-      title: w.title,
-      snapshot: JSON.parse(JSON.stringify(w.content)),
-      settings: parsed.settings,
-      dueAt: parsed.dueAt.toISOString(),
-      issuedAt: iso(Date.now()),
-      canceledAt: null,
-      attempts: NAMES.slice(0, count).map((name, i) => ({
-        id: i < count - 2 ? `n${i}` : null,
-        user_id: `s${i}`,
-        name,
-        variant_id: i < count - 2 ? w.content.variants[i % w.content.variants.length].id : null,
-        answers: {},
-        started_at: i < count - 2 ? iso(Date.now()) : null,
-        submitted_at: null,
-        away_count: 0,
-        away_at: null,
-      })),
+    const groups = input.groups ?? [{ courseId: input.courseId ?? w.courseId ?? '' }];
+    if (!groups[0]?.courseId) throw new WebApiError('unknown', 400, 'courseId');
+    const plans = groups.map((g) => {
+      const parsed = SET.parseAssign(
+        { ...input, ...g },
+        w.content.variants.map((v) => v.id)
+      ) as { error?: string; dueAt: Date; settings: Issue['settings'] };
+      if (parsed.error) throw new WebApiError('unknown', 400, parsed.error);
+      return { courseId: g.courseId, parsed };
     });
-    return wait({ id: homeworkId, mode: parsed.settings.mode, dueAt: parsed.dueAt.toISOString() });
+    const homeworks = plans.map(({ courseId, parsed }) => {
+      const homeworkId = nextId('h');
+      const count = input.userIds ? input.userIds.length : 8;
+      ISSUES.push({
+        homeworkId,
+        worksheetId: w.id,
+        courseId,
+        courseTitle: COURSE_TITLES[courseId] ?? 'Курс',
+        title: w.title,
+        snapshot: JSON.parse(JSON.stringify(w.content)),
+        settings: parsed.settings,
+        dueAt: parsed.dueAt.toISOString(),
+        issuedAt: iso(Date.now()),
+        canceledAt: null,
+        attempts: NAMES.slice(0, count).map((name, i) => ({
+          id: i < count - 2 ? `n${i}` : null,
+          user_id: `s${i}`,
+          name,
+          variant_id: i < count - 2 ? w.content.variants[i % w.content.variants.length].id : null,
+          answers: {},
+          started_at: i < count - 2 ? iso(Date.now()) : null,
+          submitted_at: null,
+          away_count: 0,
+          away_at: null,
+        })),
+      });
+      return {
+        id: homeworkId,
+        courseId,
+        mode: parsed.settings.mode,
+        dueAt: parsed.dueAt.toISOString(),
+      };
+    });
+    return wait({ homework: homeworks[0], homeworks });
   },
 
   results(homeworkId: string): Promise<WorksheetResults> {

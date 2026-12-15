@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { CalendarClock, Check, Presentation } from 'lucide-react-native';
+import { CalendarClock, Check, Copy, Presentation } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { alpha, borderRadius, spacing, typography } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -17,7 +17,7 @@ import { toast } from '@/components/ui/Toast';
 import type { IconComponent } from '@/components/ui/types';
 import { defaultDue, duePresets } from '@/components/teacher/newHomework';
 import { WebApiError, describeApiError } from '../api';
-import { navigate } from '../router';
+import { navigate, useQuery } from '../router';
 import { useCourses } from '../data/CoursesContext';
 import { TeacherData } from '../data/teacher';
 import { WorksheetData, type Worksheet } from '../data/worksheet';
@@ -27,12 +27,15 @@ import { Avatar, PageHeader, SectionLabel } from '../ui/kit';
 import { Banner, ErrorPage, LoadingPage } from '../ui/states';
 import { DueInput } from '../courses/DueInput';
 import { TIME_PRESETS, recommendedMinutes, validate } from '../worksheet/model';
+import { addVariant } from '../worksheet/editorLogic';
 import {
   REVEAL_OPTIONS,
   assignButtonText,
   assignErrorText,
   assignProblem,
   assignSummary,
+  earlierGroups,
+  initialGroups,
   parseMinutes,
   toAssignInput,
   type AssignForm,
@@ -48,9 +51,43 @@ export function WorksheetAssignPage({ worksheetId }: { worksheetId: string }) {
 function AssignForm({ worksheet }: { worksheet: Worksheet }) {
   const colors = useThemeColors();
   const { courses } = useCourses();
-  const course = courses?.find((c) => c.id === worksheet.courseId);
-  const members = useLoad(() => TeacherData.members(worksheet.courseId), [worksheet.courseId]);
-  const schedule = useLoad(() => TeacherData.schedule(worksheet.courseId), [worksheet.courseId]);
+  const query = useQuery();
+  const queryCourseId = query.get('courseId');
+  // Кому: группы (Tests 26). Одна — можно выбрать учеников; несколько — у каждой свой срок
+  const [groups, setGroups] = useState<string[]>(() =>
+    initialGroups(
+      queryCourseId,
+      worksheet.courseId,
+      (courses ?? []).map((c) => c.id)
+    )
+  );
+  const [groupsTouched, setGroupsTouched] = useState(false);
+  useEffect(() => {
+    if (courses && !groupsTouched && groups.length === 0) {
+      setGroups(
+        initialGroups(
+          queryCourseId,
+          worksheet.courseId,
+          courses.map((c) => c.id)
+        )
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courses]);
+  const single = groups.length === 1 ? groups[0] : null;
+  const first = groups[0] ?? null;
+  const courseTitle = (id: string) => courses?.find((c) => c.id === id)?.title ?? 'Группа';
+  const members = useLoad(
+    () => (single ? TeacherData.members(single) : Promise.resolve(null)),
+    [single]
+  );
+  const schedule = useLoad(
+    () => (first ? TeacherData.schedule(first) : Promise.resolve(null)),
+    [first]
+  );
+  const [dues, setDues] = useState<Record<string, Date>>({});
+  const [copying, setCopying] = useState(false);
+  const earlier = earlierGroups(worksheet.issues, groups);
 
   const content = worksheet.content;
   const variantIds = content.variants.map((v) => v.id);
@@ -88,14 +125,46 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedule.data]);
 
-  if (members.error && !members.data) {
+  if (single && members.error && !members.data) {
     return <ErrorPage error={members.error} onRetry={members.reload} />;
   }
-  if (!members.data) return <LoadingPage />;
+  if (!courses || (single && !members.data)) return <LoadingPage />;
 
-  const students = members.data;
+  const students = single ? (members.data ?? []) : [];
   const count = form.pickAll ? students.length : form.picked.length;
-  const problem = assignProblem(form, { students: students.length, errors: errors.length, now });
+  const dueOf = (id: string) => dues[id] ?? form.due;
+  const problem = assignProblem(form, {
+    students: single ? students.length : null,
+    errors: errors.length,
+    now,
+    groups: groups.length,
+    dues: groups.length > 1 ? groups.map(dueOf) : undefined,
+  });
+  const toggleGroup = (id: string) => {
+    setGroupsTouched(true);
+    set({ pickAll: true, picked: [] });
+    setGroups((g) => (g.includes(id) ? g.filter((x) => x !== id) : [...g, id]));
+  };
+
+  // Один вариант, а тест уже писала другая группа: копия варианта → редактор
+  const makeVariantB = () =>
+    once(async () => {
+      const out = addVariant(content, content.variants[0].id);
+      if (!out) return;
+      setCopying(true);
+      try {
+        await WorksheetData.save({
+          id: worksheet.id,
+          version: worksheet.version,
+          content: out.content,
+        });
+        toast.success(`Вариант ${out.variantId} готов — поменяй в нём слова`);
+        navigate(`/worksheets/${worksheet.id}?variant=${out.variantId}`);
+      } catch (e) {
+        setError(describeApiError(e));
+        setCopying(false);
+      }
+    });
   const set = (patch: Partial<AssignForm>) => setForm((f) => ({ ...f, ...patch }));
   const presets = duePresets(now, schedule.data ?? null);
   const showTime = form.mode === 'live' || form.timed;
@@ -106,7 +175,13 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
       setSaving(true);
       setError(null);
       try {
-        const out = await WorksheetData.assign(toAssignInput(worksheet.id, form));
+        const issued = await WorksheetData.assign(toAssignInput(worksheet.id, form, groups, dues));
+        const out = issued[0];
+        if (issued.length > 1) {
+          toast.success(`Тест выдан ${issued.length} группам`);
+          navigate(`/worksheets/${worksheet.id}`, { replace: true });
+          return;
+        }
         toast.success(out.mode === 'live' ? 'Тест начался' : 'Тест выдан');
         navigate(
           `/worksheets/${worksheet.id}/${out.mode === 'live' ? 'live' : 'results'}/${out.id}`,
@@ -123,12 +198,60 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
     <View>
       <PageHeader
         title="Выдать тест"
-        subtitle={[worksheet.title, course?.title].filter(Boolean).join(' · ')}
+        subtitle={[worksheet.title, single ? courseTitle(single) : null]
+          .filter(Boolean)
+          .join(' · ')}
         back={{ label: 'Редактор', path: `/worksheets/${worksheet.id}` }}
       />
       <View style={styles.layout}>
         <View style={styles.main}>
           <Banner text="Тест увидят ученики с последней версией Flashly — им придёт уведомление." />
+
+          <View style={{ gap: spacing.s }}>
+            <SectionLabel>Группы</SectionLabel>
+            {courses.length ? (
+              <View style={styles.chips}>
+                {courses.map((c) => (
+                  <Chip
+                    key={c.id}
+                    label={c.title}
+                    selected={groups.includes(c.id)}
+                    onPress={() => toggleGroup(c.id)}
+                  />
+                ))}
+              </View>
+            ) : (
+              <Text variant="bodySmall" color="secondary">
+                Сначала создай курс — тест выдают группе курса.
+              </Text>
+            )}
+            <Text variant="caption" color="secondary">
+              Можно выбрать несколько: каждая группа получит тест со своим сроком.
+            </Text>
+            {earlier.length ? (
+              <View style={[styles.note, { backgroundColor: alpha(colors.warning, 10) }]}>
+                <Text variant="bodySmall">
+                  {`Этот тест уже писала ${earlier.slice(0, 2).join(', ')}${earlier.length > 2 ? ` и ещё ${earlier.length - 2}` : ''}. Ответы могли дойти до новой группы.`}
+                </Text>
+                {variantIds.length === 1 ? (
+                  <Button
+                    size="s"
+                    variant="secondary"
+                    icon={Copy}
+                    title="Сделать вариант B"
+                    loading={copying}
+                    onPress={() => {
+                      makeVariantB().catch(() => undefined);
+                    }}
+                  />
+                ) : (
+                  <Text variant="caption" color="secondary">
+                    {`В тесте ${variantIds.length} варианта — выдай «поровну» или вариант, который та группа не писала.`}
+                  </Text>
+                )}
+              </View>
+            ) : null}
+          </View>
 
           <View style={{ gap: spacing.s }}>
             <SectionLabel>Как проходят</SectionLabel>
@@ -241,66 +364,94 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
                   set({ due: d });
                 }}
               />
-            </View>
-          ) : null}
-
-          <View style={{ gap: spacing.s }}>
-            <SectionLabel>Кому</SectionLabel>
-            <View style={styles.chips}>
-              <Chip
-                label={`Все ученики · ${students.length}`}
-                selected={form.pickAll}
-                onPress={() => set({ pickAll: true })}
-              />
-              <Chip
-                label="Выбрать"
-                selected={!form.pickAll}
-                onPress={() => set({ pickAll: false })}
-              />
-            </View>
-            {!form.pickAll ? (
-              <Card padding="none">
-                {students.map((m, i) => {
-                  const on = form.picked.includes(m.id);
-                  return (
-                    <Pressable
-                      key={m.id}
-                      role="checkbox"
-                      accessibilityState={{ checked: on }}
-                      accessibilityLabel={m.displayName}
-                      onPress={() =>
-                        set({
-                          picked: on
-                            ? form.picked.filter((id) => id !== m.id)
-                            : [...form.picked, m.id],
-                        })
-                      }
+              {groups.length > 1 ? (
+                <Card padding="none">
+                  {groups.map((id, i) => (
+                    <View
+                      key={id}
                       style={[
-                        styles.studentRow,
+                        styles.dueRow,
                         i > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
                       ]}
                     >
-                      <View
+                      <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
+                        {courseTitle(id)}
+                      </Text>
+                      <DueInput
+                        value={dueOf(id)}
+                        onChange={(d) => setDues((m) => ({ ...m, [id]: d }))}
+                      />
+                    </View>
+                  ))}
+                </Card>
+              ) : null}
+              {groups.length > 1 ? (
+                <Text variant="caption" color="secondary">
+                  Общий срок сверху — для всех групп; строкой ниже можно дать группе свой.
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          {single ? (
+            <View style={{ gap: spacing.s }}>
+              <SectionLabel>Кому</SectionLabel>
+              <View style={styles.chips}>
+                <Chip
+                  label={`Все ученики · ${students.length}`}
+                  selected={form.pickAll}
+                  onPress={() => set({ pickAll: true })}
+                />
+                <Chip
+                  label="Выбрать"
+                  selected={!form.pickAll}
+                  onPress={() => set({ pickAll: false })}
+                />
+              </View>
+              {!form.pickAll ? (
+                <Card padding="none">
+                  {students.map((m, i) => {
+                    const on = form.picked.includes(m.id);
+                    return (
+                      <Pressable
+                        key={m.id}
+                        role="checkbox"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={m.displayName}
+                        onPress={() =>
+                          set({
+                            picked: on
+                              ? form.picked.filter((id) => id !== m.id)
+                              : [...form.picked, m.id],
+                          })
+                        }
                         style={[
-                          styles.box,
-                          {
-                            borderColor: on ? colors.primary : colors.border,
-                            backgroundColor: on ? colors.primary : 'transparent',
-                          },
+                          styles.studentRow,
+                          i > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
                         ]}
                       >
-                        {on ? <Check size={14} color={colors.surface} /> : null}
-                      </View>
-                      <Avatar name={m.displayName} size={28} />
-                      <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
-                        {m.displayName}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </Card>
-            ) : null}
-          </View>
+                        <View
+                          style={[
+                            styles.box,
+                            {
+                              borderColor: on ? colors.primary : colors.border,
+                              backgroundColor: on ? colors.primary : 'transparent',
+                            },
+                          ]}
+                        >
+                          {on ? <Check size={14} color={colors.surface} /> : null}
+                        </View>
+                        <Avatar name={m.displayName} size={28} />
+                        <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
+                          {m.displayName}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </Card>
+              ) : null}
+            </View>
+          ) : null}
 
           {variantIds.length > 1 ? (
             <View style={{ gap: spacing.s }}>
@@ -401,7 +552,7 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
               </Text>
             ) : null}
             <Button
-              title={assignButtonText(form.mode, count)}
+              title={assignButtonText(form.mode, count, groups.length)}
               fullWidth
               loading={saving}
               disabled={!!problem}
@@ -515,6 +666,14 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.xs,
+    minHeight: 52,
   },
   radioRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, minHeight: 44 },
   radio: {

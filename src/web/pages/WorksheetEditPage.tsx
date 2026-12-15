@@ -15,7 +15,7 @@ import { Chip } from '@/components/ui/Controls';
 import { Dialog } from '@/components/ui/Sheet';
 import { toast } from '@/components/ui/Toast';
 import { pluralize } from '@/utils';
-import { navigate } from '../router';
+import { navigate, useQuery } from '../router';
 import { useCourses } from '../data/CoursesContext';
 import { WorksheetData, type Worksheet, type WorksheetIssue } from '../data/worksheet';
 import { useLoad } from '../useLoad';
@@ -24,6 +24,7 @@ import { Banner, ErrorPage, LoadingPage } from '../ui/states';
 import { SectionLabel } from '../ui/kit';
 import { shortDate } from '../exam/listLogic';
 import { useDraft, MAX_TITLE, type SaveState } from '../worksheet/useDraft';
+import { TagsEditor } from '../worksheet/TagsEditor';
 import { InlineInput, InlineInputStyles, SentenceArea } from '../worksheet/inputs';
 import { ExerciseBlock, type Editing } from '../worksheet/ExerciseBlock';
 import { GapPanel } from '../worksheet/GapPanel';
@@ -87,7 +88,11 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
   const { courses } = useCourses();
   const draft = useDraft(worksheet);
   const { content, setContent } = draft;
-  const [variantId, setVariantId] = useState(content.variants[0]?.id ?? 'A');
+  // ?variant=B — открыть сразу нужный вариант (после «Сделать вариант B» на странице выдачи)
+  const askedVariant = useQuery().get('variant');
+  const [variantId, setVariantId] = useState(
+    content.variants.find((v) => v.id === askedVariant)?.id ?? content.variants[0]?.id ?? 'A'
+  );
   const [selectedGap, setSelectedGap] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [pasting, setPasting] = useState(false);
@@ -195,6 +200,7 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
                 SAVE_TEXT[draft.state],
               ].join(' · ')}
             </Text>
+            <TagsEditor tags={draft.tags} onChange={draft.setTags} />
           </View>
           <Button
             variant="secondary"
