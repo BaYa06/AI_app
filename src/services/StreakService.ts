@@ -37,7 +37,7 @@ export interface UserStats {
   today_counted?: boolean;
   today_left?: number;
   /** review — повторить слова, которые ждут; any — ждать нечего, нужны любые ответы */
-  today_need?: 'review' | 'any' | null;
+  today_need?: 'review' | 'new' | 'any' | null;
   /** Учил только новые слова, а ждущие не трогал — день не засчитан (Freeze 6) */
   today_new_only?: boolean;
 }

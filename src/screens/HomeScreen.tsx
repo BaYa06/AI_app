@@ -239,7 +239,7 @@ export function HomeScreen({ navigation, route }: any) {
   const [todayDay, setTodayDay] = useState<{
     counted: boolean;
     left: number;
-    need: 'review' | 'any' | null;
+    need: 'review' | 'new' | 'any' | null;
   } | null>(null);
   const [buyingFreeze, setBuyingFreeze] = useState(false);
   // Сразу — сохранённое с прошлого раза; свежее с сервера подменит в useFocusEffect ниже
@@ -741,9 +741,12 @@ export function HomeScreen({ navigation, route }: any) {
     if (todayDay) {
       if (todayDay.counted) return `День засчитан. Серия ${formatDays(streakValue)}`;
       const cards = `${todayDay.left} ${pluralize(todayDay.left, 'карточка', 'карточки', 'карточек')}`;
-      return todayDay.need === 'review'
-        ? `Ещё ${cards} на повторение — и день засчитан`
-        : `Ещё ${cards} — и день засчитан`;
+      if (todayDay.need === 'review') return `Ещё ${cards} на повторение — и день засчитан`;
+      if (todayDay.need === 'new') {
+        const words = `${todayDay.left} ${pluralize(todayDay.left, 'новое слово', 'новых слова', 'новых слов')}`;
+        return `Ещё ${words} — и день засчитан`;
+      }
+      return `Ещё ${cards} — и день засчитан`;
     }
     const remaining = Math.max(dailyGoal - cardsLearned, 0);
     if (goalProgress >= 10) {

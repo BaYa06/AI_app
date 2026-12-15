@@ -56,7 +56,7 @@ const stats = (over = {}) => [
 ];
 const day = (counts) => [/FROM answers/, () => [counts]];
 const COUNTED = { active: 30, reviewed: 12, waiting: 5 };
-const NOT_COUNTED = { active: 277, reviewed: 0, waiting: 40 };
+const NOT_COUNTED = { active: 8, reviewed: 0, waiting: 40, learned: 8 };
 
 const markQueries = () =>
   mockQueries.filter((q) => /INSERT INTO daily_activity .*streak_counted/.test(q.text));
@@ -87,11 +87,22 @@ describe('updateUserStatsStreak — отметка засчитанного дн
     expect(marks[0].text).toMatch(/WHERE daily_activity\.streak_counted = false/);
   });
 
-  it('только новые слова при ждущих → день не засчитан, отметки нет', async () => {
+  it('мало ответов при ждущих → день не засчитан, отметки нет', async () => {
     mockRules = [stats(), day(NOT_COUNTED)];
     const res = await call();
     expect(res.counted).toBe(false);
     expect(markQueries()).toHaveLength(0);
+  });
+
+  it('10 новых слов при ждущих → день засчитан (с 15.12.2026)', async () => {
+    mockRules = [
+      stats(),
+      day({ active: 40, reviewed: 0, waiting: 93, learned: 32 }),
+      [/UPDATE user_stats SET current_streak/, () => [{ current_streak: 5 }]],
+    ];
+    const res = await call();
+    expect(res).toMatchObject({ counted: true, increased: true, currentStreak: 5 });
+    expect(markQueries()).toHaveLength(1);
   });
 
   it('повторный вызов в тот же день: серия не растёт, отметка та же', async () => {
@@ -262,12 +273,15 @@ describe('dayProgress — сколько ещё до зачёта (Freeze 6)', (
   it('ждут 4, ничего не повторено → ещё 4 (повторить всё, что ждёт)', () => {
     expect(dayProgress({ counted: false, active: 0, reviewed: 0, waiting: 4 }).left).toBe(4);
   });
-  it('случай 04.11: 277 новых, ждущие не тронуты → newOnly', () => {
-    expect(dayProgress({ counted: false, active: 277, reviewed: 0, waiting: 40 })).toEqual({
-      left: 10,
-      need: 'review',
-      newOnly: true,
-    });
+  it('ждут 40, выучено 6 новых → ещё 4 новых (новые тоже засчитывают)', () => {
+    expect(
+      dayProgress({ counted: false, active: 6, reviewed: 0, waiting: 40, learned: 6 })
+    ).toEqual({ left: 4, need: 'new', newOnly: false });
+  });
+  it('ждут 3, выучено 2 новых → ближе повторить, newOnly не ставим', () => {
+    expect(dayProgress({ counted: false, active: 2, reviewed: 0, waiting: 3, learned: 2 })).toEqual(
+      { left: 3, need: 'review', newOnly: false }
+    );
   });
   it('ждать нечего → нужны любые 10 ответов', () => {
     expect(dayProgress({ counted: false, active: 6, reviewed: 0, waiting: 0 })).toEqual({

@@ -526,7 +526,7 @@ export type UserStatsData = {
   today_counted?: boolean;
   today_left?: number;
   /** review — повторить слова, которые ждут; any — ждать нечего, нужны любые ответы */
-  today_need?: 'review' | 'any' | null;
+  today_need?: 'review' | 'new' | 'any' | null;
   /** Учил только новые слова, а ждущие не трогал — день не засчитан (Freeze 6) */
   today_new_only?: boolean;
   /** Сегмент активности из профиля привычек (plan/new/push_notifications.md, 2.6): new / daily / regular / casual / sleeping / lost */
@@ -556,7 +556,9 @@ export function mapUserStatsRow(row: any): UserStatsData {
           today_counted: row.today_counted,
           today_left: Number(row.today_left) || 0,
           today_need:
-            row.today_need === 'review' || row.today_need === 'any' ? row.today_need : null,
+            row.today_need === 'review' || row.today_need === 'new' || row.today_need === 'any'
+              ? row.today_need
+              : null,
           today_new_only: row.today_new_only === true,
         }
       : {}),

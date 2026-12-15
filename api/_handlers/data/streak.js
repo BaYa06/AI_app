@@ -64,6 +64,9 @@ export const STREAK_MILESTONES = [7, 14, 30, 60, 100, 365];
 /** Повторение дня выполнено, если повторено столько слов, которым пришло время (или всё, что ждало) */
 export const DAILY_REVIEW_TARGET = 10;
 
+/** Или выучено столько новых слов за день (первый ответ по карточке, step_before = 0) */
+export const DAILY_NEW_TARGET = 10;
+
 export const DEFAULT_TIMEZONE = 'Asia/Bishkek';
 
 export const STREAK_FREEZE_PRICE = 50;
@@ -73,7 +76,8 @@ export const MAX_STREAK_FREEZES = 2;
 /**
  * Засчитывается ли сегодняшний день в серию (план §3.5) — по журналу ответов, а не по словам клиента:
  * повторено ≥ 10 слов, которым пришло время; или повторено всё, что ждало (хотя бы одно);
- * или ждать было нечего и дано ≥ 10 ответов.
+ * или ждать было нечего и дано ≥ 10 ответов;
+ * или выучено ≥ 10 новых слов (карточки, впервые отвеченные сегодня) — с 15.12.2026.
  */
 export async function dayCountsForStreak(sql, me, today, tz) {
   const rows = await sql`
@@ -84,38 +88,56 @@ export async function dayCountsForStreak(sql, me, today, tz) {
       (SELECT COUNT(*) FROM answers
         WHERE user_id = ${me}::uuid AND rejected_reason IS NULL AND was_due AND step_before >= 1
           AND (answered_at AT TIME ZONE ${tz})::date = ${today}::date)::int AS reviewed,
+      -- Новые слова: первый ответ по карточке — сегодня. Шаг 0 бывает и после ошибки в повторении,
+      -- поэтому карточки, на которые отвечали раньше, не в счёт
+      (SELECT COUNT(DISTINCT a.card_id) FROM answers a
+        WHERE a.user_id = ${me}::uuid AND a.rejected_reason IS NULL AND a.step_before = 0
+          AND (a.answered_at AT TIME ZONE ${tz})::date = ${today}::date
+          AND NOT EXISTS (
+            SELECT 1 FROM answers p
+            WHERE p.user_id = a.user_id AND p.card_id = a.card_id
+              AND (p.answered_at AT TIME ZONE ${tz})::date < ${today}::date
+          ))::int AS learned,
       (SELECT COUNT(*) FROM card_progress
         WHERE user_id = ${me}::uuid AND learning_step >= 1 AND next_review <= NOW()
           -- без слов закрытой книги центра: повторить их нельзя, иначе день не закрыть
           AND flashly_card_access(card_id, ${me}::uuid))::int AS waiting
   `;
-  const { active, reviewed, waiting } = rows[0];
+  const { active, reviewed, waiting, learned } = rows[0];
   return {
     counted:
       reviewed >= DAILY_REVIEW_TARGET ||
+      learned >= DAILY_NEW_TARGET ||
       (waiting === 0 && (reviewed >= 1 || active >= DAILY_REVIEW_TARGET)),
     active,
     reviewed,
     waiting,
+    learned,
   };
 }
 
 /**
  * Сколько ещё до зачёта дня (Freeze 6) — по тем же числам, что dayCountsForStreak.
- * need: 'review' — повторить слова, которые ждут; 'any' — ждать нечего, нужны любые ответы.
- * newOnly — учил только новые, ждущие не трогал (случай 04.11 из обращения).
+ * need: 'review' — повторить слова, которые ждут; 'any' — ждать нечего, нужны любые ответы;
+ * 'new' — ближе (или так же близко) выучить новые слова. Старые клиенты 'new' не знают — у них общий текст.
+ * newOnly — всегда false с 15.12.2026 (новые слова засчитывают день); поле оставлено для старых клиентов.
  * Та же формула нужна прогрессу Live Activity («3 из 10») — брать отсюда.
  */
 export function dayProgress(day) {
   if (day.counted) return { left: 0, need: null, newOnly: false };
+  const newLeft = Math.max(1, DAILY_NEW_TARGET - (day.learned || 0));
   if (day.waiting === 0 && day.reviewed === 0) {
+    // Любые ответы засчитывают — новые слова тоже, так что этот путь не длиннее
     return { left: Math.max(1, DAILY_REVIEW_TARGET - day.active), need: 'any', newOnly: false };
   }
-  return {
-    left: Math.max(1, Math.min(DAILY_REVIEW_TARGET, day.reviewed + day.waiting) - day.reviewed),
-    need: 'review',
-    newOnly: day.reviewed === 0 && day.active > 0,
-  };
+  const reviewLeft = Math.max(
+    1,
+    Math.min(DAILY_REVIEW_TARGET, day.reviewed + day.waiting) - day.reviewed
+  );
+  if (newLeft <= reviewLeft) return { left: newLeft, need: 'new', newOnly: false };
+  // newOnly больше не ставим: новые слова засчитывают день, а старые клиенты по нему пишут
+  // «Новые слова не засчитывают день»
+  return { left: reviewLeft, need: 'review', newOnly: false };
 }
 
 /**
