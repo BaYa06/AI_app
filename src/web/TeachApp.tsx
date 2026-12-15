@@ -32,6 +32,7 @@ import { UiGalleryPage } from './pages/UiGalleryPage';
 import { WorksheetsPage } from './pages/WorksheetsPage';
 import { WorksheetNewPage } from './pages/WorksheetNewPage';
 import { WorksheetEditPage } from './pages/WorksheetEditPage';
+import { WorksheetPreviewPage } from './pages/WorksheetPreviewPage';
 
 const ROUTES: RouteDef[] = [
   { name: 'home', pattern: '/' },
@@ -50,6 +51,7 @@ const ROUTES: RouteDef[] = [
   { name: 'worksheets', pattern: '/worksheets' },
   { name: 'worksheetNew', pattern: '/worksheets/new' },
   { name: 'worksheet', pattern: '/worksheets/:worksheetId' },
+  { name: 'worksheetPreview', pattern: '/worksheets/:worksheetId/preview' },
   ...(__DEV__ ? [{ name: 'ui', pattern: '/_ui' }] : []),
 ];
 
@@ -72,6 +74,10 @@ function Routes() {
   if (route.name === 'exams') return <ExamsPage />;
   if (route.name === 'worksheets') return <WorksheetsPage />;
   if (route.name === 'worksheetNew') return <WorksheetNewPage />;
+  if (route.name === 'worksheetPreview')
+    return (
+      <WorksheetPreviewPage key={route.params.worksheetId} worksheetId={route.params.worksheetId} />
+    );
   if (route.name === 'worksheet')
     return (
       <WorksheetEditPage key={route.params.worksheetId} worksheetId={route.params.worksheetId} />

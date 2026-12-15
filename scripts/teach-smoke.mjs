@@ -52,6 +52,7 @@ const ROUTES = [
   ['/teach/worksheets/new?courseId=c1&preview=teacher', ['С чего начать', 'Создать тест']],
   ['/teach/worksheets/ws1?preview=teacher', ['Варианты', 'Unregelmäßige Verben', 'Ошибок нет']],
   ['/teach/worksheets/ws4?preview=teacher', ['Пока пусто', 'Вставить текст']],
+  ['/teach/worksheets/ws1/preview?preview=teacher', ['Как у ученика', 'Другой ученик']],
   ['/teach/projector/x?preview=teacher', ['Ждём окно учителя']],
   ['/teach/nope?preview=teacher', ['Страница не найдена']],
   ['/teach?preview=guest', ['Привяжи аккаунт']],
