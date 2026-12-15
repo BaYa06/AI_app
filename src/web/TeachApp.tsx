@@ -30,6 +30,7 @@ import { QuickSetupPage } from './pages/QuickSetupPage';
 import { QuickTestPage } from './pages/QuickTestPage';
 import { UiGalleryPage } from './pages/UiGalleryPage';
 import { WorksheetsPage } from './pages/WorksheetsPage';
+import { WorksheetNewPage } from './pages/WorksheetNewPage';
 
 const ROUTES: RouteDef[] = [
   { name: 'home', pattern: '/' },
@@ -46,6 +47,7 @@ const ROUTES: RouteDef[] = [
   { name: 'examStudent', pattern: '/exams/:sessionId/students/:participantId' },
   { name: 'exam', pattern: '/exams/:sessionId' },
   { name: 'worksheets', pattern: '/worksheets' },
+  { name: 'worksheetNew', pattern: '/worksheets/new' },
   ...(__DEV__ ? [{ name: 'ui', pattern: '/_ui' }] : []),
 ];
 
@@ -67,6 +69,7 @@ function Routes() {
     );
   if (route.name === 'exams') return <ExamsPage />;
   if (route.name === 'worksheets') return <WorksheetsPage />;
+  if (route.name === 'worksheetNew') return <WorksheetNewPage />;
   if (route.name === 'quickNew')
     return <QuickSetupPage key={route.params.courseId} courseId={route.params.courseId} />;
   if (route.name === 'quick')
