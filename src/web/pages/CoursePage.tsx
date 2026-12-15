@@ -1,6 +1,7 @@
 /**
  * Страница курса (plan/new/web_cabinet.md, Web 7, 10): шапка, вкладки в адресе (?tab=), действия курса.
- * «Задания» — список, новое задание и сдача (HomeworkTab); «Отчёт родителям» — пока заглушка.
+ * «Задания» — список, новое задание и сдача (HomeworkTab); «Тесты» — тесты с пропусками курса
+ * (plan/new/test_builder.md, Tests 8); «Отчёт родителям» — пока заглушка.
  */
 import React, { useState } from 'react';
 import { FileText, GraduationCap, MoreHorizontal, UserPlus, Zap } from 'lucide-react-native';
@@ -23,6 +24,7 @@ import { ExamData } from '../data/exam';
 import { ExamList } from '../exam/ExamList';
 import { NewExamButton } from './ExamsPage';
 import { QuickHistory } from '../exam/QuickHistory';
+import { NewWorksheetButton, WorksheetList } from '../worksheet/WorksheetList';
 import {
   CourseMenuDialog,
   DeleteCourseDialog,
@@ -30,16 +32,17 @@ import {
   RenameCourseDialog,
 } from '../courses/CourseDialogs';
 
-type TabKey = 'students' | 'homework' | 'exams' | 'report';
+type TabKey = 'students' | 'homework' | 'worksheets' | 'exams' | 'report';
 const TABS: TabItem<TabKey>[] = [
   { key: 'students', label: 'Ученики' },
   { key: 'homework', label: 'Задания' },
+  { key: 'worksheets', label: 'Тесты' },
   { key: 'exams', label: 'Экзамены' },
   { key: 'report', label: 'Отчёт родителям' },
 ];
 
 const STUBS: Record<
-  Exclude<TabKey, 'students' | 'exams' | 'homework'>,
+  Exclude<TabKey, 'students' | 'exams' | 'homework' | 'worksheets'>,
   { icon: typeof FileText; title: string }
 > = {
   report: { icon: FileText, title: 'Отчёт родителям скоро будет в кабинете' },
@@ -141,6 +144,13 @@ export function CoursePage({ courseId }: { courseId: string }) {
         <CourseExams courseId={courseId} />
       ) : tab === 'homework' ? (
         <HomeworkTab courseId={courseId} />
+      ) : tab === 'worksheets' ? (
+        <View style={{ gap: spacing.m }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+            <NewWorksheetButton courseId={courseId} />
+          </View>
+          <WorksheetList courseId={courseId} />
+        </View>
       ) : (
         <Centered>
           <EmptyState

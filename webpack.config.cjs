@@ -108,6 +108,12 @@ module.exports = (env, argv) => {
           },
         },
         {
+          // Чистые серверные модули, общие с кабинетом (api/_worksheet/*, plan/new/test_builder.md):
+          // в пакете "type": "module" webpack считает .js строгим ESM, а babel переводит их в require
+          test: /[\\/]api[\\/].*\.js$/,
+          type: 'javascript/auto',
+        },
+        {
           // Явно обрабатываем react-native-vector-icons (JSX внутри node_modules)
           test: /node_modules\/react-native-vector-icons\/.*\.(js|jsx)$/,
           use: {

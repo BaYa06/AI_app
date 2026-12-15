@@ -1,0 +1,537 @@
+/**
+ * Вымышленные тесты для предпросмотра кабинета без сервера (только dev, `?preview=teacher`;
+ * plan/new/test_builder.md, этап 3). Хранятся в памяти вкладки: редактор сохраняет, выдача создаёт
+ * задание, урок идёт по-настоящему (ученики «пишут» сами). Итоги считают настоящие правила
+ * api/_worksheet/*, так что предпросмотр показывает ту же проверку, что и сервер.
+ */
+import * as ResultsJs from '../../../api/_worksheet/results.js';
+import * as SET from '../../../api/_worksheet/settings.js';
+import {
+  copyVariant,
+  emptyContent,
+  findVariant,
+  listGaps,
+  parseMarkup,
+  stats,
+  validate,
+  type Content,
+  type Lang,
+} from '../worksheet/model';
+import type {
+  AcceptPlan,
+  AssignInput,
+  Attempt,
+  Worksheet,
+  WorksheetIssue,
+  WorksheetResults,
+  WorksheetRow,
+} from './worksheet';
+import { WebApiError } from '../api';
+
+type Scored = {
+  points: number;
+  maxPoints: number;
+  score: number;
+  gaps: Record<
+    string,
+    { verdict: 'correct' | 'half' | 'wrong' | 'none'; accepted: boolean; points: number }
+  >;
+};
+/** Правила итогов сервера (api/_worksheet/results.js) с типами */
+const R = ResultsJs as unknown as {
+  scoreAttempt: (
+    snapshot: Content,
+    attempt: { variant_id: string | null; answers: unknown }
+  ) => Scored;
+  attemptStatus: (a: {
+    started_at?: string | null;
+    submitted_at: string | null;
+  }) => 'not_started' | 'writing' | 'submitted';
+  filledCount: (answers: unknown) => number;
+  sentenceText: (item: unknown, gapId: string) => string;
+  gapStats: (snapshot: Content, attempts: unknown[]) => WorksheetResults['gaps'];
+  planAccept: (snapshot: Content, gapId: string, answer: unknown, attempts: unknown[]) => unknown;
+};
+
+const wait = <T>(value: T): Promise<T> =>
+  new Promise((r) => setTimeout(() => r(JSON.parse(JSON.stringify(value))), 200));
+
+const PERFEKT = `# Regelmäßige Verben mit haben
+> Вставь haben в нужной форме и Partizip II глагола в скобках.
+1. Du [hast] zwei Jahre Englisch [gelernt]. (lernen)
+2. Wir [haben] gestern Fußball [gespielt]. (spielen)
+3. Er [hat] das Zimmer [aufgeräumt]. (aufräumen)
+4. Ihr [habt] viel [gelacht]. (lachen)
+5. Ich [habe] dich lange nicht [gesehen/getroffen]. (sehen)
+6. Sie (Sg.) [hat] die Fenster [geputzt]. (putzen)
+
+# Unregelmäßige Verben
+> Выбери верную форму Partizip II.
+1. Ich habe das Buch {gelesen|gelest|gelesst|lesen}.
+2. Hast du schon {gegessen|geesst|gegesst}?
+3. Wir haben einen Brief {geschrieben|geschreibt|schreibten|geschrieb}.
+4. Er hat lange {geschlafen|geschlaft|schlafte}.`;
+
+const PAST = `# Past Simple
+> Put the verb in brackets into the Past Simple.
+1. Yesterday I [went] to the cinema. (go)
+2. She [didn't call/did not call] me last night. (not call)
+3. We {bought|buyed|boughted} a new car.`;
+
+type Stored = Worksheet & { courseTitle: string };
+type Issue = {
+  homeworkId: string;
+  worksheetId: string;
+  courseId: string;
+  title: string;
+  snapshot: Content;
+  settings: Record<string, unknown> & { mode: 'homework' | 'live'; timeLimitMin: number | null };
+  dueAt: string;
+  issuedAt: string;
+  canceledAt: string | null;
+  attempts: FakeAttempt[];
+};
+type FakeAttempt = {
+  id: string | null;
+  user_id: string;
+  name: string;
+  variant_id: string | null;
+  answers: Record<string, unknown>;
+  started_at: string | null;
+  submitted_at: string | null;
+  away_count: number;
+  away_at: string | null;
+};
+
+const NAMES = [
+  'Айгерим Нурмухамбетова',
+  'Тимур Сулейменов',
+  'Алия Ибрагимова',
+  'Данияр Жумабаев',
+  'Милана Ким',
+  'Руслан Петрова',
+  'Самира Касымов',
+  'Арман Абдрахманова-Калиева',
+  'Дана Сулейменова',
+  'Ержан Ким',
+  'Айгерим Касымова',
+  'Тимур Ибрагимов',
+];
+
+const iso = (ms: number) => new Date(ms).toISOString();
+let seq = 100;
+const nextId = (p: string) => `${p}${++seq}`;
+
+function build(lang: Lang, markup: string, variants = 1): Content {
+  let content: Content = { ...emptyContent(lang) };
+  content.variants[0].exercises = parseMarkup(markup).exercises;
+  for (let i = 1; i < variants; i++) content = copyVariant(content, 'A')!.content;
+  return content;
+}
+
+/** Ответы ученика: верно с вероятностью по «силе», иначе типичная ошибка */
+function fakeAnswers(content: Content, variantId: string, strength: number, upTo = 1) {
+  const variant = findVariant(content, variantId)!;
+  const gaps = listGaps(variant);
+  const answers: Record<string, unknown> = {};
+  gaps.forEach(({ gap }, i) => {
+    if (i / gaps.length >= upTo) return;
+    const roll = ((i * 37 + strength * 11) % 100) / 100;
+    if (gap.kind === 'choice') answers[gap.gap] = roll < strength ? gap.correct : 1;
+    else {
+      answers[gap.gap] =
+        roll < strength ? gap.answers[0] : roll < strength + 0.1 ? gap.answers[0] + 't' : 'gemacht';
+    }
+  });
+  return answers;
+}
+
+const now = Date.now();
+const WS: Stored[] = [];
+const ISSUES: Issue[] = [];
+
+function addWorksheet(
+  id: string,
+  courseId: string,
+  courseTitle: string,
+  title: string,
+  content: Content,
+  daysAgo: number
+) {
+  WS.push({
+    id,
+    courseId,
+    courseTitle,
+    title,
+    content,
+    version: 3,
+    source: 'paste',
+    createdAt: iso(now - daysAgo * 86_400_000),
+    updatedAt: iso(now - daysAgo * 86_400_000 + 3_600_000),
+    errors: validate(content),
+  });
+}
+
+addWorksheet('ws1', 'c1', 'A2 · вечерняя группа', 'Perfekt mit haben', build('de', PERFEKT, 2), 1);
+addWorksheet('ws2', 'c1', 'A2 · вечерняя группа', 'Past Simple — проверка', build('en', PAST), 3);
+addWorksheet(
+  'ws3',
+  'c2',
+  'B1 Intermediate, понедельник и среда',
+  'Perfekt — урок',
+  build('de', PERFEKT),
+  0
+);
+addWorksheet(
+  'ws4',
+  'c2',
+  'B1 Intermediate, понедельник и среда',
+  'Новый тест',
+  emptyContent('de'),
+  0
+);
+
+function addIssue(ws: Stored, mode: 'homework' | 'live', opts: { closed?: boolean }) {
+  const ids = ws.content.variants.map((v) => v.id);
+  const issuedAt = mode === 'live' ? now - 6 * 60_000 : now - 4 * 86_400_000;
+  const dueAt = mode === 'live' ? now + 14 * 60_000 : now - 86_400_000;
+  const attempts: FakeAttempt[] = NAMES.map((name, i) => {
+    const variant = ids[i % ids.length];
+    const started = i < 10;
+    const submitted = mode === 'live' ? i < 3 : i < 9;
+    return {
+      id: started ? `a${i}` : null,
+      user_id: `s${i}`,
+      name,
+      variant_id: started ? variant : null,
+      answers: started
+        ? fakeAnswers(ws.content, variant, 0.45 + (i % 5) * 0.12, submitted ? 1 : 0.2 + i * 0.07)
+        : {},
+      started_at: started ? iso(issuedAt + 60_000 * (i + 1)) : null,
+      submitted_at: submitted ? iso(issuedAt + 60_000 * (8 + i)) : null,
+      away_count: i === 4 ? 2 : i === 7 ? 1 : 0,
+      away_at: mode === 'live' && i === 7 ? iso(now - 30_000) : null,
+    };
+  });
+  ISSUES.push({
+    homeworkId: `h-${ws.id}`,
+    worksheetId: ws.id,
+    courseId: ws.courseId,
+    title: ws.title,
+    snapshot: JSON.parse(JSON.stringify(ws.content)),
+    settings: {
+      mode,
+      timeLimitMin: 20,
+      variants: 'random',
+      reveal: 'full',
+      retake: false,
+      exitControl: true,
+      closedAt: opts.closed ? iso(dueAt) : null,
+    },
+    dueAt: iso(dueAt),
+    issuedAt: iso(issuedAt),
+    canceledAt: null,
+    attempts,
+  });
+}
+addIssue(WS[0], 'homework', { closed: false });
+addIssue(WS[2], 'live', {});
+
+const status = (i: Issue) =>
+  SET.issueStatus({ due_at: i.dueAt, canceled_at: i.canceledAt, settings: i.settings }) as
+    | 'running'
+    | 'overdue'
+    | 'closed'
+    | 'canceled';
+
+function issueSummary(i: Issue): WorksheetIssue {
+  const done = i.attempts.filter((a) => a.submitted_at);
+  const scores = done.map((a) => R.scoreAttempt(i.snapshot, a).score as number);
+  return {
+    homeworkId: i.homeworkId,
+    mode: i.settings.mode,
+    status: status(i),
+    dueAt: i.dueAt,
+    issuedAt: i.issuedAt,
+    assigned: i.attempts.length,
+    submitted: done.length,
+    avgScore: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
+  };
+}
+
+function find(id: string): Stored {
+  const w = WS.find((x) => x.id === id);
+  if (!w) throw new WebApiError('not_found', 404);
+  return w;
+}
+function findIssue(id: string): Issue {
+  const i = ISSUES.find((x) => x.homeworkId === id);
+  if (!i) throw new WebApiError('not_found', 404);
+  return i;
+}
+
+/** Урок «идёт сам»: при каждом запросе монитора ученики немного продвигаются */
+function tick(i: Issue) {
+  if (i.settings.mode !== 'live' || status(i) !== 'running') {
+    if (status(i) === 'closed') {
+      for (const a of i.attempts) {
+        if (a.started_at && !a.submitted_at) a.submitted_at = i.settings.closedAt as string;
+      }
+    }
+    return;
+  }
+  i.attempts.forEach((a, n) => {
+    if (a.submitted_at || !a.variant_id) return;
+    const gaps = listGaps(findVariant(i.snapshot, a.variant_id)!);
+    const filled = Object.keys(a.answers).length;
+    if (filled >= gaps.length) {
+      a.submitted_at = iso(Date.now());
+      return;
+    }
+    a.answers = fakeAnswers(
+      i.snapshot,
+      a.variant_id,
+      0.5 + (n % 4) * 0.12,
+      (filled + 2) / gaps.length
+    );
+  });
+}
+
+export const PreviewWorksheets = {
+  list(courseId?: string): Promise<WorksheetRow[]> {
+    return wait(
+      WS.filter((w) => !courseId || w.courseId === courseId)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((w) => {
+          const last = ISSUES.filter((i) => i.worksheetId === w.id && !i.canceledAt).pop();
+          const s = stats(w.content.variants[0]);
+          return {
+            id: w.id,
+            title: w.title,
+            courseId: w.courseId,
+            courseTitle: w.courseTitle,
+            summary: { lang: w.content.lang, variants: w.content.variants.length, ...s },
+            source: 'paste' as const,
+            createdAt: w.createdAt,
+            updatedAt: w.updatedAt,
+            issue: last ? issueSummary(last) : null,
+          };
+        })
+    );
+  },
+
+  get(id: string): Promise<Worksheet> {
+    const w = find(id);
+    return wait({
+      ...w,
+      errors: validate(w.content),
+      issues: ISSUES.filter((i) => i.worksheetId === id)
+        .reverse()
+        .map(issueSummary),
+    });
+  },
+
+  create(input: { courseId: string; title: string; lang: Lang; markup?: string | null }) {
+    const content = emptyContent(input.lang);
+    const parsed = input.markup ? parseMarkup(input.markup) : { exercises: [], errors: [] };
+    content.variants[0].exercises = parsed.exercises;
+    const id = nextId('ws');
+    addWorksheet(id, input.courseId, 'Курс', input.title, content, 0);
+    find(id).version = 1;
+    return wait({ worksheet: find(id), markupErrors: parsed.errors });
+  },
+
+  save(input: { id: string; version: number; content: Content; title?: string }) {
+    const w = find(input.id);
+    if (w.version !== input.version) throw new WebApiError('unknown', 409, 'version');
+    w.content = JSON.parse(JSON.stringify(input.content));
+    if (input.title) w.title = input.title;
+    w.version += 1;
+    w.updatedAt = iso(Date.now());
+    return wait({ version: w.version, updatedAt: w.updatedAt, errors: validate(w.content) });
+  },
+
+  duplicate(id: string): Promise<Worksheet> {
+    const w = find(id);
+    const copy = nextId('ws');
+    addWorksheet(copy, w.courseId, w.courseTitle, `${w.title} (копия)`, w.content, 0);
+    return wait(find(copy));
+  },
+
+  remove(id: string): Promise<void> {
+    WS.splice(WS.indexOf(find(id)), 1);
+    return wait(undefined);
+  },
+
+  copyVariant(id: string, version: number, from: string) {
+    const w = find(id);
+    if (w.version !== version) throw new WebApiError('unknown', 409, 'version');
+    const out = copyVariant(w.content, from);
+    if (!out) throw new WebApiError('unknown', 400, 'variant');
+    w.content = out.content;
+    w.version += 1;
+    return wait({ content: w.content, version: w.version, variantId: out.variantId });
+  },
+
+  assign(input: AssignInput) {
+    const w = find(input.worksheetId);
+    if (validate(w.content).length) throw new WebApiError('unknown', 400, 'content');
+    const parsed = SET.parseAssign(
+      input,
+      w.content.variants.map((v) => v.id)
+    ) as { error?: string; dueAt: Date; settings: Issue['settings'] };
+    if (parsed.error) throw new WebApiError('unknown', 400, parsed.error);
+    const homeworkId = nextId('h');
+    const count = input.userIds ? input.userIds.length : 8;
+    ISSUES.push({
+      homeworkId,
+      worksheetId: w.id,
+      courseId: w.courseId,
+      title: w.title,
+      snapshot: JSON.parse(JSON.stringify(w.content)),
+      settings: parsed.settings,
+      dueAt: parsed.dueAt.toISOString(),
+      issuedAt: iso(Date.now()),
+      canceledAt: null,
+      attempts: NAMES.slice(0, count).map((name, i) => ({
+        id: i < count - 2 ? `n${i}` : null,
+        user_id: `s${i}`,
+        name,
+        variant_id: i < count - 2 ? w.content.variants[i % w.content.variants.length].id : null,
+        answers: {},
+        started_at: i < count - 2 ? iso(Date.now()) : null,
+        submitted_at: null,
+        away_count: 0,
+        away_at: null,
+      })),
+    });
+    return wait({ id: homeworkId, mode: parsed.settings.mode, dueAt: parsed.dueAt.toISOString() });
+  },
+
+  results(homeworkId: string): Promise<WorksheetResults> {
+    const i = findIssue(homeworkId);
+    tick(i);
+    const students = i.attempts.map((a) => {
+      const st = R.attemptStatus(a) as 'not_started' | 'writing' | 'submitted';
+      const scored = a.variant_id ? R.scoreAttempt(i.snapshot, a) : null;
+      return {
+        userId: a.user_id,
+        name: a.name,
+        status: st,
+        variant: a.variant_id,
+        filled: R.filledCount(a.answers) as number,
+        total: a.variant_id ? listGaps(findVariant(i.snapshot, a.variant_id)).length : null,
+        score: st === 'submitted' && scored ? scored.score : null,
+        points: st === 'submitted' && scored ? scored.points : null,
+        startedAt: a.started_at,
+        deadlineAt: null,
+        submittedAt: a.submitted_at,
+        minutes:
+          a.started_at && a.submitted_at
+            ? Math.round((Date.parse(a.submitted_at) - Date.parse(a.started_at)) / 60000)
+            : null,
+        awayCount: a.away_count,
+        away: !!a.away_at,
+      };
+    });
+    const done = students.filter((s) => s.status === 'submitted');
+    return wait({
+      issue: {
+        homeworkId,
+        worksheetId: i.worksheetId,
+        title: i.title,
+        lang: i.snapshot.lang,
+        mode: i.settings.mode,
+        status: status(i),
+        dueAt: i.dueAt,
+        issuedAt: i.issuedAt,
+        timeLimitMin: i.settings.timeLimitMin,
+        closedAt: (i.settings.closedAt as string) ?? null,
+        settings: i.settings,
+      },
+      totals: {
+        assigned: students.length,
+        submitted: done.length,
+        writing: students.filter((s) => s.status === 'writing').length,
+        notStarted: students.filter((s) => s.status === 'not_started').length,
+        avgScore: done.length
+          ? Math.round(done.reduce((n, s) => n + (s.score ?? 0), 0) / done.length)
+          : null,
+      },
+      students,
+      gaps: R.gapStats(
+        i.snapshot,
+        i.attempts.filter((a) => a.variant_id)
+      ),
+    });
+  },
+
+  attempt(homeworkId: string, studentId: string): Promise<Attempt | null> {
+    const i = findIssue(homeworkId);
+    const a = i.attempts.find((x) => x.user_id === studentId);
+    if (!a || !a.variant_id) return wait(null);
+    const variant = findVariant(i.snapshot, a.variant_id)!;
+    const scored = R.scoreAttempt(i.snapshot, a);
+    return wait({
+      status: R.attemptStatus(a),
+      variant: a.variant_id,
+      startedAt: a.started_at!,
+      submittedAt: a.submitted_at,
+      score: a.submitted_at ? scored.score : null,
+      points: scored.points,
+      maxPoints: scored.maxPoints,
+      awayCount: a.away_count,
+      gaps: listGaps(variant).map(({ gap, number, exercise, item }) => {
+        const raw = a.answers[gap.gap];
+        const given =
+          raw === undefined || raw === null || String(raw).trim() === ''
+            ? null
+            : gap.kind === 'choice'
+              ? (gap.options[Number(raw)] ?? null)
+              : String(raw);
+        return {
+          gapId: gap.gap,
+          number,
+          exercise,
+          item,
+          kind: gap.kind,
+          sentence: R.sentenceText(variant.exercises[exercise - 1].items[item - 1], gap.gap),
+          answer: gap.kind === 'choice' ? gap.options[gap.correct] : gap.answers[0],
+          given,
+          ...scored.gaps[gap.gap],
+        };
+      }),
+    });
+  },
+
+  accept(homeworkId: string, gapId: string, answer: string | number, apply: boolean) {
+    const i = findIssue(homeworkId);
+    const plan = R.planAccept(i.snapshot, gapId, answer, i.attempts) as {
+      error?: string;
+      snapshot: Content;
+      changes: AcceptPlan['changes'];
+    };
+    if (plan.error) throw new WebApiError('unknown', 400, plan.error);
+    if (apply) i.snapshot = plan.snapshot;
+    return wait({ applied: apply, affected: plan.changes.length, changes: plan.changes });
+  },
+
+  close(homeworkId: string) {
+    const i = findIssue(homeworkId);
+    i.settings.closedAt = iso(Date.now());
+    const open = i.attempts.filter((a) => a.started_at && !a.submitted_at);
+    open.forEach((a) => (a.submitted_at = i.settings.closedAt as string));
+    return wait({ closedAt: i.settings.closedAt as string, submittedNow: open.length });
+  },
+
+  extend(homeworkId: string, minutes: number) {
+    const i = findIssue(homeworkId);
+    i.dueAt = iso(Date.parse(i.dueAt) + minutes * 60_000);
+    return wait({ dueAt: i.dueAt });
+  },
+
+  cancel(homeworkId: string) {
+    findIssue(homeworkId).canceledAt = iso(Date.now());
+    return wait(undefined);
+  },
+};

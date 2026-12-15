@@ -47,6 +47,8 @@ const ROUTES = [
   ['/teach/tests/quick1?preview=teacher', ['Ждём учеников', 'Начать тест']],
   ['/teach/tests/quick2?preview=teacher', ['Тест идёт', 'Нужно внимание']],
   ['/teach/tests/quick3?preview=teacher', ['Итоги теста', 'Самые трудные слова']],
+  ['/teach/worksheets?preview=teacher', ['Тесты', 'Perfekt mit haben', 'Идёт урок']],
+  ['/teach/courses/c1?tab=worksheets&preview=teacher', ['Past Simple', 'Новый тест']],
   ['/teach/projector/x?preview=teacher', ['Ждём окно учителя']],
   ['/teach/nope?preview=teacher', ['Страница не найдена']],
   ['/teach?preview=guest', ['Привяжи аккаунт']],

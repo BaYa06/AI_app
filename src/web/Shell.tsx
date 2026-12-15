@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { LayoutDashboard, LogOut, Laptop, FileCheck2 } from 'lucide-react-native';
+import { LayoutDashboard, LogOut, Laptop, FileCheck2, NotebookPen } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { alpha, borderRadius, breakpoints, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -21,10 +21,11 @@ import { Banner } from './ui/states';
 
 type NavItem = { path: string; label: string; icon: IconComponent };
 
-// Пункты добавляются по мере готовности экранов (курсы — Web 6, экзамены — Web 12)
+// Пункты добавляются по мере готовности экранов (курсы — Web 6, экзамены — Web 12, тесты — Tests 8)
 const NAV: NavItem[] = [
   { path: '/', label: 'Обзор', icon: LayoutDashboard },
   { path: '/exams', label: 'Экзамены', icon: FileCheck2 },
+  { path: '/worksheets', label: 'Тесты', icon: NotebookPen },
 ];
 
 function isActive(current: string, item: NavItem): boolean {

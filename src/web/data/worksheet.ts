@@ -1,0 +1,316 @@
+/**
+ * Тесты с пропусками в веб-кабинете (plan/new/test_builder.md, этап 3): тонкая обёртка над
+ * api/teacher.js (worksheet-*). Любая ошибка — WebApiError; reason сервера — в serverError.
+ */
+import { callTeacherApi } from '@/services/neon/core';
+import { WebApiError, classifyStatus } from '../api';
+import { previewMode } from '../preview';
+import type { Content, Lang, MarkupError, ValidationError } from '../worksheet/model';
+
+type CallOpts = {
+  method?: 'GET' | 'POST';
+  body?: Record<string, unknown>;
+  params?: Record<string, string>;
+};
+
+async function call<T>(action: string, opts: CallOpts = {}): Promise<T> {
+  const res = await callTeacherApi<T>(action, opts);
+  if (res.ok) return res.data;
+  throw new WebApiError(classifyStatus(res.status), res.status, res.reason || res.error);
+}
+
+/** Вымышленные тесты для предпросмотра без сервера (только dev, `?preview=teacher`) */
+function preview(): typeof import('./previewWorksheets').PreviewWorksheets | null {
+  if (previewMode() !== 'teacher' || !__DEV__) return null;
+  return require('./previewWorksheets').PreviewWorksheets;
+}
+
+/** 409 «тест изменён в другой вкладке» / «итоги изменились» */
+export function isConflict(error: unknown): boolean {
+  return error instanceof WebApiError && error.status === 409;
+}
+
+export type IssueMode = 'homework' | 'live';
+export type IssueStatus = 'running' | 'overdue' | 'closed' | 'canceled';
+export type Reveal = 'full' | 'score' | 'none';
+
+export type WorksheetSummary = {
+  lang: Lang | null;
+  variants: number;
+  exercises: number;
+  items: number;
+  gaps: number;
+  write: number;
+  choice: number;
+};
+
+/** Одна выдача теста (homework kind = 'worksheet') */
+export type WorksheetIssue = {
+  homeworkId: string;
+  mode: IssueMode;
+  status: IssueStatus;
+  dueAt: string;
+  issuedAt: string;
+  assigned: number;
+  submitted: number;
+  avgScore: number | null;
+};
+
+export type WorksheetRow = {
+  id: string;
+  title: string;
+  courseId: string;
+  courseTitle: string;
+  summary: WorksheetSummary | null;
+  source: 'manual' | 'paste' | 'photo';
+  createdAt: string;
+  updatedAt: string;
+  /** Последняя неотменённая выдача; null — черновик */
+  issue: WorksheetIssue | null;
+};
+
+export type Worksheet = {
+  id: string;
+  courseId: string;
+  title: string;
+  content: Content;
+  version: number;
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+  errors: ValidationError[];
+  issues?: WorksheetIssue[];
+};
+
+export type AssignInput = {
+  worksheetId: string;
+  mode: IssueMode;
+  dueAt?: string;
+  timeLimitMin: number | null;
+  variants: string;
+  reveal: Reveal;
+  retake: boolean;
+  exitControl: boolean;
+  /** null — все ученики курса */
+  userIds: string[] | null;
+};
+
+export type StudentStatus = 'not_started' | 'writing' | 'submitted';
+
+export type ResultStudent = {
+  userId: string;
+  name: string;
+  status: StudentStatus;
+  variant: string | null;
+  filled: number;
+  total: number | null;
+  score: number | null;
+  points: number | null;
+  startedAt: string | null;
+  deadlineAt: string | null;
+  submittedAt: string | null;
+  minutes: number | null;
+  awayCount: number;
+  away: boolean;
+};
+
+export type ResultGap = {
+  gapId: string;
+  variant: string;
+  number: number;
+  exercise: number;
+  item: number;
+  kind: 'write' | 'choice';
+  answer: string;
+  sentence: string;
+  accepted: string[];
+  total: number;
+  correct: number;
+  half: number;
+  wrong: number;
+  none: number;
+  errorPct: number;
+  topWrong: { text: string; count: number } | null;
+};
+
+export type WorksheetResults = {
+  issue: {
+    homeworkId: string;
+    worksheetId: string | null;
+    title: string;
+    lang: Lang | null;
+    mode: IssueMode;
+    status: IssueStatus;
+    dueAt: string;
+    issuedAt: string;
+    timeLimitMin: number | null;
+    closedAt: string | null;
+    settings: Record<string, unknown>;
+  };
+  totals: {
+    assigned: number;
+    submitted: number;
+    writing: number;
+    notStarted: number;
+    avgScore: number | null;
+  };
+  students: ResultStudent[];
+  gaps: ResultGap[];
+};
+
+export type AttemptGap = {
+  gapId: string;
+  number: number;
+  exercise: number;
+  item: number;
+  kind: 'write' | 'choice';
+  sentence: string;
+  answer: string;
+  given: string | null;
+  verdict: 'correct' | 'half' | 'wrong' | 'none';
+  accepted: boolean;
+  points: number;
+};
+
+export type Attempt = {
+  status: StudentStatus;
+  variant: string;
+  startedAt: string;
+  submittedAt: string | null;
+  score: number | null;
+  points: number;
+  maxPoints: number;
+  awayCount: number;
+  gaps: AttemptGap[];
+};
+
+export type AcceptPlan = {
+  applied: boolean;
+  affected: number;
+  changes: { userId: string; oldScore: number; score: number }[];
+};
+
+export const WorksheetData = {
+  async list(courseId?: string): Promise<WorksheetRow[]> {
+    const fake = preview();
+    if (fake) return fake.list(courseId);
+    const data = await call<{ worksheets: WorksheetRow[] }>('worksheet-list', {
+      params: courseId ? { courseId } : {},
+    });
+    return data.worksheets ?? [];
+  },
+
+  async get(id: string): Promise<Worksheet> {
+    const fake = preview();
+    if (fake) return fake.get(id);
+    const data = await call<{ worksheet: Worksheet }>('worksheet-get', { params: { id } });
+    return data.worksheet;
+  },
+
+  create(input: {
+    courseId: string;
+    title: string;
+    lang: Lang;
+    markup?: string | null;
+    source?: 'manual' | 'paste' | 'photo';
+  }): Promise<{ worksheet: Worksheet; markupErrors: MarkupError[] }> {
+    const fake = preview();
+    if (fake) return fake.create(input);
+    return call('worksheet-create', { method: 'POST', body: { ...input } });
+  },
+
+  save(input: {
+    id: string;
+    version: number;
+    content: Content;
+    title?: string;
+  }): Promise<{ version: number; updatedAt: string; errors: ValidationError[] }> {
+    const fake = preview();
+    if (fake) return fake.save(input);
+    return call('worksheet-save', { method: 'POST', body: { ...input } });
+  },
+
+  async duplicate(id: string, courseId?: string): Promise<Worksheet> {
+    const fake = preview();
+    if (fake) return fake.duplicate(id);
+    const data = await call<{ worksheet: Worksheet }>('worksheet-duplicate', {
+      method: 'POST',
+      body: courseId ? { id, courseId } : { id },
+    });
+    return data.worksheet;
+  },
+
+  async remove(id: string): Promise<void> {
+    const fake = preview();
+    if (fake) return fake.remove(id);
+    await call('worksheet-delete', { method: 'POST', body: { id } });
+  },
+
+  copyVariant(
+    id: string,
+    version: number,
+    from: string
+  ): Promise<{ content: Content; version: number; variantId: string }> {
+    const fake = preview();
+    if (fake) return fake.copyVariant(id, version, from);
+    return call('worksheet-copy-variant', { method: 'POST', body: { id, version, from } });
+  },
+
+  async assign(input: AssignInput): Promise<{ id: string; mode: IssueMode; dueAt: string }> {
+    const fake = preview();
+    if (fake) return fake.assign(input);
+    const data = await call<{ homework: { id: string; mode: IssueMode; dueAt: string } }>(
+      'worksheet-assign',
+      { method: 'POST', body: { ...input } }
+    );
+    return data.homework;
+  },
+
+  results(homeworkId: string): Promise<WorksheetResults> {
+    const fake = preview();
+    if (fake) return fake.results(homeworkId);
+    return call('worksheet-results', { params: { homeworkId } });
+  },
+
+  async attempt(homeworkId: string, studentId: string): Promise<Attempt | null> {
+    const fake = preview();
+    if (fake) return fake.attempt(homeworkId, studentId);
+    const data = await call<{ attempt: Attempt | null }>('worksheet-attempt', {
+      params: { homeworkId, studentId },
+    });
+    return data.attempt;
+  },
+
+  /** «Засчитать всем»: без apply — только расчёт, у кого изменится балл */
+  accept(
+    homeworkId: string,
+    gapId: string,
+    answer: string | number,
+    apply: boolean
+  ): Promise<AcceptPlan> {
+    const fake = preview();
+    if (fake) return fake.accept(homeworkId, gapId, answer, apply);
+    return call('worksheet-accept', {
+      method: 'POST',
+      body: { homeworkId, gapId, answer, apply },
+    });
+  },
+
+  close(homeworkId: string): Promise<{ closedAt: string; submittedNow: number }> {
+    const fake = preview();
+    if (fake) return fake.close(homeworkId);
+    return call('worksheet-close', { method: 'POST', body: { homeworkId } });
+  },
+
+  extend(homeworkId: string, minutes: number): Promise<{ dueAt: string }> {
+    const fake = preview();
+    if (fake) return fake.extend(homeworkId, minutes);
+    return call('worksheet-extend', { method: 'POST', body: { homeworkId, minutes } });
+  },
+
+  async cancel(homeworkId: string): Promise<void> {
+    const fake = preview();
+    if (fake) return fake.cancel(homeworkId);
+    await call('homework-cancel', { method: 'POST', body: { homeworkId } });
+  },
+};
