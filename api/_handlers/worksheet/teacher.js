@@ -12,7 +12,7 @@ import {
   summarize,
   validate,
 } from '../../_worksheet/model.js';
-import { issueStatus } from '../../_worksheet/settings.js';
+import { issueStatus, parseAssign } from '../../_worksheet/settings.js';
 
 export const MAX_TITLE = 80;
 /** Предел документа теста: 300 пропусков × 5 вариантов с запасом */
@@ -387,5 +387,70 @@ export async function worksheetCopyVariant(req, res, sql, userId) {
     content: copied.content,
     version: out.row.version,
     variantId: copied.variantId,
+  });
+}
+
+/**
+ * POST { worksheetId, mode, dueAt?, timeLimitMin?, variants?, reveal?, retake?, exitControl?,
+ *        userIds? } → { homework: { id, mode, dueAt } }
+ * Выдача (Tests 5): задание kind = 'worksheet' со снимком теста. mode: 'homework' — срок dueAt;
+ * 'live' — на уроке, сейчас: общий конец = выдача + timeLimitMin (обязательно).
+ * С ошибками validate выдать нельзя (400, reason: 'content', errors).
+ * Ученикам задание пока не видно и push не уходит — это Tests 15 (приложение должно уметь его открыть).
+ */
+export async function worksheetAssign(req, res, sql, userId) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const body = req.body || {};
+  const { worksheetId, userIds = null } = body;
+  if (!isUuid(worksheetId)) {
+    return res.status(400).json({ error: 'worksheetId required' });
+  }
+  const pick = userIds === null ? null : Array.isArray(userIds) ? [...new Set(userIds)] : [];
+  if (pick !== null && (pick.length === 0 || !pick.every(isUuid))) {
+    return res.status(400).json({ error: 'invalid userIds', reason: 'userIds' });
+  }
+  const w = await ownedWorksheet(sql, worksheetId, userId);
+  if (!w) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  const errors = validate(w.content);
+  if (errors.length > 0) {
+    return res.status(400).json({ error: 'test has errors', reason: 'content', errors });
+  }
+  const variantIds = w.content.variants.map((v) => v.id);
+  const parsed = parseAssign(body, variantIds);
+  if (parsed.error) {
+    return res.status(400).json({ error: `invalid ${parsed.error}`, reason: parsed.error });
+  }
+  if (pick !== null) {
+    const members = await sql`
+      SELECT COUNT(*)::int AS n FROM course_members
+      WHERE course_id = ${w.course_id}::uuid AND role = 'student' AND user_id = ANY(${pick}::uuid[])
+    `;
+    if (members[0].n !== pick.length) {
+      return res.status(400).json({ error: 'students not in course', reason: 'userIds' });
+    }
+  }
+
+  const created = await sql`
+    INSERT INTO homework (course_id, created_by, title, card_ids, kind, due_at, min_score,
+      assign_all, worksheet_id, worksheet_snapshot, settings)
+    VALUES (${w.course_id}::uuid, ${userId}::uuid, ${w.title}, '{}'::uuid[], 'worksheet',
+      ${parsed.dueAt.toISOString()}::timestamptz, NULL, ${pick === null}, ${worksheetId}::uuid,
+      ${JSON.stringify(w.content)}::jsonb, ${JSON.stringify(parsed.settings)}::jsonb)
+    RETURNING id, due_at
+  `;
+  const homeworkId = created[0].id;
+  if (pick !== null) {
+    await sql`
+      INSERT INTO homework_assignees (homework_id, user_id)
+      SELECT ${homeworkId}::uuid, unnest(${pick}::uuid[])
+      ON CONFLICT DO NOTHING
+    `;
+  }
+  return res.status(200).json({
+    homework: { id: homeworkId, mode: parsed.settings.mode, dueAt: created[0].due_at },
   });
 }

@@ -175,7 +175,7 @@ CREATE TABLE worksheet_attempts (
   `validate` — они возвращаются для редактора, а повреждённую структуру и > 512 КБ не
   принимаем), `worksheet-duplicate`, `worksheet-delete` (мягкое), `worksheet-copy-variant`
   (A → B с новыми id пропусков).
-- [ ] **Tests 5. Выдача — два способа** (`worksheet-assign`, решения 16–17):
+- [x] **Tests 5. Выдача — два способа** ✅ 15.12.2026 (`worksheet-assign`; настройки и выбор варианта «поровну» — `api/_worksheet/settings.js`, `worksheetSettings.test.js`) (`worksheet-assign`, решения 16–17):
   - «Задание со сроком»: срок + время на тест по желанию учителя;
   - «На уроке, сейчас»: время обязательно, тест начинается сразу у всех, общий конец
     = выдача + время.

@@ -334,3 +334,92 @@ describe('worksheet-list и worksheet-get', () => {
     expect(res.body.worksheet).toMatchObject({ id: WS, version: 3, errors: [], issues: [] });
   });
 });
+
+describe('worksheet-assign', () => {
+  const STUDENT = '22222222-2222-4222-8222-222222222222';
+  const inserted = () => writes().find((q) => /^INSERT INTO homework \(/.test(q.text));
+
+  it('тест с ошибками выдать нельзя', async () => {
+    const c = content();
+    listGaps(c.variants[0])[0].gap.answers = [];
+    iOwn(row({ content: c }));
+    const res = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      mode: 'live',
+      timeLimitMin: 10,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.reason).toBe('content');
+    expect(res.body.errors.map((e) => e.code)).toEqual(['no_answer']);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('на уроке без времени — 400', async () => {
+    iOwn();
+    const res = await call('POST', 'worksheet-assign', { worksheetId: WS, mode: 'live' });
+    expect(res.body.reason).toBe('timeLimitMin');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('чужой тест — 404, ученик не из курса — 400', async () => {
+    iOwn(null);
+    expect(
+      (await call('POST', 'worksheet-assign', { worksheetId: WS, mode: 'live', timeLimitMin: 10 }))
+        .statusCode
+    ).toBe(404);
+    mockRules = [];
+    iOwn();
+    mockRules.push([/^SELECT COUNT\(\*\)::int AS n FROM course_members/, () => [{ n: 0 }]]);
+    const res = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      mode: 'live',
+      timeLimitMin: 10,
+      userIds: [STUDENT],
+    });
+    expect(res.body.reason).toBe('userIds');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('урок на 10 минут: задание kind worksheet со снимком, общий конец, без push', async () => {
+    iOwn();
+    mockRules.push([/^INSERT INTO homework \(/, (v) => [{ id: 'hw1', due_at: v[3] }]]);
+    const before = Date.now();
+    const res = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      mode: 'live',
+      timeLimitMin: 10,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.homework).toMatchObject({ id: 'hw1', mode: 'live' });
+
+    const ins = inserted();
+    expect(ins.text).toMatch(/'\{\}'::uuid\[\], 'worksheet'/);
+    const due = Date.parse(ins.values[3]);
+    expect(due - before).toBeGreaterThanOrEqual(10 * 60000);
+    expect(due - before).toBeLessThan(10 * 60000 + 5000);
+    expect(JSON.parse(ins.values[6])).toEqual(content());
+    expect(JSON.parse(ins.values[7])).toMatchObject({
+      mode: 'live',
+      timeLimitMin: 10,
+      closedAt: null,
+    });
+    expect(mockSent).toHaveLength(0);
+  });
+
+  it('задание выбранным ученикам: assign_all = false и список кому', async () => {
+    iOwn();
+    mockRules.push([/^SELECT COUNT\(\*\)::int AS n FROM course_members/, () => [{ n: 1 }]]);
+    mockRules.push([/^INSERT INTO homework \(/, (v) => [{ id: 'hw2', due_at: v[3] }]]);
+    const dueAt = new Date(Date.now() + 2 * 86400e3).toISOString();
+    const res = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      dueAt,
+      timeLimitMin: 35,
+      userIds: [STUDENT, STUDENT],
+    });
+    expect(res.statusCode).toBe(200);
+    expect(inserted().values[4]).toBe(false);
+    const assignees = writes().find((q) => /^INSERT INTO homework_assignees/.test(q.text));
+    expect(assignees.values).toContainEqual([STUDENT]);
+  });
+});

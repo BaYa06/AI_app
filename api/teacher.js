@@ -56,6 +56,7 @@ import {
   worksheetDuplicate,
   worksheetDelete,
   worksheetCopyVariant,
+  worksheetAssign,
 } from './_handlers/worksheet/teacher.js';
 
 /**
@@ -115,6 +116,8 @@ import {
  * POST /api/teacher?action=worksheet-duplicate     { id, courseId? }
  * POST /api/teacher?action=worksheet-delete        { id }
  * POST /api/teacher?action=worksheet-copy-variant  { id, version, from }
+ * POST /api/teacher?action=worksheet-assign        { worksheetId, mode: homework|live, dueAt?, timeLimitMin?,
+ *                                                   variants?, reveal?, retake?, exitControl?, userIds? }
  */
 
 export default async function handler(req, res) {
@@ -182,6 +185,7 @@ export default async function handler(req, res) {
     if (action === 'worksheet-copy-variant') {
       return await worksheetCopyVariant(req, res, sql, userId);
     }
+    if (action === 'worksheet-assign') return await worksheetAssign(req, res, sql, userId);
     if (action === 'teacher-notifications') {
       return await teacherNotifications(req, res, sql, userId);
     }
