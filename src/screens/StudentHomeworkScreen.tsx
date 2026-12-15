@@ -70,7 +70,7 @@ export function StudentHomeworkScreen({ navigation, route }: Props) {
       <WorksheetIntro
         homework={hw}
         onBack={() => navigation.goBack()}
-        onStart={() => toast.info('Тест откроется в следующей сборке')}
+        onStart={() => navigation.navigate('Worksheet', { homeworkId: hw.id })}
       />
     );
   }

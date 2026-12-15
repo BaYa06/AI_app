@@ -227,3 +227,52 @@ describe('worksheet-start (Tests 16)', () => {
     expect(res.body.test.view).toBeNull();
   });
 });
+
+describe('worksheet-save (Tests 17)', () => {
+  const mine = (hw = issue()) =>
+    mockRules.push([/^SELECT h\.id, h\.title, h\.due_at/, () => (hw ? [hw] : [])]);
+  const attempt = (extra = {}) => ({
+    id: 'a1',
+    user_id: ME,
+    variant_id: 'A',
+    option_seed: 7,
+    answers: {},
+    started_at: iso(Date.now() - min(3)),
+    deadline_at: iso(Date.now() + min(17)),
+    submitted_at: null,
+    away_count: 0,
+    ...extra,
+  });
+  const updates = () =>
+    mockQueries.filter((q) => /^UPDATE worksheet_attempts SET answers/.test(q.text));
+
+  it('пишет только свои пропуски, целиком', async () => {
+    const [g1, , , g4] = gaps().map((g) => g.gap);
+    mine();
+    mockRules.push([/^SELECT id, user_id, variant_id, option_seed/, () => [attempt()]]);
+    mockRules.push([/^UPDATE worksheet_attempts SET answers/, () => [{ saved_at: 'now' }]]);
+    const res = await call('POST', 'worksheet-save', {
+      homeworkId: HW,
+      answers: { [g1]: 'hast', [g4]: 2, foreign: 'x' },
+    });
+    expect(res.body).toEqual({ submitted: false, savedAt: 'now', dropped: 1 });
+    expect(JSON.parse(updates()[0].values[0])).toEqual({ [g1]: 'hast', [g4]: 2 });
+  });
+
+  it('тест не начат — 409; уже сдан — submitted, ничего не пишем', async () => {
+    mine();
+    mockRules.push([/^SELECT id, user_id, variant_id, option_seed/, () => []]);
+    expect((await call('POST', 'worksheet-save', { homeworkId: HW, answers: {} })).statusCode).toBe(
+      409
+    );
+    mockRules = [];
+    mine();
+    mockRules.push([
+      /^SELECT id, user_id, variant_id, option_seed/,
+      () => [attempt({ submitted_at: iso(Date.now()) })],
+    ]);
+    const res = await call('POST', 'worksheet-save', { homeworkId: HW, answers: {} });
+    expect(res.body).toEqual({ submitted: true, savedAt: null });
+    expect(updates()).toHaveLength(0);
+  });
+});

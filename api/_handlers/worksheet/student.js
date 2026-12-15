@@ -4,11 +4,12 @@
  * Правила — api/_worksheet/* (attempt.js, results.js), здесь только SQL.
  *
  * POST worksheet-start { homeworkId } — начать или продолжить (Tests 16).
+ * POST worksheet-save  { homeworkId, answers } — сохранить ответы целиком (Tests 17).
  */
 import { HttpError, UUID_RE } from '../../_access.js';
 import { myHomeworkSql } from '../homework/student.js';
 import { findVariant, listGaps, studentView } from '../../_worksheet/model.js';
-import { attemptDeadline, cannotStart } from '../../_worksheet/attempt.js';
+import { attemptDeadline, cannotStart, cleanAnswers } from '../../_worksheet/attempt.js';
 import { forcedEnd } from '../../_worksheet/results.js';
 import { pickVariant } from '../../_worksheet/settings.js';
 import { recordSubmission } from '../../_worksheet/store.js';
@@ -122,6 +123,37 @@ export async function worksheetStart(sql, me, body) {
     attempt = inserted[0] || (await myAttempt(sql, me, hw.id));
   }
   return attemptPayload(hw, attempt);
+}
+
+/**
+ * Сохранить ответы (Tests 17): телефон шлёт все ответы разом раз в 5 с и при уходе из приложения.
+ * Принимаем только пропуски своего варианта (cleanAnswers). Время вышло — попытка уже сдана
+ * сервером с тем, что было сохранено раньше: { submitted: true }, новые ответы не пишем.
+ * 409 no_attempt — тест не начат.
+ */
+export async function worksheetSave(sql, me, body) {
+  const hw = await myIssue(sql, me, body?.homeworkId);
+  const attempt = await settleIfExpired(sql, hw, await myAttempt(sql, me, hw.id));
+  if (!attempt) {
+    throw new HttpError(409, 'no_attempt');
+  }
+  if (attempt.submitted_at) {
+    return { submitted: true, savedAt: null };
+  }
+  const { answers, dropped } = cleanAnswers(
+    hw.worksheet_snapshot,
+    attempt.variant_id,
+    body?.answers
+  );
+  const rows = await sql`
+    UPDATE worksheet_attempts SET answers = ${JSON.stringify(answers)}::jsonb, saved_at = NOW()
+    WHERE id = ${attempt.id}::uuid AND submitted_at IS NULL
+    RETURNING saved_at
+  `;
+  // Сдана между двумя запросами (учитель закончил урок) — то же, что «время вышло»
+  return rows[0]
+    ? { submitted: false, savedAt: rows[0].saved_at, dropped }
+    : { submitted: true, savedAt: null };
 }
 
 export const __test = { attemptPayload };

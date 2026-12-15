@@ -123,6 +123,7 @@ import { WarmupResultsScreen } from '@/screens/WarmupResultsScreen';
 import { TestJoinScreen } from '@/screens/TestJoinScreen';
 import { TestWaitingScreen } from '@/screens/TestWaitingScreen';
 import { ExamTakeScreen } from '@/screens/ExamTakeScreen';
+import { WorksheetScreen } from '@/screens/WorksheetScreen';
 import { ExamResultScreen } from '@/screens/ExamResultScreen';
 import { MyExamsScreen } from '@/screens/MyExamsScreen';
 import { TestExamScreen } from '@/screens/TestExamScreen';
@@ -648,6 +649,12 @@ export function AppNavigator() {
           name="StudentHomework"
           component={StudentHomeworkScreen}
           options={{ headerShown: false, gestureEnabled: true }}
+        />
+        {/* Тест с пропусками (plan/new/test_builder.md, Tests 17): уход — через «Выйти?» */}
+        <Stack.Screen
+          name="Worksheet"
+          component={WorksheetScreen}
+          options={{ headerShown: false, gestureEnabled: false }}
         />
         <Stack.Screen
           name="TeacherHomework"

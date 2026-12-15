@@ -53,3 +53,89 @@ export interface WorksheetSession {
 }
 
 export const isViewGap = (p: ViewPart): p is ViewGap => typeof p !== 'string';
+
+/** Пропуск по порядку: номер (1…), где стоит, вид */
+export interface GapRef {
+  gap: ViewGap;
+  number: number;
+  exercise: number;
+  item: number;
+}
+
+/** Все пропуски варианта по порядку — нумерация как у учителя (сквозная) */
+export function listViewGaps(view: WorksheetView): GapRef[] {
+  const out: GapRef[] = [];
+  view.exercises.forEach((ex, e) =>
+    ex.items.forEach((it, i) =>
+      it.parts.forEach((p) => {
+        if (isViewGap(p)) out.push({ gap: p, number: out.length + 1, exercise: e, item: i });
+      })
+    )
+  );
+  return out;
+}
+
+/** Заполнен ли пропуск: пустая строка и пробелы — нет */
+export const isFilled = (v: string | number | undefined): boolean =>
+  typeof v === 'number' || (typeof v === 'string' && v.trim() !== '');
+
+export function filledCount(view: WorksheetView, answers: WorksheetAnswers): number {
+  return listViewGaps(view).filter((g) => isFilled(answers[g.gap.gap])).length;
+}
+
+/** Следующий пустой пропуск после gapId (по кругу); все заполнены — null */
+export function nextEmptyGap(
+  view: WorksheetView,
+  answers: WorksheetAnswers,
+  gapId: string | null
+): GapRef | null {
+  const all = listViewGaps(view);
+  const from = gapId ? all.findIndex((g) => g.gap.gap === gapId) : -1;
+  for (let k = 1; k <= all.length; k++) {
+    const g = all[(from + k) % all.length];
+    if (g.gap.gap !== gapId && !isFilled(answers[g.gap.gap])) return g;
+  }
+  return null;
+}
+
+/** Вставить символ (ä ö ü ß) на место курсора/выделения; → новый текст и позиция курсора */
+export function insertAt(
+  text: string,
+  selection: { start: number; end: number } | null,
+  insert: string
+): { text: string; cursor: number } {
+  const start = Math.max(0, Math.min(selection?.start ?? text.length, text.length));
+  const end = Math.max(start, Math.min(selection?.end ?? start, text.length));
+  return { text: text.slice(0, start) + insert + text.slice(end), cursor: start + insert.length };
+}
+
+/**
+ * Ответы при входе: с сервера и неотправленные из телефона. Локальные новее (сервер получает их
+ * раз в 5 с), поэтому побеждают; пустая локальная строка — тоже ответ (ученик стёр).
+ */
+export function mergeAnswers(
+  server: WorksheetAnswers,
+  local: WorksheetAnswers | undefined
+): WorksheetAnswers {
+  const out: WorksheetAnswers = { ...server };
+  for (const [k, v] of Object.entries(local || {})) {
+    if (isFilled(v)) out[k] = v;
+    else delete out[k];
+  }
+  return out;
+}
+
+/** Только непустые ответы — так шлём на сервер */
+export function compactAnswers(answers: WorksheetAnswers): WorksheetAnswers {
+  return Object.fromEntries(Object.entries(answers).filter(([, v]) => isFilled(v)));
+}
+
+/** Секунд до конца попытки по серверным часам; null — без ограничения */
+export function secondsLeft(
+  deadlineAt: string | null,
+  now: number,
+  offsetMs: number
+): number | null {
+  if (!deadlineAt) return null;
+  return Math.max(0, Math.floor((Date.parse(deadlineAt) - (now + offsetMs)) / 1000));
+}

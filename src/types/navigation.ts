@@ -191,6 +191,8 @@ export type RootStackParamList = {
   HomeworkDone: { homeworkId: string; late: boolean; score: number; diamonds: number };
   /** Экран задания ученика (plan/done/teacher_cabinet.md, Teacher 27) */
   StudentHomework: { homeworkId: string; from?: string };
+  /** Тест с пропусками — прохождение (plan/new/test_builder.md, Tests 17) */
+  Worksheet: { homeworkId: string };
   /** Сдача задания учителем (plan/done/teacher_cabinet.md, Teacher 21) */
   /** courseTitle нет, когда экран открыт ссылкой из пуша учителю */
   TeacherHomework: { homeworkId: string; courseId: string; courseTitle?: string };
