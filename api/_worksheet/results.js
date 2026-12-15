@@ -258,3 +258,81 @@ export function studentReview(snapshot, attempt) {
     })),
   };
 }
+
+/** Сколько сданных работ нужно группе, чтобы её доля ошибок что-то значила */
+export const COMPARE_MIN_DONE = 3;
+/** «Трудно»: ошибаются в этой доле работ и чаще; «легко» — не чаще этой доли */
+export const COMPARE_HARD_PCT = 50;
+export const COMPARE_EASY_PCT = 25;
+
+/**
+ * «Сравнить группы» (Tests 27): один тест, разные группы.
+ * @param issues — [{ homeworkId, courseId, courseTitle, mode, status, dueAt, issuedAt,
+ *   totals: { assigned, submitted, avgScore }, gaps: gapStats(...) }], свежие первыми
+ * @returns { groups, gaps } — gaps: по пропуску доля ошибок в каждой группе (null — нет данных),
+ *   kind: 'everywhere' (трудно во всех группах, где есть данные, их ≥ 2) | 'one' (трудно только
+ *   в одной, в остальных легко; hardIn — её homeworkId) | null. Сначала «везде», потом «в одной»,
+ *   дальше — по самой большой доле ошибок.
+ */
+export function compareGroups(issues) {
+  const list = issues || [];
+  const groups = list.map((i) => ({
+    homeworkId: i.homeworkId,
+    courseId: i.courseId,
+    courseTitle: i.courseTitle,
+    mode: i.mode,
+    status: i.status,
+    dueAt: i.dueAt,
+    issuedAt: i.issuedAt,
+    assigned: i.totals?.assigned ?? 0,
+    submitted: i.totals?.submitted ?? 0,
+    avgScore: i.totals?.avgScore ?? null,
+  }));
+  const byGap = new Map();
+  for (const i of list) {
+    for (const g of i.gaps || []) {
+      let row = byGap.get(g.gapId);
+      if (!row) {
+        row = {
+          gapId: g.gapId,
+          variant: g.variant,
+          number: g.number,
+          sentence: g.sentence,
+          answer: g.answer,
+          perGroup: {},
+        };
+        byGap.set(g.gapId, row);
+      }
+      row.perGroup[i.homeworkId] =
+        g.total >= COMPARE_MIN_DONE
+          ? { errorPct: g.errorPct, total: g.total, topWrong: g.topWrong?.text ?? null }
+          : null;
+    }
+  }
+  const order = { everywhere: 0, one: 1 };
+  const gaps = [...byGap.values()].map((row) => {
+    const known = Object.entries(row.perGroup).filter(([, v]) => v);
+    const hard = known.filter(([, v]) => v.errorPct >= COMPARE_HARD_PCT);
+    let kind = null;
+    let hardIn = null;
+    if (known.length >= 2 && hard.length === known.length) kind = 'everywhere';
+    else if (
+      known.length >= 2 &&
+      hard.length === 1 &&
+      known.every(([id, v]) => id === hard[0][0] || v.errorPct <= COMPARE_EASY_PCT)
+    ) {
+      kind = 'one';
+      hardIn = hard[0][0];
+    }
+    const maxPct = known.reduce((m, [, v]) => Math.max(m, v.errorPct), 0);
+    return { ...row, kind, hardIn, maxPct };
+  });
+  gaps.sort(
+    (a, b) =>
+      (order[a.kind] ?? 2) - (order[b.kind] ?? 2) ||
+      b.maxPct - a.maxPct ||
+      a.variant.localeCompare(b.variant) ||
+      a.number - b.number
+  );
+  return { groups, gaps };
+}

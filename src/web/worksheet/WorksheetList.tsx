@@ -6,7 +6,16 @@
  */
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Copy, MoreHorizontal, NotebookPen, Pencil, Plus, Send, Trash2 } from 'lucide-react-native';
+import {
+  BarChart3,
+  Copy,
+  MoreHorizontal,
+  NotebookPen,
+  Pencil,
+  Plus,
+  Send,
+  Trash2,
+} from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -213,6 +222,19 @@ export function WorksheetList({ courseId }: { courseId?: string }) {
               if (id) navigate(assignPath(id, courseId));
             }}
           />
+          {menu && menu.groups.length > 1 ? (
+            <Button
+              variant="quiet"
+              tone="secondary"
+              icon={BarChart3}
+              title="Сравнить группы"
+              onPress={() => {
+                const id = menu.id;
+                setMenu(null);
+                navigate(`/worksheets/${id}/compare`);
+              }}
+            />
+          ) : null}
           <Button
             variant="quiet"
             tone="secondary"

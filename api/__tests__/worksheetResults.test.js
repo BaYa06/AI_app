@@ -6,6 +6,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { listGaps, parseMarkup } from '../_worksheet/model.js';
 import {
+  compareGroups,
   attemptStatus,
   filledCount,
   forcedEnd,
@@ -208,5 +209,60 @@ describe('planAccept', () => {
     expect(planAccept(snapshot(), GELESEN, 7, [])).toEqual({ error: 'answer' });
     expect(planAccept(snapshot(), GELESEN, 0, [])).toEqual({ error: 'already' });
     expect(planAccept(snapshot(), FOTO, 'Fotografiert', [])).toEqual({ error: 'already' });
+  });
+});
+
+describe('compareGroups (Tests 27)', () => {
+  const gap = (gapId, number, errorPct, total = 10) => ({
+    gapId,
+    variant: 'A',
+    number,
+    sentence: `s${number}`,
+    answer: 'a',
+    total,
+    errorPct,
+    topWrong: errorPct ? { text: 'x', count: 1, value: 'x' } : null,
+  });
+  const issue = (homeworkId, gaps) => ({
+    homeworkId,
+    courseId: `c-${homeworkId}`,
+    courseTitle: homeworkId.toUpperCase(),
+    mode: 'homework',
+    status: 'closed',
+    totals: { assigned: 12, submitted: 10, avgScore: 70 },
+    gaps,
+  });
+
+  it('трудно везде, трудно в одной группе, остальное — по доле ошибок', () => {
+    const out = compareGroups([
+      issue('h1', [gap('g1', 1, 10), gap('g2', 2, 80), gap('g3', 3, 60), gap('g4', 4, 40)]),
+      issue('h2', [gap('g1', 1, 20), gap('g2', 2, 10), gap('g3', 3, 70), gap('g4', 4, 30)]),
+    ]);
+    expect(out.groups.map((g) => [g.homeworkId, g.submitted, g.avgScore])).toEqual([
+      ['h1', 10, 70],
+      ['h2', 10, 70],
+    ]);
+    expect(out.gaps.map((g) => [g.gapId, g.kind, g.hardIn])).toEqual([
+      ['g3', 'everywhere', null],
+      ['g2', 'one', 'h1'],
+      ['g4', null, null],
+      ['g1', null, null],
+    ]);
+    expect(out.gaps[0].perGroup.h2).toEqual({ errorPct: 70, total: 10, topWrong: 'x' });
+  });
+
+  it('мало сданных работ — данных нет; одна группа — без вывода', () => {
+    const out = compareGroups([
+      issue('h1', [gap('g1', 1, 90)]),
+      issue('h2', [gap('g1', 1, 90, 2)]),
+    ]);
+    expect(out.gaps[0].perGroup.h2).toBeNull();
+    expect(out.gaps[0].kind).toBeNull();
+    expect(compareGroups([]).gaps).toEqual([]);
+  });
+
+  it('пропуск только в одной выдаче (тест правили) — сравнивать не с чем', () => {
+    const out = compareGroups([issue('h1', [gap('g9', 5, 90)]), issue('h2', [])]);
+    expect(out.gaps[0]).toMatchObject({ gapId: 'g9', kind: null, maxPct: 90 });
   });
 });

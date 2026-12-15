@@ -18,6 +18,7 @@ import {
 import {
   attemptReview,
   attemptStatus,
+  compareGroups,
   filledCount,
   gapStats,
   planAccept,
@@ -727,6 +728,52 @@ async function loadResults(sql, hw) {
       rows.filter((r) => r.id)
     ),
   };
+}
+
+/** Сколько групп сравнивать за раз (последние выдачи) */
+export const MAX_COMPARE = 10;
+
+/**
+ * GET ?id= → «Сравнить группы» (Tests 27): последняя неотменённая выдача теста в каждой группе
+ * учителя — средний балл, сдали N из M и пропуски, трудные везде или только в одной группе.
+ * Только чтение: время попыток здесь не закрываем (это делают итоги выдачи).
+ */
+export async function worksheetCompare(req, res, sql, userId) {
+  const { id } = req.query;
+  if (!isUuid(id)) {
+    return res.status(400).json({ error: 'id required' });
+  }
+  const w = await ownedWorksheet(sql, id, userId);
+  if (!w) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  const rows = await sql`
+    SELECT * FROM (
+      SELECT DISTINCT ON (h.course_id) h.*, c.title AS course_title
+      FROM homework h
+      JOIN courses c ON c.id = h.course_id AND c.user_id = ${userId}::uuid
+      WHERE h.worksheet_id = ${id}::uuid AND h.kind = 'worksheet' AND h.canceled_at IS NULL
+      ORDER BY h.course_id, h.created_at DESC
+    ) last
+    ORDER BY last.created_at DESC
+    LIMIT ${MAX_COMPARE}
+  `;
+  const issues = await Promise.all(
+    rows.map(async (hw) => {
+      const r = await loadResults(sql, hw);
+      return {
+        ...r.issue,
+        courseId: hw.course_id,
+        courseTitle: hw.course_title,
+        totals: r.totals,
+        gaps: r.gaps,
+      };
+    })
+  );
+  return res.status(200).json({
+    worksheet: { id: w.id, title: w.title },
+    ...compareGroups(issues),
+  });
 }
 
 /**

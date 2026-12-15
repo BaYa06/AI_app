@@ -36,6 +36,7 @@ import { WorksheetPreviewPage } from './pages/WorksheetPreviewPage';
 import { WorksheetAssignPage } from './pages/WorksheetAssignPage';
 import { WorksheetLivePage } from './pages/WorksheetLivePage';
 import { WorksheetResultsPage } from './pages/WorksheetResultsPage';
+import { WorksheetComparePage } from './pages/WorksheetComparePage';
 
 const ROUTES: RouteDef[] = [
   { name: 'home', pattern: '/' },
@@ -56,6 +57,7 @@ const ROUTES: RouteDef[] = [
   { name: 'worksheet', pattern: '/worksheets/:worksheetId' },
   { name: 'worksheetPreview', pattern: '/worksheets/:worksheetId/preview' },
   { name: 'worksheetAssign', pattern: '/worksheets/:worksheetId/assign' },
+  { name: 'worksheetCompare', pattern: '/worksheets/:worksheetId/compare' },
   { name: 'worksheetLive', pattern: '/worksheets/:worksheetId/live/:homeworkId' },
   { name: 'worksheetResults', pattern: '/worksheets/:worksheetId/results/:homeworkId' },
   ...(__DEV__ ? [{ name: 'ui', pattern: '/_ui' }] : []),
@@ -99,6 +101,10 @@ function Routes() {
   if (route.name === 'worksheetAssign')
     return (
       <WorksheetAssignPage key={route.params.worksheetId} worksheetId={route.params.worksheetId} />
+    );
+  if (route.name === 'worksheetCompare')
+    return (
+      <WorksheetComparePage key={route.params.worksheetId} worksheetId={route.params.worksheetId} />
     );
   if (route.name === 'worksheetPreview')
     return (

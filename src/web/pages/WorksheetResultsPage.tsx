@@ -507,7 +507,7 @@ function StudentDialog({
 }
 
 /** Предложение с подсвеченным ответом в пропуске */
-function Sentence({ text }: { text: string }) {
+export function Sentence({ text }: { text: string }) {
   const colors = useThemeColors();
   const { before, gap, after } = splitSentence(text);
   return (

@@ -58,6 +58,7 @@ import {
   worksheetCopyVariant,
   worksheetAssign,
   worksheetResults,
+  worksheetCompare,
   worksheetAttempt,
   worksheetAccept,
   worksheetClose,
@@ -125,6 +126,7 @@ import {
  * POST /api/teacher?action=worksheet-assign        { worksheetId, mode: homework|live, dueAt?, timeLimitMin?,
  *                                                   variants?, reveal?, retake?, exitControl?, userIds? }
  * GET  /api/teacher?action=worksheet-results       ?homeworkId= — итоги и монитор урока
+ * GET  /api/teacher?action=worksheet-compare       ?id= — сравнить группы (последняя выдача в каждой)
  * GET  /api/teacher?action=worksheet-attempt       ?homeworkId=&studentId= — ответы ученика
  * POST /api/teacher?action=worksheet-accept        { homeworkId, gapId, answer, apply? } — засчитать всем
  * POST /api/teacher?action=worksheet-close         { homeworkId } — закончить для всех
@@ -199,6 +201,7 @@ export default async function handler(req, res) {
     }
     if (action === 'worksheet-assign') return await worksheetAssign(req, res, sql, userId);
     if (action === 'worksheet-results') return await worksheetResults(req, res, sql, userId);
+    if (action === 'worksheet-compare') return await worksheetCompare(req, res, sql, userId);
     if (action === 'worksheet-attempt') return await worksheetAttempt(req, res, sql, userId);
     if (action === 'worksheet-accept') return await worksheetAccept(req, res, sql, userId);
     if (action === 'worksheet-close') return await worksheetClose(req, res, sql, userId);

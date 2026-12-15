@@ -15,7 +15,7 @@ export const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: 'issued', label: 'Выданные' },
 ];
 
-export function rowStatus(issue: WorksheetIssue | null): RowStatus {
+export function rowStatus(issue: Pick<WorksheetIssue, 'status' | 'mode'> | null): RowStatus {
   if (!issue || issue.status === 'canceled') return 'draft';
   if (issue.status === 'running') return issue.mode === 'live' ? 'live' : 'running';
   return issue.status;

@@ -135,6 +135,38 @@ export type AssignInput = {
   groups?: AssignGroup[];
 };
 
+/** «Сравнить группы» (Tests 27): последняя выдача теста в каждой группе */
+export type CompareGroup = {
+  homeworkId: string;
+  courseId: string;
+  courseTitle: string;
+  mode: IssueMode;
+  status: IssueStatus;
+  dueAt: string;
+  issuedAt: string;
+  assigned: number;
+  submitted: number;
+  avgScore: number | null;
+};
+export type CompareCell = { errorPct: number; total: number; topWrong: string | null } | null;
+export type CompareGap = {
+  gapId: string;
+  variant: string;
+  number: number;
+  sentence: string;
+  answer: string;
+  /** homeworkId → доля ошибок; null — мало сданных работ; нет ключа — пропуска в той выдаче нет */
+  perGroup: Record<string, CompareCell>;
+  kind: 'everywhere' | 'one' | null;
+  hardIn: string | null;
+  maxPct: number;
+};
+export type WorksheetCompare = {
+  worksheet: { id: string; title: string };
+  groups: CompareGroup[];
+  gaps: CompareGap[];
+};
+
 export type AssignGroup = { courseId: string; dueAt?: string; variants?: string };
 export type AssignedIssue = { id: string; courseId: string; mode: IssueMode; dueAt: string };
 
@@ -350,6 +382,12 @@ export const WorksheetData = {
       { method: 'POST', body: { ...input } }
     );
     return data.homeworks ?? [data.homework];
+  },
+
+  compare(id: string): Promise<WorksheetCompare> {
+    const fake = preview();
+    if (fake) return fake.compare(id);
+    return call('worksheet-compare', { params: { id } });
   },
 
   results(homeworkId: string): Promise<WorksheetResults> {

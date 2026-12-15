@@ -22,7 +22,10 @@ import type {
   AcceptPlan,
   AssignInput,
   Attempt,
+  CompareGap,
+  CompareGroup,
   Worksheet,
+  WorksheetCompare,
   WorksheetIssue,
   WorksheetResults,
   WorksheetRow,
@@ -52,6 +55,7 @@ const R = ResultsJs as unknown as {
   filledCount: (answers: unknown) => number;
   sentenceText: (item: unknown, gapId: string) => string;
   gapStats: (snapshot: Content, attempts: unknown[]) => WorksheetResults['gaps'];
+  compareGroups: (issues: unknown[]) => { groups: CompareGroup[]; gaps: CompareGap[] };
   planAccept: (snapshot: Content, gapId: string, answer: unknown, attempts: unknown[]) => unknown;
 };
 
@@ -605,6 +609,26 @@ export const PreviewWorksheets = {
         i.attempts.filter((a) => a.variant_id)
       ),
     });
+  },
+
+  async compare(id: string): Promise<WorksheetCompare> {
+    const w = find(id);
+    const seen = new Set<string>();
+    const last = ISSUES.filter((i) => i.worksheetId === id && status(i) !== 'canceled')
+      .sort((a, b) => Date.parse(b.issuedAt) - Date.parse(a.issuedAt))
+      .filter((i) => (seen.has(i.courseId) ? false : (seen.add(i.courseId), true)));
+    const issues = [];
+    for (const i of last) {
+      const r = await this.results(i.homeworkId);
+      issues.push({
+        ...r.issue,
+        courseId: i.courseId,
+        courseTitle: i.courseTitle,
+        totals: r.totals,
+        gaps: r.gaps,
+      });
+    }
+    return wait({ worksheet: { id, title: w.title }, ...R.compareGroups(issues) });
   },
 
   attempt(homeworkId: string, studentId: string): Promise<Attempt | null> {

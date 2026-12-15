@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ClipboardPaste, Copy, Eye, Plus, Send, Trash2 } from 'lucide-react-native';
+import { BarChart3, ClipboardPaste, Copy, Eye, Plus, Send, Trash2 } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { alpha, borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -560,6 +560,7 @@ function Summary({
           </Text>
           {issues.slice(0, 6).map((it) => {
             const live = rowStatus(it) === 'live';
+            const group = it.courseTitle ? `${it.courseTitle} · ` : '';
             return (
               <Pressable
                 key={it.homeworkId}
@@ -577,7 +578,7 @@ function Summary({
                 ]}
               >
                 <Text variant="bodySmall">
-                  {`${it.mode === 'live' ? 'На уроке' : 'Задание'} · ${shortDate(it.issuedAt)} · ${
+                  {`${group}${it.mode === 'live' ? 'на уроке' : 'задание'} · ${shortDate(it.issuedAt)} · ${
                     it.status === 'canceled'
                       ? 'отменено'
                       : `сдали ${it.submitted} из ${it.assigned}`
@@ -586,6 +587,18 @@ function Summary({
               </Pressable>
             );
           })}
+          {new Set(issues.filter((i) => i.status !== 'canceled').map((i) => i.courseId)).size >
+          1 ? (
+            <View style={{ alignItems: 'flex-start' }}>
+              <Button
+                size="s"
+                variant="quiet"
+                icon={BarChart3}
+                title="Сравнить группы"
+                onPress={() => navigate(`/worksheets/${worksheetId}/compare`)}
+              />
+            </View>
+          ) : null}
         </Card>
       ) : null}
     </View>

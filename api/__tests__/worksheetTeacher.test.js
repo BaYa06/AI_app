@@ -990,3 +990,20 @@ describe('«Мои тесты» (Tests 24, 26)', () => {
     expect(i).toBeLessThan(d);
   });
 });
+
+describe('worksheet-compare (Tests 27)', () => {
+  it('плохой id — 400, чужой тест — 404, без выдач — пусто', async () => {
+    expect((await call('GET', 'worksheet-compare', {}, { id: 'x' })).statusCode).toBe(400);
+    expect(
+      (await call('GET', 'worksheet-compare', {}, { id: '12345678-1234-4234-8234-123456789012' }))
+        .statusCode
+    ).toBe(404);
+    iOwn();
+    const res = await call('GET', 'worksheet-compare', {}, { id: WS });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ worksheet: { id: WS }, groups: [], gaps: [] });
+    const q = mockQueries.find((x) => /DISTINCT ON \(h\.course_id\)/.test(x.text));
+    expect(q.text).toMatch(/c\.user_id = \?::uuid/);
+    expect(q.text).toMatch(/h\.canceled_at IS NULL/);
+  });
+});
