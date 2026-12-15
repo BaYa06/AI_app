@@ -5,6 +5,7 @@
  * настройки пропусков (правила, перемешивание) переносятся на пропуск того же вида на том же месте.
  */
 import {
+  LIMITS,
   copyVariant,
   isGap,
   makeIdFactory,
@@ -397,4 +398,55 @@ export function errorIndex(errors: ValidationError[]): {
 export function shortMessage(message: string): string {
   const i = message.indexOf(': ');
   return i >= 0 ? message.slice(i + 2) : message;
+}
+
+// ---------- «Подобрать неверные (ИИ)» (Tests 22) ----------
+
+/**
+ * Предложение для ИИ: нужный пропуск — «___», остальные пропуски — их верные ответы (контекст).
+ */
+export function sentenceForAi(item: Item, gapId: string): string {
+  return item.parts
+    .map((p) => {
+      if (!isGap(p)) return p;
+      if (p.gap === gapId) return '___';
+      return p.kind === 'choice' ? (p.options[p.correct] ?? '') : (p.answers[0] ?? '');
+    })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Неверные варианты от ИИ → в поля пропуска. Верный остаётся на месте. Есть пустые поля или
+ * вариантов меньше максимума — заполняем пустые и добавляем; все поля уже заполнены — заменяем
+ * неверные (повторное нажатие = «подобрать заново»).
+ */
+export function mergeDistractors(gap: ChoiceGap, picked: string[]): ChoiceGap {
+  const correct = gap.options[gap.correct] ?? '';
+  const wrong = gap.options.filter((_, i) => i !== gap.correct);
+  const full = wrong.length >= LIMITS.maxOptions - 1 && wrong.every((w) => w.trim());
+  const queue = [...picked];
+  let nextWrong: string[];
+  if (full) {
+    nextWrong = wrong.map((w) => queue.shift() ?? w);
+  } else {
+    nextWrong = wrong.filter((w) => w.trim());
+    while (nextWrong.length < LIMITS.maxOptions - 1 && queue.length) {
+      nextWrong.push(queue.shift() as string);
+    }
+  }
+  const options = [...nextWrong];
+  const at = Math.min(gap.correct, options.length);
+  options.splice(at, 0, correct);
+  return { ...gap, options, correct: at };
+}
+
+/** Текст ошибки «Подобрать неверные» для учителя */
+export function distractorErrorText(serverError: string | undefined, status: number): string {
+  if (serverError === 'hourly_limit') return 'Подбор на этот час закончился. Попробуй позже.';
+  if (serverError === 'ai_busy') return 'ИИ сейчас перегружен. Попробуй через минуту.';
+  if (serverError === 'ai_timeout' || status === 504) return 'ИИ не ответил. Попробуй ещё раз.';
+  if (status === 0) return 'Нет связи. Проверь интернет.';
+  return 'Не получилось подобрать варианты. Впиши их сам или попробуй ещё раз.';
 }

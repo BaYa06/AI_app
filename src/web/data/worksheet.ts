@@ -23,6 +23,30 @@ async function call<T>(action: string, opts: CallOpts = {}): Promise<T> {
   throw new WebApiError(classifyStatus(res.status), res.status, res.reason || res.error);
 }
 
+/** Запрос к api/ai (ИИ живёт там, а не в teacher.js): ошибка — WebApiError с error сервера */
+async function callAi<T>(fn: string, body: Record<string, unknown>): Promise<T> {
+  const token = await getAccessToken();
+  if (!token) throw new WebApiError('unauthorized', 401);
+  let res: Response;
+  try {
+    res = await rawApiFetch(`ai?fn=${fn}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body,
+    });
+  } catch {
+    throw new WebApiError('network', 0);
+  }
+  let data: T & { error?: string } = {} as T & { error?: string };
+  try {
+    data = await res.json();
+  } catch {
+    // тело не JSON — ошибка ниже
+  }
+  if (!res.ok) throw new WebApiError(classifyStatus(res.status), res.status, data.error);
+  return data;
+}
+
 /** Вымышленные тесты для предпросмотра без сервера (только dev, `?preview=teacher`) */
 function preview(): typeof import('./previewWorksheets').PreviewWorksheets | null {
   if (previewMode() !== 'teacher' || !__DEV__) return null;
@@ -235,25 +259,7 @@ export const WorksheetData = {
   }): Promise<ExtractResult> {
     const fake = preview();
     if (fake) return fake.extract(input.lang);
-    const token = await getAccessToken();
-    if (!token) throw new WebApiError('unauthorized', 401);
-    let res: Response;
-    try {
-      res = await rawApiFetch('ai?fn=worksheet-extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: input,
-      });
-    } catch {
-      throw new WebApiError('network', 0);
-    }
-    let data: Partial<ExtractResult> & { error?: string } = {};
-    try {
-      data = await res.json();
-    } catch {
-      // тело не JSON — ошибка ниже
-    }
-    if (!res.ok) throw new WebApiError(classifyStatus(res.status), res.status, data.error);
+    const data = await callAi<Partial<ExtractResult>>('worksheet-extract', input);
     return {
       title: data.title ?? '',
       exercises: data.exercises ?? [],
@@ -262,6 +268,23 @@ export const WorksheetData = {
       sheetAnswers: data.sheetAnswers ?? 0,
       usage: data.usage,
     };
+  },
+
+  /**
+   * «Подобрать неверные (ИИ)» для пропуска с выбором (Tests 22): до 3 неверных форм того же слова.
+   * sentence — предложение, пропуск — «___».
+   */
+  async distractors(input: {
+    lang: Lang;
+    sentence: string;
+    answer: string;
+    hint?: string;
+    existing: string[];
+  }): Promise<string[]> {
+    const fake = preview();
+    if (fake) return fake.distractors(input.answer);
+    const data = await callAi<{ options?: string[] }>('worksheet-distractors', input);
+    return data.options ?? [];
   },
 
   save(input: {

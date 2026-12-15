@@ -1,10 +1,11 @@
 /**
  * Настройки пропуска (plan/new/test_builder.md, Tests 10; макеты T3, T3b): вид, верные ответы,
  * правила проверки, варианты A–D с верным, перемешивание, подсказка, «Как увидит ученик».
+ * У выбора — «Подобрать неверные (ИИ)» (Tests 22).
  */
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Check, Plus, Trash2, X } from 'lucide-react-native';
+import { Check, Plus, Sparkles, Trash2, X } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { alpha, borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -13,7 +14,17 @@ import { Card } from '@/components/ui/Card';
 import { Chip, Switch } from '@/components/ui/Controls';
 import { TextField } from '@/components/ui/TextField';
 import { SectionLabel } from '../ui/kit';
-import { setGapKind, shortMessage } from './editorLogic';
+import { hasAiConsent, setAiConsent } from '@/services/aiConsent';
+import { AiConsentDialog } from '../exam/AiConsentDialog';
+import { WebApiError } from '../api';
+import { WorksheetData } from '../data/worksheet';
+import {
+  distractorErrorText,
+  mergeDistractors,
+  sentenceForAi,
+  setGapKind,
+  shortMessage,
+} from './editorLogic';
 import {
   LIMITS,
   defaultRules,
@@ -86,7 +97,7 @@ export function GapPanel({
       {gap.kind === 'write' ? (
         <WriteSettings gap={gap} lang={lang} onChange={onChange} />
       ) : (
-        <ChoiceSettings gap={gap} onChange={onChange} />
+        <ChoiceSettings gap={gap} item={item} lang={lang} onChange={onChange} />
       )}
 
       <View style={{ gap: spacing.xs }}>
@@ -230,8 +241,61 @@ function RuleSwitch({
   );
 }
 
-function ChoiceSettings({ gap, onChange }: { gap: ChoiceGap; onChange: (gap: Gap) => void }) {
+function ChoiceSettings({
+  gap,
+  item,
+  lang,
+  onChange,
+}: {
+  gap: ChoiceGap;
+  item: Item;
+  lang: Lang;
+  onChange: (gap: Gap) => void;
+}) {
   const colors = useThemeColors();
+  const [busy, setBusy] = useState(false);
+  const [aiNote, setAiNote] = useState<string | null>(null);
+  const [askConsent, setAskConsent] = useState(false);
+  const answer = (gap.options[gap.correct] ?? '').trim();
+  // Пока ИИ думает, учитель может править поля или открыть другой пропуск — берём свежий
+  const latest = useRef(gap);
+  latest.current = gap;
+
+  const suggest = async () => {
+    setBusy(true);
+    setAiNote(null);
+    try {
+      const picked = await WorksheetData.distractors({
+        lang,
+        sentence: sentenceForAi(item, gap.gap),
+        answer,
+        ...(item.hint ? { hint: item.hint } : {}),
+        existing: gap.options.filter((_, i) => i !== gap.correct && _.trim()),
+      });
+      const now = latest.current;
+      if (picked.length === 0) {
+        setAiNote('ИИ не нашёл подходящих вариантов. Впиши их сам.');
+      } else if (now.gap === gap.gap) {
+        onChange(mergeDistractors(now, picked));
+      }
+    } catch (e) {
+      setAiNote(
+        distractorErrorText(
+          e instanceof WebApiError ? e.serverError : undefined,
+          e instanceof WebApiError ? e.status : 0
+        )
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onSuggest = () => {
+    if (!hasAiConsent()) {
+      setAskConsent(true);
+      return;
+    }
+    suggest().catch(() => undefined);
+  };
   const setOption = (i: number, value: string) =>
     onChange({ ...gap, options: gap.options.map((o, n) => (n === i ? value : o)) });
   const removeOption = (i: number) => {
@@ -295,8 +359,8 @@ function ChoiceSettings({ gap, onChange }: { gap: ChoiceGap; onChange: (gap: Gap
         <Text variant="caption" color="secondary">
           Нажми на букву, чтобы сделать вариант верным.
         </Text>
-        {gap.options.length < LIMITS.maxOptions ? (
-          <View style={{ flexDirection: 'row' }}>
+        <View style={styles.chips}>
+          {gap.options.length < LIMITS.maxOptions ? (
             <Button
               variant="quiet"
               size="s"
@@ -304,9 +368,41 @@ function ChoiceSettings({ gap, onChange }: { gap: ChoiceGap; onChange: (gap: Gap
               title="Вариант"
               onPress={() => onChange({ ...gap, options: [...gap.options, ''] })}
             />
-          </View>
+          ) : null}
+          <Button
+            variant="quiet"
+            size="s"
+            icon={Sparkles}
+            title={busy ? 'Подбираю…' : 'Подобрать неверные (ИИ)'}
+            loading={busy}
+            disabled={!answer || busy}
+            onPress={onSuggest}
+          />
+        </View>
+        {!answer ? (
+          <Text variant="caption" color="secondary">
+            Чтобы ИИ подобрал неверные, сначала впиши верный вариант.
+          </Text>
+        ) : null}
+        {aiNote ? (
+          <Text variant="bodySmall" style={{ color: colors.warningText }} accessibilityRole="alert">
+            {aiNote}
+          </Text>
         ) : null}
       </View>
+      <AiConsentDialog
+        visible={askConsent}
+        title="Подобрать варианты с ИИ?"
+        text="Неверные варианты предлагает ИИ: Flashly отправит это предложение и верный ответ в Google Gemini (если он перегружен — в запасной сервис Groq). Google может использовать эти данные для улучшения своих моделей."
+        note="Имена и ответы учеников не отправляются."
+        declineLabel="Отмена"
+        onAllow={() => {
+          setAiConsent(true);
+          setAskConsent(false);
+          suggest().catch(() => undefined);
+        }}
+        onDecline={() => setAskConsent(false)}
+      />
       <View style={styles.rule}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="body">Перемешивать варианты</Text>

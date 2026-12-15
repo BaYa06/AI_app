@@ -349,6 +349,14 @@ export const PreviewWorksheets = {
     return wait({ worksheet: find(id), markupErrors: parsed.errors });
   },
 
+  /** Неверные формы: у Partizip II — типичные ошибки, иначе — заглушки */
+  distractors(answer: string): Promise<string[]> {
+    const options = answer.startsWith('ge')
+      ? [`${answer.replace(/en$/, 't')}`, answer.replace(/^ge/, ''), `${answer}t`]
+      : ['s', 'ed', 'ing'].map((end) => answer + end);
+    return new Promise((r) => setTimeout(() => r(options), 800));
+  },
+
   /** Распознанный лист: два места для проверки (на листе ошибка ученика, неразборчиво) */
   extract(lang: Lang): Promise<ExtractResult> {
     const parsed = parseMarkup(

@@ -15,6 +15,7 @@ const HANDLERS = {
   'import-files': () => import('./_ai/import-files.js'),
   'exam-gap': () => import('./_ai/exam-gap.js'),
   'worksheet-extract': () => import('./_ai/worksheet-extract.js'),
+  'worksheet-distractors': () => import('./_ai/worksheet-distractors.js'),
   usage: () => import('./_ai/usage.js'),
   tts: () => import('./_ai/tts.js'),
 };
