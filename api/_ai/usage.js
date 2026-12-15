@@ -8,7 +8,7 @@ import { log } from '../_log.js';
  *
  * Счётчик — в api_rate_limits (общая с api/test.js и api/teacher.js, чистится при удалении
  * аккаунта): action = 'ai-recognize', окно — сутки по UTC.
- * Считаются только распознавания (import-files); перевод, примеры и дистракторы — нет.
+ * Считаются только распознавания (import-files, worksheet-extract); перевод, примеры и дистракторы — нет.
  *
  * GET /api/ai?fn=usage → { used, limit, resetAt }
  */

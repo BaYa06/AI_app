@@ -297,7 +297,7 @@ CREATE TABLE worksheet_attempts (
 
 ## Этап 5. ИИ: из фото и неверные варианты (Tests 20–22)
 
-- [ ] **Tests 20. `worksheet-extract` в `api/ai.js`** (Gemini, по образцу `extract-image.js`,
+- [x] **Tests 20. `worksheet-extract` в `api/ai.js`** ✅ 15.12.2026 (`api/_ai/worksheet-extract.js` + чистый `api/_worksheet/extract.js`: `buildPrompt`, `readExtract`, `reviewReason`; причины «Проверь» — illegible / crossed / differs / no_answer / unsure; «на листе = у ИИ» сравнивается правилами проверки ученика (регистр, умлауты); у выбора верный — вариант, названный ИИ; лимит — общий `consumeRecognition`, при 0 пропусков и ошибке ИИ возвращается; на живом Gemini не проверено) (Gemini, по образцу `extract-image.js`,
   с авторизацией и лимитом `usage.js`, `maxDuration` 300). Модель возвращает текст **в
   нашей разметке** (`[ ]`, `{ | }`, `( )`) + для каждого пропуска: что написано на листе
   от руки, правильная форма по мнению ИИ, уверенность. Дальше всё проверяет код

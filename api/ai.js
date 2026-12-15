@@ -14,6 +14,7 @@ const HANDLERS = {
   'extract-image': () => import('./_ai/extract-image.js'),
   'import-files': () => import('./_ai/import-files.js'),
   'exam-gap': () => import('./_ai/exam-gap.js'),
+  'worksheet-extract': () => import('./_ai/worksheet-extract.js'),
   usage: () => import('./_ai/usage.js'),
   tts: () => import('./_ai/tts.js'),
 };
