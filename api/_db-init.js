@@ -7,7 +7,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_060';
+const SCHEMA_VERSION = 'schema_061';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1408,6 +1408,53 @@ async function applyMigrations(sql) {
     await sql`ALTER TABLE daily_activity ADD COLUMN IF NOT EXISTS platform VARCHAR(10)`;
   } catch (e) {
     log.error('db-init', 'Migration 060_activity_platform failed', e);
+  }
+
+  // Migration 061: конструктор тестов (plan/new/test_builder.md, Tests 1). Новые таблицы worksheets и
+  // worksheet_attempts + nullable-колонки в homework. Комментарии — database/migrations/061_worksheets.sql.
+  try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS worksheets (
+        id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        course_id   UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        created_by  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title       TEXT NOT NULL,
+        content     JSONB NOT NULL,
+        version     INTEGER NOT NULL DEFAULT 1,
+        source      VARCHAR(10) NOT NULL DEFAULT 'manual',
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        deleted_at  TIMESTAMPTZ
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_worksheets_course ON worksheets(course_id, updated_at DESC) WHERE deleted_at IS NULL`;
+    await sql`ALTER TABLE homework ADD COLUMN IF NOT EXISTS worksheet_id UUID REFERENCES worksheets(id) ON DELETE SET NULL`;
+    await sql`ALTER TABLE homework ADD COLUMN IF NOT EXISTS worksheet_snapshot JSONB`;
+    await sql`ALTER TABLE homework ADD COLUMN IF NOT EXISTS settings JSONB`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_homework_worksheet ON homework(worksheet_id) WHERE worksheet_id IS NOT NULL`;
+    await sql`
+      CREATE TABLE IF NOT EXISTS worksheet_attempts (
+        id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        homework_id  UUID NOT NULL REFERENCES homework(id) ON DELETE CASCADE,
+        user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        variant_id   VARCHAR(8) NOT NULL,
+        option_seed  INTEGER NOT NULL,
+        started_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        deadline_at  TIMESTAMPTZ,
+        answers      JSONB NOT NULL DEFAULT '{}',
+        saved_at     TIMESTAMPTZ,
+        submitted_at TIMESTAMPTZ,
+        score        SMALLINT,
+        points       NUMERIC(6,1),
+        max_points   SMALLINT,
+        away_count   INTEGER NOT NULL DEFAULT 0,
+        away_at      TIMESTAMPTZ,
+        UNIQUE (homework_id, user_id)
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_worksheet_attempts_user ON worksheet_attempts(user_id)`;
+  } catch (e) {
+    log.error('db-init', 'Migration 061_worksheets failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)
