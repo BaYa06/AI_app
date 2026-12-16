@@ -171,4 +171,14 @@ describe('useSessionMotivationStore', () => {
     expect(store()).toMatchObject({ combo: 0, bestCombo: 0, failed: {}, fixedCount: 0 });
     expect(answer('a', true).fixed).toBe(false);
   });
+
+  it('последний отзыв — для панели ответа; новая сессия его стирает', () => {
+    answer('a', false);
+    expect(store().lastFeedback).toMatchObject({ praise: null, fixed: false });
+    expect(store().lastFeedback?.support).not.toBeNull();
+    const fixed = answer('a', true);
+    expect(store().lastFeedback).toBe(fixed);
+    store().startStage({ startedAt: 2, index: 0, stage: 'test', xp: 0 });
+    expect(store().lastFeedback).toBeNull();
+  });
 });

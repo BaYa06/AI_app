@@ -51,6 +51,8 @@ interface SessionMotivationState {
   lastPraise: string | null;
   lastSupport: string | null;
   praisedLast: boolean;
+  /** Отзыв на последний ответ — его показывает панель ответа (Motivation 4) */
+  lastFeedback: AnswerFeedback | null;
 
   /** Сессия с другим startedAt — всё с нуля; та же — ничего не меняется */
   startSession: (startedAt: number) => void;
@@ -73,6 +75,7 @@ const EMPTY = {
   lastPraise: null,
   lastSupport: null,
   praisedLast: false,
+  lastFeedback: null,
 } satisfies Partial<SessionMotivationState>;
 
 export const useSessionMotivationStore = create<SessionMotivationState>((set, get) => ({
@@ -115,7 +118,17 @@ export const useSessionMotivationStore = create<SessionMotivationState>((set, ge
       : null;
     const support = correct ? null : pickSupport({ lostCombo: s.combo, last: s.lastSupport }, rand);
 
+    const feedback: AnswerFeedback = {
+      combo,
+      milestone: correct && isMilestone(combo),
+      praise: praise?.title ?? null,
+      praiseKind: praise?.kind ?? null,
+      support,
+      fixed,
+    };
+
     set({
+      lastFeedback: feedback,
       combo,
       bestCombo: Math.max(s.bestCombo, combo),
       failed,
@@ -127,14 +140,7 @@ export const useSessionMotivationStore = create<SessionMotivationState>((set, ge
       praisedLast: praise?.kind === 'praise',
     });
 
-    return {
-      combo,
-      milestone: correct && isMilestone(combo),
-      praise: praise?.title ?? null,
-      praiseKind: praise?.kind ?? null,
-      support,
-      fixed,
-    };
+    return feedback;
   },
 
   stageRecap: (xpNow) => {
@@ -150,3 +156,8 @@ export const useSessionMotivationStore = create<SessionMotivationState>((set, ge
 
   reset: () => set({ ...EMPTY }),
 }));
+
+/** Отзыв на последний ответ для панели ответа; вне сессии — null (панель как раньше) */
+export function useAnswerFeedback(inSession: boolean): AnswerFeedback | null {
+  return useSessionMotivationStore((s) => (inSession ? s.lastFeedback : null));
+}

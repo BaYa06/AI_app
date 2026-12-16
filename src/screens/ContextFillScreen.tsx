@@ -26,7 +26,8 @@ import { exitSessionToSet } from '@/components/study/setSession';
 import type { Card } from '@/types';
 import { ensureAiConsent } from '@/services/aiConsent';
 import { playSessionSfx, preloadSessionSfx } from '@/utils/sound';
-import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
+import { useAnswerFeedback, useSessionMotivationStore } from '@/store/sessionMotivationStore';
+import { triggerHaptic } from '@/utils/haptic';
 
 type Props = RootStackScreenProps<'ContextFill'>;
 
@@ -73,6 +74,8 @@ export function ContextFillScreen({ navigation, route }: Props) {
   usePhotoBaseUrl();
   const { setId, cardLimit, dueCardIds, session } = route.params;
   const colors = useThemeColors();
+  // Похвала, поддержка, «Исправил!» в панели ответа (plan/new/session_motivation.md) — только в сессии
+  const motivation = useAnswerFeedback(!!session);
 
   const getCardsBySet = useCardsStore((s) => s.getCardsBySet);
   const updateCard = useCardsStore((s) => s.updateCard);
@@ -254,10 +257,13 @@ export function ContextFillScreen({ navigation, route }: Props) {
       // Звуки ответа — только в сессии (plan/new/session_results.md); в свободной практике режим без звука
       if (session) playSessionSfx(isCorrect ? 'correct' : 'error');
       // Комбо, похвала, «Исправил!» (plan/new/session_motivation.md) — только в сессии
-      if (session)
-        useSessionMotivationStore
+      // «Исправил!» — с вибрацией успеха (решение 16): на верный ответ этот режим не вибрирует
+      if (session) {
+        const fb = useSessionMotivationStore
           .getState()
           .recordAnswer({ cardId: currentCard.id, correct: isCorrect });
+        if (fb.fixed) triggerHaptic('notificationSuccess');
+      }
       if (isCorrect) {
         setCorrectCount((n) => n + 1);
         correctIdsRef.current = [...correctIdsRef.current, currentCard.id];
@@ -389,6 +395,7 @@ export function ContextFillScreen({ navigation, route }: Props) {
               example: currentCard.example || undefined,
             }}
             autoAdvance={autoNext}
+            feedback={motivation}
             onNext={handleNext}
           />
         ) : null

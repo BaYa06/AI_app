@@ -36,7 +36,7 @@ import {
   isCardSpeakable,
 } from '@/utils/speech';
 import { playCorrectSound, playSessionSfx, preloadSessionSfx, preloadSound } from '@/utils/sound';
-import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
+import { useAnswerFeedback, useSessionMotivationStore } from '@/store/sessionMotivationStore';
 import { buildDistractorPool, pickSimilarDistractors } from '@/utils/choiceDistractors';
 import { pictureDistractors } from '@/utils/photoChoice';
 import { Analytics } from '@/services/analytics';
@@ -79,6 +79,8 @@ export function MultipleChoiceScreen({ navigation, route }: Props) {
     listen,
   } = route.params;
   const colors = useThemeColors();
+  // Похвала, поддержка, «Исправил!» в панели ответа (plan/new/session_motivation.md) — только в сессии
+  const motivation = useAnswerFeedback(!!session);
   const set = useSetsStore((s) => s.getSet(setId));
   const updateSetStats = useSetsStore((s) => s.updateSetStats);
   const incrementTodayCards = useSettingsStore((s) => s.incrementTodayCards);
@@ -953,6 +955,7 @@ export function MultipleChoiceScreen({ navigation, route }: Props) {
                 example: currentCard.example || undefined,
               }}
               autoAdvance={autoNext}
+              feedback={motivation}
               onNext={handleNextQuestion}
             />
           ) : null

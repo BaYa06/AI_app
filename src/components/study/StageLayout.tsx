@@ -13,6 +13,7 @@ import { Check, X } from 'lucide-react-native';
 import { useSettingsStore, useThemeColors } from '@/store';
 import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
 import { ComboChip } from './ComboChip';
+import type { AnswerFeedback } from '@/store/sessionMotivationStore';
 import { Text } from '@/components/common';
 import { Button, Dialog, ProgressBar, useScreenBottomInset } from '@/components/ui';
 import { alpha, borderRadius, heights, iconSize, screenPadding, spacing } from '@/constants';
@@ -374,6 +375,11 @@ interface AnswerPanelProps {
   onNext: () => void;
   /** Верный ответ переходит дальше сам (useAutoAdvance) — вместо кнопки подпись «Дальше само» */
   autoAdvance?: boolean;
+  /**
+   * Похвала, поддержка, «Исправил!» (plan/new/session_motivation.md, Motivation 4) — только в сессии.
+   * Нет — «Верно!» / «Не совсем», как раньше.
+   */
+  feedback?: Pick<AnswerFeedback, 'praise' | 'support' | 'fixed'> | null;
 }
 
 /** Нижняя панель ответа — одинаковая во всех режимах */
@@ -383,6 +389,7 @@ export const AnswerPanel = memo(function AnswerPanel({
   hint,
   onNext,
   autoAdvance = false,
+  feedback,
 }: AnswerPanelProps) {
   const colors = useThemeColors();
   const tone = correct ? colors.success : colors.error;
@@ -397,9 +404,14 @@ export const AnswerPanel = memo(function AnswerPanel({
       <View style={styles.panelTitle}>
         <Icon size={iconSize.s} color={toneText} strokeWidth={3} />
         <Text variant="h3" style={{ color: toneText }}>
-          {correct ? 'Верно!' : 'Не совсем'}
+          {correct ? (feedback?.praise ?? 'Верно!') : 'Не совсем'}
         </Text>
       </View>
+      {!correct && feedback?.support ? (
+        <Text variant="bodySmall" style={{ color: colors.textSecondary }}>
+          {feedback.support}
+        </Text>
+      ) : null}
       {!correct && answer ? (
         <Text variant="body" style={{ color: colors.textPrimary }}>
           Правильно:{' '}

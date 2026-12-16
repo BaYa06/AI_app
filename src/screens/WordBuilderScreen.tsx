@@ -20,7 +20,8 @@ import {
   sessionStageProgress,
   useAutoAdvance,
 } from '@/components/study/StageLayout';
-import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
+import { useAnswerFeedback, useSessionMotivationStore } from '@/store/sessionMotivationStore';
+import { triggerHaptic } from '@/utils/haptic';
 import type { RootStackScreenProps } from '@/types/navigation';
 import { exitSessionToSet } from '@/components/study/setSession';
 import type { Card, Rating } from '@/types';
@@ -65,6 +66,8 @@ export function WordBuilderScreen({ navigation, route }: Props) {
     session,
   } = route.params;
   const colors = useThemeColors();
+  // Похвала, поддержка, «Исправил!» в панели ответа (plan/new/session_motivation.md) — только в сессии
+  const motivation = useAnswerFeedback(!!session);
   const updateSetStats = useSetsStore((s) => s.updateSetStats);
   const incrementTodayCards = useSettingsStore((s) => s.incrementTodayCards);
   const finishStudySession = useSettingsStore((s) => s.finishStudySession);
@@ -510,10 +513,13 @@ export function WordBuilderScreen({ navigation, route }: Props) {
     if (session) playSessionSfx(isCorrect ? 'correct' : 'error');
     else if (isCorrect) playCorrectSound();
     // Комбо, похвала, «Исправил!» (plan/new/session_motivation.md) — только в сессии
-    if (session)
-      useSessionMotivationStore
+    // «Исправил!» — с вибрацией успеха (решение 16): на верный ответ этот режим не вибрирует
+    if (session) {
+      const fb = useSessionMotivationStore
         .getState()
         .recordAnswer({ cardId: currentCard.id, correct: isCorrect });
+      if (fb.fixed) triggerHaptic('notificationSuccess');
+    }
     pendingAdvanceRef.current = { errors: nextErrors, errorCards: updatedErrorCards };
     advanceTimeoutRef.current = null;
   }, [
@@ -597,6 +603,7 @@ export function WordBuilderScreen({ navigation, route }: Props) {
               example: currentCard.example || undefined,
             }}
             autoAdvance={autoNext}
+            feedback={motivation}
             onNext={handleConfirmNext}
           />
         ) : null
