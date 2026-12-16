@@ -9,7 +9,7 @@
  * считаются в ученическом дневном лимите.
  */
 import { randomUUID } from 'node:crypto';
-import { buildPush, pushType, versionAtLeast } from './_registry.js';
+import { buildPush, minAppVersionOf, pushType, versionAtLeast } from './_registry.js';
 import { disabledCategories } from './_decide.js';
 import {
   DEFAULT_TZ,
@@ -107,8 +107,9 @@ export async function notifyTeacher(sql, teacherId, type, data = {}, { dedupe, t
   const tokens =
     await sql`SELECT token, permission, app_version FROM push_tokens WHERE user_id = ${teacherId}::uuid`;
   const usable = tokens.filter((r) => r.permission !== 'denied');
-  const fresh = def.minAppVersion
-    ? usable.filter((r) => versionAtLeast(r.app_version, def.minAppVersion))
+  const minVersion = minAppVersionOf(def, data);
+  const fresh = minVersion
+    ? usable.filter((r) => versionAtLeast(r.app_version, minVersion))
     : usable;
 
   const decision = teacherPushDecision({

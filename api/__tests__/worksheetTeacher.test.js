@@ -501,7 +501,14 @@ describe('worksheet-assign', () => {
       {
         userId: STUDENT,
         type: 'worksheet_assigned',
-        data: expect.objectContaining({ mode: 'live', minutes: 10, count: 4, dueText: null }),
+        data: expect.objectContaining({
+          mode: 'live',
+          minutes: 10,
+          count: 4,
+          dueText: null,
+          newApp: false,
+          unit: 'gap',
+        }),
       },
     ]);
   });

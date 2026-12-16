@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
-import { PUSH_TYPES, pushType, buildPush, versionAtLeast } from './_registry.js';
+import { PUSH_TYPES, pushType, buildPush, minAppVersionOf, versionAtLeast } from './_registry.js';
 import { disabledCategories, isHoldout } from './_decide.js';
 import { log as logger } from '../_log.js';
 
@@ -129,8 +129,9 @@ export async function sendNotification(sql, userId, type, data = {}, { dryRun = 
     return { ok: false, push_id: pushId, reason: 'no token' };
   }
   // Тап ведёт на экран, которого нет в старой версии, — туда не шлём (старые версии app_version не присылают)
-  if (def.minAppVersion) {
-    allTokens = allTokens.filter((r) => versionAtLeast(r.app_version, def.minAppVersion));
+  const minVersion = minAppVersionOf(def, data);
+  if (minVersion) {
+    allTokens = allTokens.filter((r) => versionAtLeast(r.app_version, minVersion));
     if (allTokens.length === 0) {
       await log('old_app');
       return { ok: false, push_id: pushId, reason: 'old app' };

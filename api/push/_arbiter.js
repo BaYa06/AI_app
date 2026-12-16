@@ -30,6 +30,7 @@ import {
   sendNotification,
 } from './_send.js';
 import { log } from '../_log.js';
+import { NEW_MODES_PATH } from '../_worksheet/paths.js';
 import { formatInZone } from '../_timezone.js';
 
 const FCM_BATCH = 500;
@@ -169,7 +170,8 @@ const HOMEWORK_DUE_FROM_HOUR = 19;
 async function sendHomeworkDue(sql, { dryRun }) {
   const rows = await sql`
     WITH cand AS (
-      SELECT h.id AS homework_id, h.title, h.due_at, h.card_ids, h.kind, h.settings, cm.user_id,
+      SELECT h.id AS homework_id, h.title, h.due_at, h.card_ids, h.kind, h.settings,
+             h.worksheet_snapshot, cm.user_id,
              COALESCE(us.timezone, ${DEFAULT_TZ}) AS tz, COALESCE(c.timezone, ${DEFAULT_TZ}) AS course_tz,
              (SELECT u.age_range IN ('under13', '13-17') FROM users u WHERE u.id = cm.user_id) AS minor
       FROM homework h
@@ -189,6 +191,8 @@ async function sendHomeworkDue(sql, { dryRun }) {
     )
     SELECT cand.homework_id, cand.title, cand.user_id, cand.course_tz, cand.due_at, cand.kind,
       (cand.settings->>'timeLimitMin')::int AS time_limit_min,
+      -- Тест с банком или сборкой (Tests 37): напоминание только версиям, которые его видят
+      COALESCE(cand.worksheet_snapshot @? ${NEW_MODES_PATH}::jsonpath, false) AS new_app,
       (SELECT COUNT(*)::int FROM cards WHERE id = ANY(cand.card_ids)) -
       (SELECT COUNT(*)::int FROM homework_credits hc
         WHERE hc.homework_id = cand.homework_id AND hc.user_id = cand.user_id
@@ -216,6 +220,7 @@ async function sendHomeworkDue(sql, { dryRun }) {
           minutes: r.time_limit_min ?? null,
           dueText: formatInZone(r.due_at, r.course_tz),
           homeworkId: r.homework_id,
+          ...(r.new_app ? { newApp: true } : {}),
         }
       : {
           title: r.title,

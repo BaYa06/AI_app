@@ -18,12 +18,10 @@ import { HttpError, UUID_RE } from '../../_access.js';
 import { settleHomework, MAX_HOMEWORK_WORDS } from '../../_homework.js';
 import { issueStatus } from '../../_worksheet/settings.js';
 import { finalizeMine } from '../../_worksheet/store.js';
+import { GAPS_PATH, NEW_MODES_PATH, ORDER_PATH } from '../../_worksheet/paths.js';
 
 const RECENT_SUBMITTED_DAYS = 3;
 const OVERDUE_VISIBLE_DAYS = 30;
-
-/** Тест с банком слов или сборкой (как needsNewApp в model.js) — только для worksheets=2 */
-const NEW_MODES_PATH = '$.variants[*].exercises[*] ? (@.mode == "bank" || @.mode == "order")';
 
 /**
  * Уровень тестов, который понимает приложение (?worksheets=): 0 — никаких, 1 — пропуски «пишет»
@@ -55,11 +53,6 @@ export function myHomeworkSql(sql, me, { worksheets = false } = {}) {
       ))
   `;
 }
-
-/** Пропусков в варианте A снимка (у вариантов поровну — в вебе это предупреждение, не ошибка) */
-const GAPS_PATH = '$.variants[0].exercises[*].items[*].parts[*] ? (exists(@.gap))';
-/** Предложений-сборок в варианте A — тоже по вопросу на каждое (Tests 31) */
-const ORDER_PATH = '$.variants[0].exercises[*].items[*] ? (@.kind == "order")';
 
 export async function myHomework(sql, me, { worksheets = 0 } = {}) {
   if (worksheets) {

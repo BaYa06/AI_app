@@ -11,6 +11,7 @@
  * Правило реестра (принцип 3 плана): в тексте должно быть число или имя, иначе пуш не собирается.
  * Исключение — anyText: текст пишет человек (ответ команды), конкретика в нём уже есть.
  * minAppVersion — тап ведёт на экран, которого нет в старых версиях: шлём только на устройства не старше.
+ *   Строка или функция от data (тест с банком или сборкой — новее): см. minAppVersionOf.
  */
 
 function plural(n, one, few, many) {
@@ -60,6 +61,14 @@ export const HOMEWORK_MIN_APP_VERSION = '1.8.9';
  * пуш о тесте не шлём — там его нет в списке заданий. Поднять, если тесты выйдут в другой версии.
  */
 export const WORKSHEET_MIN_APP_VERSION = '2.6.0';
+/**
+ * Первая версия с банком слов и «Собери предложение» (Tests 35: шлёт worksheets=2). Пуш о тесте
+ * с ними (data.newApp) старым версиям не шлём — там его нет в списке. Поднять, если выйдет позже.
+ */
+export const WORKSHEET_V2_MIN_APP_VERSION = '2.6.7';
+/** Минимальная версия теста по данным пуша: с банком или сборкой — новее */
+const worksheetMinVersion = (data) =>
+  data?.newApp ? WORKSHEET_V2_MIN_APP_VERSION : WORKSHEET_MIN_APP_VERSION;
 /** Первая версия с экраном «Мой результат» экзамена (plan/new/live_exam.md, LiveExam 20) */
 export const EXAM_MIN_APP_VERSION = '1.9.6';
 const examLink = (data) =>
@@ -106,6 +115,13 @@ const teacherLink = {
 /** Нет курса в данных и «Итоги недели» — список уведомлений учителя */
 const TEACHER_HOME_LINK = 'flashly://teacher-notifications?from=push';
 const teacherLinkOr = (make) => (data) => make(data) || TEACHER_HOME_LINK;
+
+/** Минимальная версия приложения для пуша (строка или функция от data); нет — null */
+export function minAppVersionOf(def, data) {
+  const v =
+    typeof def?.minAppVersion === 'function' ? def.minAppVersion(data || {}) : def?.minAppVersion;
+  return v || null;
+}
 
 /** '1.6.10' >= '1.6.9' — по числам, а не по строке */
 export function versionAtLeast(version, min) {
@@ -170,7 +186,7 @@ export const PUSH_TYPES = {
     priority: 1,
     transactional: true,
     minIntervalDays: 0,
-    minAppVersion: WORKSHEET_MIN_APP_VERSION,
+    minAppVersion: worksheetMinVersion,
     link: homeworkLink,
     variants: [
       ({ data }) =>
@@ -181,7 +197,11 @@ export const PUSH_TYPES = {
             }
           : {
               title: data.teacher ? `Новый тест от: ${data.teacher}` : 'Новый тест',
-              body: `${data.title ? `«${data.title}» · ` : ''}${data.count} ${plural(data.count, 'пропуск', 'пропуска', 'пропусков')}${data.dueText ? ` · до: ${data.dueText}` : ''}`,
+              body: `${data.title ? `«${data.title}» · ` : ''}${data.count} ${
+                data.unit === 'question'
+                  ? plural(data.count, 'вопрос', 'вопроса', 'вопросов')
+                  : plural(data.count, 'пропуск', 'пропуска', 'пропусков')
+              }${data.dueText ? ` · до: ${data.dueText}` : ''}`,
             },
     ],
   },
@@ -190,7 +210,7 @@ export const PUSH_TYPES = {
     priority: 1,
     transactional: true,
     minIntervalDays: 0,
-    minAppVersion: WORKSHEET_MIN_APP_VERSION,
+    minAppVersion: worksheetMinVersion,
     link: homeworkLink,
     variants: [
       ({ data }) => ({

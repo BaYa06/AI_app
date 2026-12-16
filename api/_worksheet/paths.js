@@ -1,0 +1,15 @@
+/**
+ * Пути jsonpath по снимку теста (homework.worksheet_snapshot) для SQL: список заданий ученика
+ * (api/_handlers/homework/student.js) и пуши (api/push/_arbiter.js). Отдельный маленький модуль —
+ * чтобы пуши не тянули model.js.
+ */
+
+/** Тест с банком слов или сборкой (как needsNewApp в model.js) — только для worksheets=2 */
+export const NEW_MODES_PATH =
+  '$.variants[*].exercises[*] ? (@.mode == "bank" || @.mode == "order")';
+
+/** Пропусков в варианте A снимка (у вариантов поровну — в вебе это предупреждение, не ошибка) */
+export const GAPS_PATH = '$.variants[0].exercises[*].items[*].parts[*] ? (exists(@.gap))';
+
+/** Предложений-сборок в варианте A — тоже по вопросу на каждое (Tests 31) */
+export const ORDER_PATH = '$.variants[0].exercises[*].items[*] ? (@.kind == "order")';
