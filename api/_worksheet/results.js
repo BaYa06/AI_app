@@ -7,7 +7,7 @@
  */
 
 import { checkGap, checkOrder, clean, orderWordsOf, scoreAnswers } from './check.js';
-import { findVariant, isGap, isOrder, isOrderItem, listUnits, LIMITS } from './model.js';
+import { findVariant, isGap, isOrder, isOrderItem, listUnits, LIMITS, tileKey } from './model.js';
 import { AWAY_GRACE_MS } from './attempt.js';
 import { exitLocked } from './settings.js';
 
@@ -215,7 +215,7 @@ function findUnit(snapshot, id) {
 
 /** Те же слова, что в предложении (с повторами), без лишних плиток */
 function sameWords(a, b) {
-  const sort = (x) => [...x].sort().join('\u0000');
+  const sort = (x) => x.map(tileKey).sort().join('\u0000');
   return a.length === b.length && sort(a) === sort(b);
 }
 
@@ -377,7 +377,7 @@ function orderReview(item, ex, attempt, scored, number) {
     kind: 'order',
     number,
     ...(ex.hideTranslation ? {} : { prompt: String(item.prompt ?? '') }),
-    given: given.map((text, i) => ({ text, ok: res.order[i] === text })),
+    given: given.map((text, i) => ({ text, ok: tileKey(res.order[i]) === tileKey(text) })),
     answer: res.order,
     verdict: res.verdict,
     points: res.points,

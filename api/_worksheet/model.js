@@ -24,7 +24,8 @@
  *   strict?), его предложения — без parts:
  *   { id, kind: 'order', prompt: 'Вчера я позвонил друзьям.', words: ['Gestern', 'habe', …],
  *     acceptOrders?: [[…]], distractors?: ['habt'], comment?, accepted?: [[…]] }
- *   words — верный порядок (слово = плитка, знаки препинания и регистр — часть слова);
+ *   words — верный порядок (слово = плитка, знаки препинания — часть слова; большая буква — нет:
+ *   «Heute» и «heute» — одна плитка, Tests 37.1, см. tileKey);
  *   acceptOrders — другие верные порядки тех же слов; distractors — 0–4 лишних плитки;
  *   accepted — порядки, которые учитель «засчитал всем» после выдачи. Ответ ученика по id
  *   предложения: { w: ['Gestern', …], done: true } (done: false — черновик «Собираешь…»).
@@ -38,8 +39,10 @@
  *   + habt / gehören — лишние слова: упражнение становится банком слов (Tests 32);
  *   Вчера я позвонил друзьям. = Gestern habe ich Freunde angerufen. | Ich habe gestern Freunde
  *     angerufen. + habt / hast — «Собери предложение»: перевод = верный порядок | другой верный
- *     порядок … + лишние плитки; без перевода — строка начинается с «=». В одном упражнении либо
- *     пропуски, либо сборка. Комментарий, «всё или ничего» и «скрыть перевод» — только в редакторе.
+ *     порядок … + лишние плитки; без перевода — строка начинается с «=». Другие порядки и лишние
+ *     можно писать и следующими строками (Tests 37.1): «… | Ich habe gestern …», «… + habt / hast»
+ *     («...» или просто «| …» — тоже). В одном упражнении либо пропуски, либо сборка.
+ *     Комментарий, «всё или ничего» и «скрыть перевод» — только в редакторе.
  */
 
 import { makeRng, shuffleWith } from '../_exam/rng.js';
@@ -302,6 +305,38 @@ function splitSlash(text) {
 
 const splitWords = (text) => String(text).trim().split(/\s+/).filter(Boolean);
 
+/**
+ * Плитка сборки для сравнения (Tests 37.1): без учёта большой буквы. В немецком при перестановке
+ * меняется заглавная первого слова («Heute kann ich…» → «Ich kann heute…»), а плитка одна.
+ */
+export const tileKey = (word) => String(word ?? '').toLowerCase();
+
+/** Отделить «+ лишние / слова» в конце: → { rest, distractors } */
+function splitDistractors(text) {
+  const plus = text.search(/(^|\s)\+(\s|$)/);
+  if (plus === -1) return { rest: text, distractors: [] };
+  return {
+    rest: text.slice(0, plus),
+    distractors: splitSlash(text.slice(plus).trim().slice(1)),
+  };
+}
+
+/**
+ * Строка-продолжение предложения «Собери» (Tests 37.1): «… | другой порядок», «… + лишнее»
+ * (или «...», или просто «| …»). → { orders, distractors } или null — это не продолжение.
+ */
+function parseContinuation(line) {
+  const m = line.match(/^(?:…|\.{3})\s*(.*)$/);
+  const body = m ? m[1] : line.startsWith('|') ? line : null;
+  if (body === null || !/^[|+]/.test(body)) return null;
+  const { rest, distractors } = splitDistractors(body);
+  const orders = rest
+    .split('|')
+    .map(splitWords)
+    .filter((o) => o.length);
+  return { orders, distractors };
+}
+
 /** Строка «Собери»: нет скобок пропусков, есть «=» */
 function isOrderLine(line) {
   return !/[[\]{}]/.test(line) && line.replace(NUMBER_RE, '').includes('=');
@@ -315,13 +350,7 @@ function parseOrderLine(raw, lineNo, ids) {
   const text = raw.replace(NUMBER_RE, '');
   const eq = text.indexOf('=');
   const prompt = text.slice(0, eq).trim();
-  let rest = text.slice(eq + 1);
-  let distractors = [];
-  const plus = rest.search(/\s\+\s|\s\+$/);
-  if (plus !== -1) {
-    distractors = splitSlash(rest.slice(plus).trim().slice(1));
-    rest = rest.slice(0, plus);
-  }
+  const { rest, distractors } = splitDistractors(text.slice(eq + 1));
   const [main, ...alts] = rest.split('|').map(splitWords);
   if (!main || main.length < 2) {
     return { error: lineError(lineNo, 'few_words', 'в предложении для сборки меньше двух слов') };
@@ -370,6 +399,25 @@ export function parseMarkup(text, opts = {}) {
         if (!current) startExercise('');
         const instr = line.replace(/^>+/, '').trim();
         current.instruction = current.instruction ? `${current.instruction} ${instr}` : instr;
+        return;
+      }
+      const cont = parseContinuation(line);
+      if (cont) {
+        const last = current?.items[current.items.length - 1];
+        if (!isOrderItem(last)) {
+          errors.push(
+            lineError(
+              lineNo,
+              'no_order_above',
+              'строка «…» дополняет предложение для сборки — над ней его нет'
+            )
+          );
+          return;
+        }
+        if (cont.orders.length) last.acceptOrders = [...(last.acceptOrders || []), ...cont.orders];
+        if (cont.distractors.length) {
+          last.distractors = [...(last.distractors || []), ...cont.distractors];
+        }
         return;
       }
       if (line.startsWith('+')) {
@@ -607,8 +655,9 @@ function validateOrderItem(item, ex, where, push) {
     push('long_comment', where, 'слишком длинный комментарий');
   }
 
-  const key = (list) => [...list].sort().join('\u0000');
-  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  // Большая буква не в счёт: «Heute kann ich» и «Ich kann heute» — те же плитки (Tests 37.1)
+  const key = (list) => list.map(tileKey).sort().join('\u0000');
+  const same = (a, b) => a.length === b.length && a.every((x, i) => tileKey(x) === tileKey(b[i]));
   const orders = item.acceptOrders ?? [];
   if (!Array.isArray(orders) || orders.some((o) => !Array.isArray(o))) {
     push('bad_orders', where, 'повреждены допустимые порядки');

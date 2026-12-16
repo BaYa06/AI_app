@@ -479,3 +479,82 @@ describe('разметка: банк и «Собери» (Tests 32)', () => {
     expect(exercises[0].mode).toBeUndefined();
   });
 });
+
+describe('Tests 37.1: продолжение строкой «…» и большая буква', () => {
+  const HEUTE = ['Heute', 'kann', 'ich', 'nicht', 'kommen.'];
+  const ICH_HEUTE = ['Ich', 'kann', 'heute', 'nicht', 'kommen.'];
+
+  it('строки «… | порядок» и «… + лишнее» дополняют предложение над ними', () => {
+    const { exercises, errors } = parseMarkup(
+      [
+        '# Modalverben',
+        'Сегодня я не могу прийти. = Heute kann ich nicht kommen.',
+        '… | Ich kann heute nicht kommen.',
+        '… + könnt',
+        '... + kannst / konnte',
+        '| Kommen kann ich heute nicht.',
+        'Мы хотим пойти в кино. = Wir wollen ins Kino gehen.',
+      ].join('\n')
+    );
+    expect(errors).toEqual([]);
+    const [first, second] = exercises[0].items;
+    expect(first.acceptOrders).toEqual([ICH_HEUTE, ['Kommen', 'kann', 'ich', 'heute', 'nicht.']]);
+    expect(first.distractors).toEqual(['könnt', 'kannst', 'konnte']);
+    expect(second.acceptOrders).toBeUndefined();
+    expect(exercises[0].mode).toBe('order');
+  });
+
+  it('в одной строке-продолжении — и порядок, и лишние', () => {
+    const { exercises } = parseMarkup(
+      'П. = Heute kann ich nicht kommen.\n… | Ich kann heute nicht kommen. + könnt'
+    );
+    expect(exercises[0].items[0]).toMatchObject({
+      acceptOrders: [ICH_HEUTE],
+      distractors: ['könnt'],
+    });
+  });
+
+  it('«…» без предложения-сборки над ним — ошибка строки', () => {
+    const { errors } = parseMarkup('# A\n1. Du [hast] Englisch gelernt.\n… + habt');
+    expect(errors.map((e) => [e.line, e.code])).toEqual([[3, 'no_order_above']]);
+  });
+
+  it('«…» без | и + — обычная строка (многоточие в предложении с пропуском)', () => {
+    const { exercises, errors } = parseMarkup('… und dann [ging] er.');
+    expect(errors).toEqual([]);
+    expect(exercises[0].items[0].parts[0]).toBe('… und dann ');
+  });
+
+  it('допустимый порядок с другой большой буквой — те же плитки', () => {
+    const doc = orderDoc([orderItem({ words: [...HEUTE], acceptOrders: [[...ICH_HEUTE]] })]);
+    expect(codes(doc)).not.toContain('order_words');
+    // «Heute» и «heute» — одна плитка: повтор порядка ловится и без учёта буквы
+    const dup = orderDoc([
+      orderItem({ words: [...HEUTE], acceptOrders: [['heute', ...HEUTE.slice(1)]] }),
+    ]);
+    expect(codes(dup)).toContain('dup_order');
+  });
+
+  it('ученик собрал допустимый порядок плиткой «Heute» в середине — верно', () => {
+    const item = orderItem({ words: [...HEUTE], acceptOrders: [[...ICH_HEUTE]], distractors: [] });
+    const res = checkOrder(item, answer(['Ich', 'kann', 'Heute', 'nicht', 'kommen.']));
+    expect(res).toMatchObject({ verdict: 'correct', points: 1, order: ICH_HEUTE });
+    const review = studentReview(orderDoc([item]), {
+      variant_id: 'A',
+      answers: { i1: answer(['Ich', 'kann', 'Heute', 'kommen.', 'nicht']) },
+    });
+    expect(review.exercises[0].items[0].given.map((g) => g.ok)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it('«засчитать всем» принимает тот же набор плиток с другой буквой', () => {
+    const doc = orderDoc([orderItem({ words: [...HEUTE], acceptOrders: [], distractors: [] })]);
+    const res = planAccept(doc, 'i1', ['Nicht', 'kommen.', 'kann', 'ich', 'heute'], []);
+    expect(res.error).toBeUndefined();
+  });
+});

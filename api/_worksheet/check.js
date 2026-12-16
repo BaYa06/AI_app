@@ -18,7 +18,7 @@
  */
 
 import { MIN_TYPO_LEN, levenshtein } from '../_exam/check.js';
-import { gapRules, listGaps, listOrderItems } from './model.js';
+import { gapRules, listGaps, listOrderItems, tileKey } from './model.js';
 
 export const POINTS = { correct: 1, half: 0.5, wrong: 0, none: 0 };
 
@@ -107,7 +107,9 @@ export function orderWordsOf(value) {
   return w && w.length ? w.map(String) : null;
 }
 
-const sameOrder = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** Тот же порядок плиток; большая буква не в счёт (Tests 37.1: «Heute» в середине = «heute») */
+const sameOrder = (a, b) =>
+  a.length === b.length && a.every((x, i) => tileKey(x) === tileKey(b[i]));
 
 /**
  * Проверка предложения «Собери предложение».
@@ -157,7 +159,7 @@ export function checkOrder(item, value, opts = {}) {
   // Ближайший верный порядок — где больше слов стоит на своём месте
   let best = { order: words, right: -1 };
   for (const o of own) {
-    const right = o.reduce((n, x, i) => n + (given[i] === x ? 1 : 0), 0);
+    const right = o.reduce((n, x, i) => n + (tileKey(given[i]) === tileKey(x) ? 1 : 0), 0);
     if (right > best.right) best = { order: o, right };
   }
   const total = best.order.length;
