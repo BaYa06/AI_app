@@ -7,7 +7,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_062';
+const SCHEMA_VERSION = 'schema_063';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1466,6 +1466,14 @@ async function applyMigrations(sql) {
     await sql`CREATE INDEX IF NOT EXISTS idx_worksheets_owner ON worksheets(created_by, updated_at DESC) WHERE deleted_at IS NULL`;
   } catch (e) {
     log.error('db-init', 'Migration 062_worksheet_library failed', e);
+  }
+
+  // Migration 063: своя аватарка (plan/new/avatar.md, Avatar 1). Ключ R2 a/<uuid>.jpg; NULL — буква.
+  // Комментарии — database/migrations/063_user_avatar.sql.
+  try {
+    await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_key TEXT`;
+  } catch (e) {
+    log.error('db-init', 'Migration 063_user_avatar failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)
