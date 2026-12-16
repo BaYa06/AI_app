@@ -9,7 +9,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronDown, ChevronUp, Gem, Trophy } from 'lucide-react-native';
 import { Text } from '@/components/common';
-import { EmptyState, ErrorState, ScreenHeader, Switch } from '@/components/ui';
+import { EmptyState, ErrorState, ScreenHeader, Switch, UserAvatar } from '@/components/ui';
 import { useThemeColors } from '@/store';
 import {
   spacing,
@@ -151,14 +151,18 @@ export function CourseLeaderboardScreen({ navigation, route }: Props) {
       >
         {r.place ?? '–'}
       </Text>
-      <View style={[styles.avatar, { backgroundColor: r.isMe ? colors.primaryFill : mutedBg }]}>
+      {/* Фото — только у строки «Я» и только своё (plan/new/avatar.md: одноклассники видят букву) */}
+      <UserAvatar
+        isMe={r.isMe}
+        style={[styles.avatar, { backgroundColor: r.isMe ? colors.primaryFill : mutedBg }]}
+      >
         <Text
           variant="label"
           style={[styles.bold, { color: r.isMe ? colors.onPrimary : colors.textPrimary }]}
         >
           {initial(r.name)}
         </Text>
-      </View>
+      </UserAvatar>
       <View style={styles.flex1}>
         <Text
           variant="body"
@@ -297,7 +301,8 @@ export function CourseLeaderboardScreen({ navigation, route }: Props) {
                           style={styles.podiumTrophy}
                         />
                       )}
-                      <View
+                      <UserAvatar
+                        isMe={r.isMe}
                         style={[
                           styles.podiumAvatar,
                           {
@@ -317,7 +322,7 @@ export function CourseLeaderboardScreen({ navigation, route }: Props) {
                         >
                           {initial(r.name)}
                         </Text>
-                      </View>
+                      </UserAvatar>
                       <Text
                         variant="label"
                         style={[styles.podiumName, { color: colors.textPrimary }]}

@@ -26,6 +26,7 @@ import {
   Screen,
   Switch,
   toast,
+  UserAvatar,
 } from '@/components/ui';
 import {
   User,
@@ -281,11 +282,11 @@ export function ProfileScreen({ navigation }: any) {
           <View style={st.avatarWrap}>
             {/* Level Ring */}
             <View style={[st.avatarRing, { borderColor: alpha(colors.primary, 20) }]} />
-            <View style={[st.avatar, { backgroundColor: colors.primaryFill }]}>
+            <UserAvatar isMe style={[st.avatar, { backgroundColor: colors.primaryFill }]}>
               <Text variant="h1" style={{ color: colors.onPrimary }}>
                 {avatarLetter}
               </Text>
-            </View>
+            </UserAvatar>
             <View
               style={[
                 st.levelBadge,

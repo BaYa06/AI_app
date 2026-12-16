@@ -27,6 +27,7 @@ import {
   ProgressBar,
   useTabBarOverlayInset,
   type IconComponent,
+  UserAvatar,
 } from '@/components/ui';
 import { pluralize } from '@/utils';
 import {
@@ -342,11 +343,12 @@ export function StatisticsScreen({ navigation }: any) {
             {/* Avatar */}
             <View style={st.avatarWrap}>
               <View style={[st.avatarBorder, { borderColor: colors.primary }]}>
-                <View
+                <UserAvatar
+                  isMe
                   style={[st.avatarPlaceholder, { backgroundColor: alpha(colors.primary, 10) }]}
                 >
                   <User size={iconSize.l} color={colors.primary} />
-                </View>
+                </UserAvatar>
               </View>
               <View
                 style={[
