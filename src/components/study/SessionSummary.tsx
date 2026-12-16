@@ -10,8 +10,9 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { ChevronRight, Clock, Target, X, Zap } from 'lucide-react-native';
+import { ChevronRight, Clock, Flame, Target, X, Zap } from 'lucide-react-native';
 import { useCardsStore, useSettingsStore, useStartTasksStore, useThemeColors } from '@/store';
+import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
 import { StreakCelebration, Text } from '@/components/common';
 import { Badge, Button, Sheet, useScreenBottomInset } from '@/components/ui';
 import type { IconComponent } from '@/components/ui';
@@ -27,6 +28,9 @@ import { useSummaryChoreography, type TileMotion } from './useSummaryChoreograph
 
 const words = (n: number) => `${n} ${pluralize(n, 'слово', 'слова', 'слов')}`;
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+/** «Лучшая серия: N подряд» — только если было чем гордиться (решение 21) */
+const BEST_COMBO_SHOWN_FROM = 5;
 
 // Ниже этой высоты экрана (iPhone SE — 667) картинка и промежутки меньше, чтобы всё влезло без прокрутки
 const COMPACT_HEIGHT = 700;
@@ -54,8 +58,11 @@ export function SessionSummary({
   const afterStreakRef = useRef<(() => void) | null>(null);
 
   // Считаем один раз — на момент окончания сессии
-  const { list, weakIds, info, xp, seconds } = useMemo(() => {
+  const { list, weakIds, info, xp, seconds, bestCombo, fixedWords } = useMemo(() => {
     const now = Date.now();
+    // Комбо и «Исправил!» этой сессии (plan/new/session_motivation.md, решения 21–22)
+    const motivation = useSessionMotivationStore.getState();
+    const ours = motivation.startedAt === session.startedAt;
     const cards = sessionCardIds(session)
       .map((id) => cardsMap[id])
       .filter((c): c is Card => !!c);
@@ -67,6 +74,8 @@ export function SessionSummary({
       info: currentSetSessionPlan(session.setId, now),
       xp: Math.max(0, todayStats.cardsStudied - (session.xpBase ?? todayStats.cardsStudied)),
       seconds: Math.max(1, Math.round((now - session.startedAt) / 1000)),
+      bestCombo: ours ? motivation.bestCombo : 0,
+      fixedWords: ours ? motivation.fixedCount : 0,
     };
   }, []);
 
@@ -79,6 +88,8 @@ export function SessionSummary({
       stages: session.stages.length,
       durationSec: seconds,
       xp,
+      bestCombo,
+      fixedWords,
     });
   }, []);
 
@@ -182,6 +193,14 @@ export function SessionSummary({
           <Text variant="bodyLarge" align="center" style={{ color: colors.textSecondary }}>
             {subtitle}
           </Text>
+          {bestCombo >= BEST_COMBO_SHOWN_FROM ? (
+            <View style={styles.bestCombo}>
+              <Flame size={iconSize.xs} color={colors.warningText} fill={colors.warning} />
+              <Text variant="label" style={{ color: colors.warningText }}>
+                Лучшая серия: {bestCombo} подряд
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.stats}>
@@ -357,6 +376,12 @@ const styles = StyleSheet.create({
   titles: {
     alignItems: 'center',
     gap: spacing.xs,
+  },
+  bestCombo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    marginTop: spacing.xxs,
   },
   stats: {
     alignSelf: 'stretch',

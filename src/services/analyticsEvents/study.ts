@@ -236,6 +236,9 @@ export const studyEvents = {
     stages: number;
     durationSec: number;
     xp: number;
+    /** Лучшее комбо и сколько слов исправлено (plan/new/session_motivation.md, решение 22) */
+    bestCombo: number;
+    fixedWords: number;
   }) =>
     log('set_session_completed', {
       words: params.words,
@@ -243,5 +246,7 @@ export const studyEvents = {
       stages: params.stages,
       duration_sec: params.durationSec,
       xp: params.xp,
+      best_combo: params.bestCombo,
+      fixed_words: params.fixedWords,
     }),
 };
