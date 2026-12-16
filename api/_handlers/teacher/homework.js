@@ -201,7 +201,7 @@ async function loadHomeworkStatus(sql, hw) {
   const showFixed = Date.now() - new Date(hw.created_at).getTime() >= FIXED_AFTER_DAYS * 86400000;
   const rows = await sql`
     WITH words AS (SELECT id FROM cards WHERE id = ANY(${hw.card_ids}::uuid[]))
-    SELECT u.id, COALESCE(u.display_name, u.user_name, u.email) AS display_name,
+    SELECT u.id, COALESCE(u.display_name, u.user_name, u.email) AS display_name, u.avatar_key,
       (SELECT MAX(r.reviewed_at)::date FROM review_log r WHERE r.user_id = u.id) AS last_active_date,
       (SELECT COUNT(*)::int FROM homework_credits hc
         WHERE hc.homework_id = ${homeworkId}::uuid AND hc.user_id = u.id
@@ -242,6 +242,7 @@ async function loadHomeworkStatus(sql, hw) {
     students: rows.map((r) => ({
       id: r.id,
       displayName: r.display_name || 'Ученик',
+      avatarKey: r.avatar_key || null,
       lastActiveDate: r.last_active_date,
       status: r.submitted_at ? 'submitted' : r.credited > 0 ? 'in_progress' : 'not_started',
       credited: r.credited,

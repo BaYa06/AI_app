@@ -297,6 +297,32 @@ describe('итоги по словам (Teacher 35)', () => {
     expect(student.body.byCard).toBeUndefined();
     expect(student.body.purpose).toBeUndefined();
   });
+
+  it('monitor: аватарка одноклассника — только учителю (plan/new/avatar.md, Avatar 4)', async () => {
+    const AVATAR = 'a/55555555-5555-4555-8555-555555555555.jpg';
+    // Подставная база повторяет CASE WHEN isTeacher THEN avatar_key: первый параметр — isTeacher
+    const participants = [
+      /FROM test_participants tp LEFT JOIN users u/,
+      (values) => [
+        { user_id: STUDENT, display_name: 'Бекжан', avatar_key: values[0] ? AVATAR : null },
+      ],
+    ];
+    mockRules = [session(), participants];
+    const res = await run(monitorTest);
+    expect(res.body.participants[0].avatarKey).toBe(AVATAR);
+
+    mockQueries = [];
+    mockRules = [
+      [/FROM test_sessions/, () => [{ teacher_id: ME, status: 'active' }]],
+      [/FROM test_participants WHERE session_id/, () => [{ id: 'p1' }]],
+      participants,
+    ];
+    const student = await run(monitorTest, STUDENT);
+    expect(student.statusCode).toBe(200);
+    expect(student.body.participants[0]).not.toHaveProperty('avatarKey');
+    const q = mockQueries.find((x) => /LEFT JOIN users u/.test(x.text));
+    expect(q.values[0]).toBe(false);
+  });
 });
 
 describe('remind-review выбранным (Teacher 36)', () => {
@@ -379,7 +405,7 @@ describe('course-set-students (Teacher 37)', () => {
     const res = await call('GET', 'course-set-students', {}, { courseId: COURSE, setId: SET });
     expect(res.body).toEqual({
       ok: true,
-      students: [{ id: 'u1', name: 'Бекжан', status: 'not_opened' }],
+      students: [{ id: 'u1', name: 'Бекжан', avatarKey: null, status: 'not_opened' }],
     });
   });
 });

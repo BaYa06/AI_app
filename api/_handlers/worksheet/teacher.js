@@ -672,7 +672,7 @@ export async function worksheetResults(req, res, sql, userId) {
 async function loadResults(sql, hw) {
   const homeworkId = hw.id;
   const rows = await sql`
-    SELECT u.id AS user_id, COALESCE(u.display_name, u.user_name, u.email) AS name,
+    SELECT u.id AS user_id, COALESCE(u.display_name, u.user_name, u.email) AS name, u.avatar_key,
       a.id, a.variant_id, a.answers, a.started_at, a.deadline_at, a.submitted_at,
       a.score, a.points, a.max_points, a.away_count, a.away_at
     FROM (${assignedStudentsSql(sql, homeworkId)}) s
@@ -689,6 +689,7 @@ async function loadResults(sql, hw) {
     return {
       userId: r.user_id,
       name: r.name,
+      avatarKey: r.avatar_key || null,
       status,
       variant: r.variant_id || null,
       filled: r.id ? filledCount(r.answers) : 0,

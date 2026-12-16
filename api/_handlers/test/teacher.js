@@ -249,12 +249,16 @@ export async function monitorTest(req, res, sql, userId) {
     `;
   }
 
+  // Аватарка (plan/new/avatar.md, Avatar 4) — только учителю: monitor открывают и ученики в ожидании
   const participants = await sql`
-    SELECT user_id, display_name, answer_count, question_order, finished_at IS NOT NULL AS done,
-           left_reason, away_count, away_at IS NOT NULL AS away, client_exit_control
-    FROM test_participants
-    WHERE session_id = ${sessionId}::uuid
-    ORDER BY joined_at ASC
+    SELECT tp.user_id, tp.display_name, tp.answer_count, tp.question_order,
+           tp.finished_at IS NOT NULL AS done, tp.left_reason, tp.away_count,
+           tp.away_at IS NOT NULL AS away, tp.client_exit_control,
+           CASE WHEN ${isTeacher}::boolean THEN u.avatar_key END AS avatar_key
+    FROM test_participants tp
+    LEFT JOIN users u ON u.id = tp.user_id
+    WHERE tp.session_id = ${sessionId}::uuid
+    ORDER BY tp.joined_at ASC
   `;
 
   // Блок «Слова» в мониторе (Teacher 40): только учителю и только у теста по списку слов —
@@ -306,6 +310,7 @@ export async function monitorTest(req, res, sql, userId) {
               awayCount: p.away_count || 0,
               away: p.away,
               clientExitControl: p.client_exit_control,
+              avatarKey: p.avatar_key || null,
             }
           : {}),
       };
@@ -397,11 +402,13 @@ export async function getResults(req, res, sql, userId) {
 
   // Участники отсортированы по score
   const participants = await sql`
-    SELECT user_id, display_name, score, correct_count, question_order, finished_at IS NOT NULL AS finished,
-           left_reason, away_count, client_exit_control
-    FROM test_participants
-    WHERE session_id = ${sessionId}::uuid
-    ORDER BY score DESC, correct_count DESC
+    SELECT tp.user_id, tp.display_name, tp.score, tp.correct_count, tp.question_order,
+           tp.finished_at IS NOT NULL AS finished, tp.left_reason, tp.away_count,
+           tp.client_exit_control, u.avatar_key
+    FROM test_participants tp
+    LEFT JOIN users u ON u.id = tp.user_id
+    WHERE tp.session_id = ${sessionId}::uuid
+    ORDER BY tp.score DESC, tp.correct_count DESC
   `;
 
   // Средний score
@@ -429,7 +436,7 @@ export async function getResults(req, res, sql, userId) {
   const byCard = await sessionCardStats(sql, sessionId, session[0].card_ids);
   const absent = session[0].course_id
     ? await sql`
-        SELECT cm.user_id, COALESCE(u.display_name, u.user_name, 'Ученик') AS name
+        SELECT cm.user_id, COALESCE(u.display_name, u.user_name, 'Ученик') AS name, u.avatar_key
         FROM course_members cm
         JOIN users u ON u.id = cm.user_id
         WHERE cm.course_id = ${session[0].course_id}::uuid AND cm.role = 'student'
@@ -442,7 +449,11 @@ export async function getResults(req, res, sql, userId) {
 
   return res.status(200).json({
     byCard,
-    absent: absent.map((a) => ({ userId: a.user_id, name: a.name })),
+    absent: absent.map((a) => ({
+      userId: a.user_id,
+      name: a.name,
+      avatarKey: a.avatar_key || null,
+    })),
     purpose: session[0].purpose || null,
     courseId: session[0].course_id || null,
     startedAt: session[0].started_at || null,
@@ -463,6 +474,7 @@ export async function getResults(req, res, sql, userId) {
       leftReason: p.left_reason || null,
       awayCount: p.away_count || 0,
       clientExitControl: p.client_exit_control,
+      avatarKey: p.avatar_key || null,
     })),
     hardestCards: hardestCards.map((c) => ({
       word: c.word,

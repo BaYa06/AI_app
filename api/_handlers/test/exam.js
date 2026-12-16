@@ -970,10 +970,13 @@ export async function examExtraTime(req, res, sql, userId) {
 
 async function loadParticipants(sql, sessionId) {
   const parts = await sql`
-    SELECT id, user_id, display_name, score, score_override, score_comment, finished_at,
-           submitted_at, left_reason, away_count, client_exit_control, extra_sec, question_order
-    FROM test_participants WHERE session_id = ${sessionId}::uuid
-    ORDER BY joined_at
+    SELECT tp.id, tp.user_id, tp.display_name, tp.score, tp.score_override, tp.score_comment,
+           tp.finished_at, tp.submitted_at, tp.left_reason, tp.away_count, tp.client_exit_control,
+           tp.extra_sec, tp.question_order, u.avatar_key
+    FROM test_participants tp
+    LEFT JOIN users u ON u.id = tp.user_id
+    WHERE tp.session_id = ${sessionId}::uuid
+    ORDER BY tp.joined_at
   `;
   const answers = await sql`
     SELECT ta.participant_id, ta.item_id, ta.chosen_answer, ta.time_spent_sec
@@ -1108,6 +1111,7 @@ export async function examResults(req, res, sql, userId) {
       userId: p.user_id,
       name: p.name,
       initials: initialsOf(p.name),
+      avatarKey: p.avatar_key || null,
       score: r.score,
       computedScore: r.computed,
       overridden: p.override !== null && p.override !== undefined,
@@ -1140,7 +1144,7 @@ export async function examResults(req, res, sql, userId) {
   });
 
   const absent = await sql`
-    SELECT cm.user_id, COALESCE(u.display_name, u.user_name, 'Ученик') AS name
+    SELECT cm.user_id, COALESCE(u.display_name, u.user_name, 'Ученик') AS name, u.avatar_key
     FROM course_members cm JOIN users u ON u.id = cm.user_id
     WHERE cm.course_id = ${session.course_id}::uuid AND cm.role = 'student'
       AND cm.user_id NOT IN (SELECT user_id FROM test_participants WHERE session_id = ${session.id}::uuid)
@@ -1167,7 +1171,11 @@ export async function examResults(req, res, sql, userId) {
     ],
     students,
     words,
-    absent: absent.map((a) => ({ userId: a.user_id, name: a.name })),
+    absent: absent.map((a) => ({
+      userId: a.user_id,
+      name: a.name,
+      avatarKey: a.avatar_key || null,
+    })),
   });
 }
 
@@ -1494,9 +1502,11 @@ export async function examStudent(req, res, sql, userId) {
   const { participantId } = req.query;
   if (!isUuid(participantId)) return res.status(400).json({ error: 'participantId is required' });
   const [p] = await sql`
-    SELECT id, user_id, display_name, score_override, score_comment, left_reason, away_count,
-           finished_at, submitted_at, extra_sec
-    FROM test_participants WHERE id = ${participantId}::uuid AND session_id = ${session.id}::uuid
+    SELECT tp.id, tp.user_id, tp.display_name, tp.score_override, tp.score_comment,
+           tp.left_reason, tp.away_count, tp.finished_at, tp.submitted_at, tp.extra_sec, u.avatar_key
+    FROM test_participants tp
+    LEFT JOIN users u ON u.id = tp.user_id
+    WHERE tp.id = ${participantId}::uuid AND tp.session_id = ${session.id}::uuid
   `;
   if (!p) return res.status(404).json({ error: 'Participant not found' });
   const review = await studentReview(sql, session.id, p.id);
@@ -1512,6 +1522,7 @@ export async function examStudent(req, res, sql, userId) {
     participantId: p.id,
     userId: p.user_id,
     name: p.display_name,
+    avatarKey: p.avatar_key || null,
     override: p.score_override,
     comment: p.score_comment,
     leftReason: p.left_reason,

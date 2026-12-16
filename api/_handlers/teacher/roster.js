@@ -57,6 +57,7 @@ export async function listMembers(req, res, sql, userId) {
       u.id,
       COALESCE(u.display_name, u.user_name, u.email) AS display_name,
       u.email,
+      u.avatar_key,
       cm.joined_at,
       cr.last_active_date,
       COALESCE(cr.today_cards, 0) AS today_cards,
@@ -91,6 +92,8 @@ export async function listMembers(req, res, sql, userId) {
     id: row.id,
     displayName: row.display_name || 'Ученик',
     email: row.email || null,
+    // Своя аватарка (plan/new/avatar.md, Avatar 4) — ключ R2 или null (буква)
+    avatarKey: row.avatar_key || null,
     streak: row.current_streak || 0,
     lastActiveDate: row.last_active_date,
     todayCards: Number(row.today_cards) || 0,
@@ -210,7 +213,7 @@ export function studentHomeworkStatus(row) {
  */
 async function studentDetail(sql, courseId, studentId) {
   const [who] = await sql`
-    SELECT COALESCE(u.display_name, u.user_name, 'Ученик') AS name, cm.joined_at,
+    SELECT COALESCE(u.display_name, u.user_name, 'Ученик') AS name, u.avatar_key, cm.joined_at,
       COALESCE(c.timezone, ts.timezone, 'Asia/Bishkek') AS tz,
       (SELECT COUNT(*)::int FROM answers a
         WHERE a.user_id = cm.user_id AND a.rejected_reason IS NULL) AS total_answers
@@ -278,6 +281,7 @@ async function studentDetail(sql, courseId, studentId) {
     bySet: new Map(accuracy.map((r) => [r.set_id, setAccuracy(r)])),
     fields: {
       name: who?.name || 'Ученик',
+      avatarKey: who?.avatar_key || null,
       joinedAt: who?.joined_at || null,
       timezone: tz,
       totalAnswers: who?.total_answers || 0,

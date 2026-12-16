@@ -263,7 +263,7 @@ export async function courseSetStudents(req, res, sql, userId) {
   if (set.length === 0) return res.status(404).json({ error: 'Set not found in this course' });
 
   const rows = await sql`
-    SELECT cm.user_id AS id, COALESCE(u.display_name, u.user_name, 'Ученик') AS name,
+    SELECT cm.user_id AS id, COALESCE(u.display_name, u.user_name, 'Ученик') AS name, u.avatar_key,
       (SELECT COUNT(DISTINCT cp.card_id)::int FROM card_progress cp
         JOIN cards c ON c.id = cp.card_id
         WHERE cp.user_id = cm.user_id AND c.set_id = ${setId}::uuid) AS seen,
@@ -275,7 +275,12 @@ export async function courseSetStudents(req, res, sql, userId) {
   `;
   return res.status(200).json({
     ok: true,
-    students: rows.map((r) => ({ id: r.id, name: r.name, status: setStudentStatus(r) })),
+    students: rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      avatarKey: r.avatar_key || null,
+      status: setStudentStatus(r),
+    })),
   });
 }
 
