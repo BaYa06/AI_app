@@ -53,6 +53,11 @@ interface SessionMotivationState {
   praisedLast: boolean;
   /** Отзыв на последний ответ — его показывает панель ответа (Motivation 4) */
   lastFeedback: AnswerFeedback | null;
+  /**
+   * Итог прошлого этапа для экрана «Этап N из M» (Motivation 5): считается в момент перехода,
+   * потому что новый этап сразу начинает свой счёт. index — этап, перед которым его показывать.
+   */
+  prevRecap: { index: number; title: string; line: string | null } | null;
 
   /** Сессия с другим startedAt — всё с нуля; та же — ничего не меняется */
   startSession: (startedAt: number) => void;
@@ -76,6 +81,7 @@ const EMPTY = {
   lastSupport: null,
   praisedLast: false,
   lastFeedback: null,
+  prevRecap: null,
 } satisfies Partial<SessionMotivationState>;
 
 export const useSessionMotivationStore = create<SessionMotivationState>((set, get) => ({
@@ -88,9 +94,22 @@ export const useSessionMotivationStore = create<SessionMotivationState>((set, ge
 
   startStage: ({ startedAt, index, stage, xp }) => {
     get().startSession(startedAt);
-    if (get().stage?.index === index) return;
+    const prev = get().stage;
+    if (prev?.index === index) return;
     set({
       stage: { index, stage, xpStart: xp, seen: {}, firstTryCorrect: 0, firstTryTotal: 0 },
+      prevRecap:
+        prev && prev.index < index
+          ? {
+              index,
+              ...stageRecap({
+                stage: prev.stage,
+                firstTryCorrect: prev.firstTryCorrect,
+                firstTryTotal: prev.firstTryTotal,
+                xp: Math.max(0, xp - prev.xpStart),
+              }),
+            }
+          : null,
     });
   },
 

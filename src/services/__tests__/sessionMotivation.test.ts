@@ -181,4 +181,23 @@ describe('useSessionMotivationStore', () => {
     store().startStage({ startedAt: 2, index: 0, stage: 'test', xp: 0 });
     expect(store().lastFeedback).toBeNull();
   });
+
+  it('переход на следующий этап запоминает итог прошлого для экрана «Этап N из M»', () => {
+    answer('a', true);
+    answer('b', false);
+    answer('b', true);
+    store().startStage({ startedAt: 1, index: 1, stage: 'listen', xp: 103 });
+    expect(store().prevRecap).toEqual({
+      index: 1,
+      title: 'Тест пройден',
+      line: '1 из 2 с первого раза · +3 опыта',
+    });
+    // Повторный показ того же этапа (загрузка → экран) итог не теряет
+    store().startStage({ startedAt: 1, index: 1, stage: 'listen', xp: 103 });
+    expect(store().prevRecap?.index).toBe(1);
+  });
+
+  it('первый этап — итога нет', () => {
+    expect(store().prevRecap).toBeNull();
+  });
 });

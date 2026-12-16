@@ -9,6 +9,12 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Check, X } from 'lucide-react-native';
 import { useSettingsStore, useThemeColors } from '@/store';
 import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
@@ -19,6 +25,8 @@ import { Button, Dialog, ProgressBar, useScreenBottomInset } from '@/components/
 import { alpha, borderRadius, heights, iconSize, screenPadding, spacing } from '@/constants';
 import { pluralize } from '@/utils';
 import { Analytics } from '@/services/analytics';
+import { triggerHaptic } from '@/utils/haptic';
+import { playSessionSfx } from '@/utils/sound';
 import type { SessionRouteParams, SessionStage } from '@/types/navigation';
 
 export const SESSION_STAGE_INFO: Record<SessionStage, { title: string; subtitle: string }> = {
@@ -32,6 +40,8 @@ export const SESSION_STAGE_INFO: Record<SessionStage, { title: string; subtitle:
 
 /** Сколько показывается экран «Этап N из M», если не нажать «Начать» */
 const INTRO_MS = 1500;
+/** С итогом прошлого этапа — дольше, чтобы успеть прочитать (plan/new/session_motivation.md, решение 20) */
+const INTRO_WITH_RECAP_MS = 2200;
 
 /**
  * Прогресс этапа сессии целиком, а не текущей порции: ошибки повторяются следующими порциями
@@ -130,7 +140,12 @@ export const StageLayout = memo(function StageLayout({
       onIntroDone?.();
       return;
     }
-    const timer = setTimeout(() => setIntroVisible(false), INTRO_MS);
+    // Итог прошлого этапа хранилище считает в startStage — эффект выше уже отработал
+    const withRecap = useSessionMotivationStore.getState().prevRecap?.index === stageIndex;
+    const timer = setTimeout(
+      () => setIntroVisible(false),
+      withRecap ? INTRO_WITH_RECAP_MS : INTRO_MS
+    );
     return () => clearTimeout(timer);
   }, [introVisible]);
 
@@ -286,6 +301,10 @@ function StageIntro({
   const colors = useThemeColors();
   const current = session.stages[session.index];
   const info = current ? SESSION_STAGE_INFO[current.stage] : null;
+  // Итог прошлого этапа (решения 18–20); перед первым этапом его нет
+  const recap = useSessionMotivationStore((s) =>
+    s.startedAt === session.startedAt && s.prevRecap?.index === session.index ? s.prevRecap : null
+  );
   if (!info) return null;
 
   return (
@@ -297,6 +316,7 @@ function StageIntro({
       ]}
     >
       <View style={styles.introBody} accessibilityLiveRegion="polite">
+        {recap ? <StageRecap title={recap.title} line={recap.line} /> : null}
         <Text variant="overline" style={{ color: colors.primary }}>
           Этап {session.index + 1} из {session.stages.length}
         </Text>
@@ -337,6 +357,46 @@ function StageIntro({
       </View>
       <Button title="Начать" fullWidth onPress={onStart} />
     </View>
+  );
+}
+
+/**
+ * Итог прошлого этапа над «Этап N из M»: «Тест пройден» и «8 из 10 с первого раза · +12 опыта».
+ * Подымается и проявляется (250 мс), лёгкая вибрация и «дзынь»; «Уменьшение движения» — сразу.
+ */
+function StageRecap({ title, line }: { title: string; line: string | null }) {
+  const colors = useThemeColors();
+  const reduced = useReducedMotion();
+  const p = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    triggerHaptic('impactLight');
+    playSessionSfx('ding', 0.6);
+    if (!reduced) p.value = withTiming(1, { duration: 250 });
+    // Только при появлении
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const style = useAnimatedStyle(() => ({
+    opacity: p.value,
+    transform: [{ translateY: (1 - p.value) * 12 }],
+  }));
+  return (
+    <Animated.View
+      style={[styles.recap, { backgroundColor: alpha(colors.success, 10) }, style]}
+      accessible
+      accessibilityLabel={line ? `${title}. ${line}` : title}
+    >
+      <View style={styles.recapTitle}>
+        <Check size={iconSize.s} color={colors.successText} strokeWidth={3} />
+        <Text variant="h3" style={{ color: colors.successText }}>
+          {title}
+        </Text>
+      </View>
+      {line ? (
+        <Text variant="body" style={{ color: colors.textSecondary }}>
+          {line}
+        </Text>
+      ) : null}
+    </Animated.View>
   );
 }
 
@@ -502,6 +562,17 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     gap: spacing.s,
+  },
+  recap: {
+    gap: spacing.xxs,
+    padding: spacing.m,
+    borderRadius: borderRadius.l,
+    marginBottom: spacing.l,
+  },
+  recapTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   route: {
     flexDirection: 'row',
