@@ -11,6 +11,7 @@ import {
   emptyContent,
   findVariant,
   listGaps,
+  listUnits,
   parseMarkup,
   stats,
   validate,
@@ -59,6 +60,10 @@ const R = ResultsJs as unknown as {
   gapStats: (snapshot: Content, attempts: unknown[]) => WorksheetResults['gaps'];
   compareGroups: (issues: unknown[]) => { groups: CompareGroup[]; gaps: CompareGap[] };
   planAccept: (snapshot: Content, gapId: string, answer: unknown, attempts: unknown[]) => unknown;
+  attemptReview: (
+    snapshot: Content,
+    attempt: { variant_id: string | null; answers: unknown }
+  ) => { points: number; maxPoints: number; gaps: Attempt['gaps'] };
 };
 
 const wait = <T>(value: T): Promise<T> =>
@@ -164,6 +169,17 @@ function fakeAnswers(content: Content, variantId: string, strength: number, upTo
       answers[gap.gap] =
         roll < strength ? gap.answers[0] : roll < strength + 0.1 ? gap.answers[0] + 't' : 'gemacht';
     }
+  });
+  // «Собери предложение» (Tests 33): верно, два слова местами или всё задом наперёд
+  listUnits(variant).forEach((u, i) => {
+    if (!u.order) return;
+    const w = u.order.words;
+    const roll = ((i * 53 + strength * 17) % 100) / 100;
+    const swapped = [w[1], w[0], ...w.slice(2)];
+    answers[u.id] = {
+      w: roll < strength ? w : roll < strength + 0.2 ? swapped : [...w].reverse(),
+      done: true,
+    };
   });
   return answers;
 }
@@ -285,6 +301,7 @@ function addIssue(
 addIssue(WS[0], 'homework', { closed: true, courseId: 'c2', daysAgo: 9, skill: 0.15 });
 addIssue(WS[0], 'homework', { closed: false });
 addIssue(WS[2], 'live', {});
+addIssue(WS[4], 'homework', { closed: false, courseId: 'c1', daysAgo: 2 });
 
 const status = (i: Issue) =>
   SET.issueStatus({ due_at: i.dueAt, canceled_at: i.canceledAt, settings: i.settings }) as
@@ -333,7 +350,7 @@ function tick(i: Issue) {
   }
   i.attempts.forEach((a, n) => {
     if (a.submitted_at || !a.variant_id) return;
-    const gaps = listGaps(findVariant(i.snapshot, a.variant_id)!);
+    const gaps = listUnits(findVariant(i.snapshot, a.variant_id)!);
     const filled = Object.keys(a.answers).length;
     if (filled >= gaps.length) {
       a.submitted_at = iso(Date.now());
@@ -580,7 +597,7 @@ export const PreviewWorksheets = {
         status: st,
         variant: a.variant_id,
         filled: R.filledCount(a.answers) as number,
-        total: a.variant_id ? listGaps(findVariant(i.snapshot, a.variant_id)).length : null,
+        total: a.variant_id ? listUnits(findVariant(i.snapshot, a.variant_id)).length : null,
         score: st === 'submitted' && scored ? scored.score : null,
         points: st === 'submitted' && scored ? scored.points : null,
         startedAt: a.started_at,
@@ -650,7 +667,6 @@ export const PreviewWorksheets = {
     const i = findIssue(homeworkId);
     const a = i.attempts.find((x) => x.user_id === studentId);
     if (!a || !a.variant_id) return wait(null);
-    const variant = findVariant(i.snapshot, a.variant_id)!;
     const scored = R.scoreAttempt(i.snapshot, a);
     return wait({
       status: R.attemptStatus(a),
@@ -661,26 +677,8 @@ export const PreviewWorksheets = {
       points: scored.points,
       maxPoints: scored.maxPoints,
       awayCount: a.away_count,
-      gaps: listGaps(variant).map(({ gap, number, exercise, item }) => {
-        const raw = a.answers[gap.gap];
-        const given =
-          raw === undefined || raw === null || String(raw).trim() === ''
-            ? null
-            : gap.kind === 'choice'
-              ? (gap.options[Number(raw)] ?? null)
-              : String(raw);
-        return {
-          gapId: gap.gap,
-          number,
-          exercise,
-          item,
-          kind: gap.kind,
-          sentence: R.sentenceText(variant.exercises[exercise - 1].items[item - 1], gap.gap),
-          answer: gap.kind === 'choice' ? gap.options[gap.correct] : gap.answers[0],
-          given,
-          ...scored.gaps[gap.gap],
-        };
-      }),
+      // Разбор — теми же правилами, что на сервере (сборка тоже, Tests 33)
+      gaps: R.attemptReview(i.snapshot, a).gaps,
     });
   },
 

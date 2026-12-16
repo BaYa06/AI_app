@@ -408,7 +408,11 @@ describe('единицы проверки и итоги учителя (Tests 31
       { homeworkId: 'h1', totals: {}, gaps: gapStats(c, bad) },
       { homeworkId: 'h2', totals: {}, gaps: gapStats(c, good) },
     ]);
-    expect(res.gaps.find((g) => g.gapId === 'i1')).toMatchObject({ kind: 'one', hardIn: 'h1' });
+    expect(res.gaps.find((g) => g.gapId === 'i1')).toMatchObject({
+      kind: 'one',
+      hardIn: 'h1',
+      unit: 'order',
+    });
   });
 });
 

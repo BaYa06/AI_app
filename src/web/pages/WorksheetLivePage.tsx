@@ -243,7 +243,7 @@ export function WorksheetLivePage({
                     {g.sentence}
                   </Text>
                   <Text variant="caption" style={{ color: colors.warningText }}>
-                    {`ошибок ${g.errorPct} %${g.topWrong ? ` · часто «${g.topWrong.text}»` : ''}`}
+                    {`${g.kind === 'order' ? 'сборка · ' : ''}ошибок ${g.errorPct} %${g.topWrong ? ` · часто «${g.topWrong.text}»` : ''}`}
                   </Text>
                 </View>
               ))

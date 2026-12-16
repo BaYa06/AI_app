@@ -18,7 +18,7 @@ import { useLoad } from '../useLoad';
 import { PageHeader, SectionLabel } from '../ui/kit';
 import { ErrorPage, LoadingPage } from '../ui/states';
 import { rowStatus, statusBadge } from '../worksheet/listLogic';
-import { scoreTone } from '../worksheet/resultsLogic';
+import { scoreTone, unitLabel } from '../worksheet/resultsLogic';
 import {
   canCompare,
   cellText,
@@ -181,7 +181,7 @@ function GapList({
         gaps.map((g) => (
           <View key={g.gapId} style={{ gap: spacing.xxs }}>
             <Text variant="caption" color="secondary">
-              {`Вариант ${g.variant} · пропуск ${g.number} · верно: ${g.answer}`}
+              {`Вариант ${g.variant} · ${unitLabel({ kind: g.unit ?? 'write', number: g.number })} · верно: ${g.answer}`}
               {showWho ? ` · трудно: ${groupTitle(groups, g.hardIn)}` : ''}
             </Text>
             <Sentence text={g.sentence} />
@@ -209,11 +209,11 @@ function AllGaps({ gaps, groups }: { gaps: CompareGap[]; groups: CompareGroup[] 
   if (!gaps.length) return null;
   return (
     <View style={{ gap: spacing.s }}>
-      <SectionLabel>Доля ошибок по пропускам</SectionLabel>
+      <SectionLabel>Доля ошибок по вопросам</SectionLabel>
       <Card padding="none">
         <View style={[styles.tableRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
           <Text variant="caption" color="secondary" style={styles.sentenceCol}>
-            Пропуск
+            Вопрос
           </Text>
           {groups.map((g) => (
             <Text

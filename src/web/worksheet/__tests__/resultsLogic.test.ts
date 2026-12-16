@@ -2,7 +2,12 @@ import { describe, expect, it } from '@jest/globals';
 import { WebApiError } from '../../api';
 import type { ResultGap, ResultStudent } from '../../data/worksheet';
 import {
+  acceptButtonText,
   acceptErrorText,
+  acceptTitle,
+  answersText,
+  errorCaption,
+  unitLabel,
   acceptMessage,
   hardGaps,
   pointsText,
@@ -128,5 +133,60 @@ describe('итоги теста', () => {
       after: ' gestern … (spielen)',
     });
     expect(splitSentence('без пропуска').gap).toBeNull();
+  });
+});
+
+describe('сборка в итогах (Tests 33)', () => {
+  const order = {
+    gapId: 'i4',
+    variant: 'A',
+    number: 4,
+    exercise: 2,
+    item: 1,
+    kind: 'order' as const,
+    answer: 'Ich kann gut schwimmen.',
+    sentence: 'Я могу хорошо плавать.',
+    accepted: ['Gut kann ich schwimmen.'],
+    total: 9,
+    correct: 3,
+    half: 4,
+    wrong: 2,
+    none: 0,
+    errorPct: 67,
+    topWrong: {
+      text: 'kann Ich gut schwimmen.',
+      count: 4,
+      value: ['kann', 'Ich', 'gut', 'schwimmen.'],
+    },
+  };
+  const writeGap = {
+    ...order,
+    kind: 'write' as const,
+    half: 1,
+    accepted: ['habe', 'hab'],
+    answer: 'hat',
+  };
+
+  it('подписи: «предложение 4» и «частично», у пропуска — как раньше', () => {
+    expect(unitLabel(order)).toBe('предложение 4');
+    expect(unitLabel(writeGap)).toBe('пропуск 4');
+    expect(errorCaption(order, 'Вариант A · ')).toBe(
+      'Вариант A · предложение 4 · ошибок 67 % · частично 4'
+    );
+    expect(errorCaption(writeGap, '')).toBe('пропуск 4 · ошибок 67 %');
+  });
+
+  it('верные ответы: порядки через « · », пропуски через запятую', () => {
+    expect(answersText(order)).toBe('Ich kann gut schwimmen. · Gut kann ich schwimmen.');
+    expect(answersText(writeGap)).toBe('hat, habe, hab');
+  });
+
+  it('«засчитать всем»: у сборки без длинной цитаты в кнопке', () => {
+    expect(acceptButtonText(order)).toBe('Засчитать этот порядок всем');
+    expect(acceptTitle(order)).toBe('Засчитать этот порядок всем?');
+    expect(acceptButtonText(writeGap)).toBe('Засчитать «kann Ich gut schwimmen.» всем');
+    expect(acceptMessage({ affected: 0, changes: [] } as never, order)).toMatch(
+      /^Порядок «kann Ich/
+    );
   });
 });

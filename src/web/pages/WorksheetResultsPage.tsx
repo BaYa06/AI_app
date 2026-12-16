@@ -30,9 +30,13 @@ import { Avatar, PageHeader, SectionLabel, StatTile } from '../ui/kit';
 import { Banner, ErrorPage, LoadingPage } from '../ui/states';
 import { sortForResults, type ResultSort } from '../worksheet/liveLogic';
 import {
+  acceptButtonText,
   acceptErrorText,
   acceptMessage,
+  acceptTitle,
+  answersText,
   canAccept,
+  errorCaption,
   hardGaps,
   minutesText,
   pointsText,
@@ -275,11 +279,11 @@ export function WorksheetResultsPage({
               hard.map((g) => (
                 <View key={`${g.variant}-${g.gapId}`} style={{ gap: spacing.xxs }}>
                   <Text variant="caption" color="secondary">
-                    {`${manyVariants ? `Вариант ${g.variant} · ` : ''}пропуск ${g.number} · ошибок ${g.errorPct} %`}
+                    {errorCaption(g, manyVariants ? `Вариант ${g.variant} · ` : '')}
                   </Text>
                   <Sentence text={g.sentence} />
                   <Text variant="caption" color="secondary">
-                    {`Верно: ${[g.answer, ...g.accepted].join(', ')}`}
+                    {`Верно: ${answersText(g)}`}
                     {g.topWrong ? ` · часто «${g.topWrong.text}» (${g.topWrong.count})` : ''}
                   </Text>
                   {canAccept(g) ? (
@@ -287,7 +291,7 @@ export function WorksheetResultsPage({
                       <Button
                         size="s"
                         variant="quiet"
-                        title={`Засчитать «${g.topWrong!.text}» всем`}
+                        title={acceptButtonText(g)}
                         loading={checking === g.gapId}
                         onPress={() => {
                           askAccept(g).catch(() => undefined);
@@ -318,7 +322,7 @@ export function WorksheetResultsPage({
 
       <ConfirmDialog
         visible={!!accepting}
-        title={accepting ? `Засчитать «${accepting.gap.topWrong?.text}» всем?` : ''}
+        title={accepting ? acceptTitle(accepting.gap) : ''}
         message={accepting ? acceptMessage(accepting.plan, accepting.gap) : ''}
         confirmText="Засчитать"
         busy={busy === 'accept'}
@@ -491,7 +495,7 @@ function StudentDialog({
                   <View style={{ flex: 1, gap: 2 }}>
                     <Sentence text={g.sentence} />
                     <Text variant="caption" color="secondary">
-                      {`Ответ: ${g.given ?? '—'}`}
+                      {`${g.kind === 'order' ? 'Собрал' : 'Ответ'}: ${g.given ?? '—'}`}
                       {g.verdict !== 'correct' ? ` · верно: ${g.answer}` : ''}
                     </Text>
                   </View>

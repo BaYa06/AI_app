@@ -422,6 +422,7 @@ export function compareGroups(issues) {
           gapId: g.gapId,
           variant: g.variant,
           number: g.number,
+          unit: g.kind,
           sentence: g.sentence,
           answer: g.answer,
           perGroup: {},

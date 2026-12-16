@@ -40,18 +40,19 @@ export function onlyOne(gaps: CompareGap[]): CompareGap[] {
 export function compareHeadline(gaps: CompareGap[], groups: CompareGroup[]): string {
   const all = everywhere(gaps).length;
   const one = onlyOne(gaps).length;
+  // Есть сборка — считаем «вопросы», иначе по-старому «пропуски» (Tests 33)
+  const word = (n: number) =>
+    gaps.some((g) => g.unit === 'order')
+      ? pluralize(n, 'вопрос', 'вопроса', 'вопросов')
+      : pluralize(n, 'пропуск', 'пропуска', 'пропусков');
   if (!groups.some((g) => g.submitted > 0)) return 'Сравнение появится, когда группы сдадут тест.';
   if (!all && !one) return 'Явных различий нет: группы ошибаются в похожих местах.';
   const parts: string[] = [];
   if (all) {
-    parts.push(
-      `${all} ${pluralize(all, 'пропуск', 'пропуска', 'пропусков')} трудно всем — повод объяснить тему иначе`
-    );
+    parts.push(`${all} ${word(all)} трудно всем — повод объяснить тему иначе`);
   }
   if (one) {
-    parts.push(
-      `${one} ${pluralize(one, 'пропуск', 'пропуска', 'пропусков')} трудно только одной группе — повторить с ней`
-    );
+    parts.push(`${one} ${word(one)} трудно только одной группе — повторить с ней`);
   }
   return `${parts.join('; ')}.`;
 }

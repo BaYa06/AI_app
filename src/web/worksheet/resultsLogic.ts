@@ -69,6 +69,39 @@ export function hardGaps(gaps: ResultGap[]): ResultGap[] {
   return gaps.filter((g) => g.total > 0 && g.errorPct > 0);
 }
 
+// ---------- сборка в итогах (Tests 33) ----------
+
+type UnitLike = { kind: string; number: number };
+
+/** «пропуск 3» или «предложение 3» (сборка) — номер вопроса в итогах */
+export function unitLabel(g: UnitLike): string {
+  return g.kind === 'order' ? `предложение ${g.number}` : `пропуск ${g.number}`;
+}
+
+/** «Верно: …»: у сборки порядки через « · » (в предложениях бывают запятые) */
+export function answersText(g: Pick<ResultGap, 'kind' | 'answer' | 'accepted'>): string {
+  return [g.answer, ...g.accepted].join(g.kind === 'order' ? ' · ' : ', ');
+}
+
+/** Подпись строки «где ошибаются»: доля ошибок, у сборки — сколько собрали частично */
+export function errorCaption(g: ResultGap, variantPrefix: string): string {
+  const partial = g.kind === 'order' && g.half > 0 ? ` · частично ${g.half}` : '';
+  return `${variantPrefix}${unitLabel(g)} · ошибок ${g.errorPct} %${partial}`;
+}
+
+/** Кнопка «Засчитать всем»: у сборки последовательность длинная — без кавычек */
+export function acceptButtonText(g: ResultGap): string {
+  return g.kind === 'order'
+    ? 'Засчитать этот порядок всем'
+    : `Засчитать «${g.topWrong?.text ?? ''}» всем`;
+}
+
+export function acceptTitle(g: ResultGap): string {
+  return g.kind === 'order'
+    ? 'Засчитать этот порядок всем?'
+    : `Засчитать «${g.topWrong?.text ?? ''}» всем?`;
+}
+
 /** Можно ли «Засчитать … всем»: есть частый неверный ответ */
 export function canAccept(g: ResultGap): boolean {
   return !!g.topWrong;
@@ -77,12 +110,13 @@ export function canAccept(g: ResultGap): boolean {
 /** Текст окна подтверждения по расчёту сервера */
 export function acceptMessage(plan: AcceptPlan, g: ResultGap): string {
   const answer = `«${g.topWrong?.text ?? ''}»`;
+  const what = g.kind === 'order' ? 'Порядок' : 'Ответ';
   if (plan.affected === 0) {
-    return `Ответ ${answer} будет засчитан как верный. У сдавших баллы не изменятся — он пригодится тем, кто сдаст позже.`;
+    return `${what} ${answer} будет засчитан как верный. У сдавших баллы не изменятся — он пригодится тем, кто сдаст позже.`;
   }
   const up = plan.changes.filter((c) => c.score > c.oldScore).length;
   return (
-    `Ответ ${answer} будет засчитан как верный. Балл изменится у ${plan.affected} ${pluralize(plan.affected, 'ученика', 'учеников', 'учеников')}` +
+    `${what} ${answer} будет засчитан как верный. Балл изменится у ${plan.affected} ${pluralize(plan.affected, 'ученика', 'учеников', 'учеников')}` +
     (up === plan.affected ? ' — у всех вырастет.' : '.')
   );
 }
@@ -95,7 +129,7 @@ export function acceptErrorText(e: unknown): string | null {
   }
   if (e.serverError === 'already') return 'Этот ответ уже засчитывается.';
   if (e.serverError === 'answer') return 'Такой ответ нельзя засчитать.';
-  if (e.serverError === 'gap') return 'Этого пропуска больше нет в тесте.';
+  if (e.serverError === 'gap') return 'Этого вопроса больше нет в тесте.';
   return null;
 }
 

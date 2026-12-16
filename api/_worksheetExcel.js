@@ -102,7 +102,7 @@ export async function buildWorksheetWorkbook(data, { courseTitle, timeZone }) {
       'Предложение',
       'Верный ответ',
       'Верно',
-      'С опечаткой',
+      'С опечаткой / частично',
       'Неверно',
       'Без ответа',
       'Ошибок, %',
@@ -115,7 +115,8 @@ export async function buildWorksheetWorkbook(data, { courseTitle, timeZone }) {
       g.number,
       g.exercise,
       g.sentence,
-      [g.answer, ...(g.accepted || [])].join(', '),
+      // У сборки порядки через « | »: в предложениях бывают запятые (Tests 33)
+      [g.answer, ...(g.accepted || [])].join(g.kind === 'order' ? ' | ' : ', '),
       g.correct,
       g.half,
       g.wrong,

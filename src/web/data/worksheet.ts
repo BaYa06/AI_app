@@ -159,6 +159,8 @@ export type CompareGap = {
   number: number;
   sentence: string;
   answer: string;
+  /** Вид вопроса (Tests 33): пропуск или предложение-сборка; в старом ответе сервера поля нет */
+  unit?: 'write' | 'choice' | 'order';
   /** homeworkId → доля ошибок; null — мало сданных работ; нет ключа — пропуска в той выдаче нет */
   perGroup: Record<string, CompareCell>;
   kind: 'everywhere' | 'one' | null;
