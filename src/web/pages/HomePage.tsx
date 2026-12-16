@@ -269,7 +269,7 @@ function HelpRow({ member, course, first }: { member: Member; course: WebCourse;
       label={`${member.displayName}, ${last.text}`}
       onPress={() => navigate(`/courses/${course.id}/students/${member.id}`)}
     >
-      <Avatar name={member.displayName} size={36} />
+      <Avatar name={member.displayName} avatarKey={member.avatarKey} size={36} />
       <View style={{ flex: 1 }}>
         <Text variant="body" numberOfLines={1}>
           {member.displayName}

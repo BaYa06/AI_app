@@ -181,6 +181,8 @@ export type StudentStatus = 'not_started' | 'writing' | 'submitted';
 export type ResultStudent = {
   userId: string;
   name: string;
+  /** Своя аватарка ученика (plan/new/avatar.md); старый сервер не отдаёт */
+  avatarKey?: string | null;
   status: StudentStatus;
   variant: string | null;
   filled: number;

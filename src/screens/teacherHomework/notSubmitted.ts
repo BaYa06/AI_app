@@ -40,6 +40,8 @@ export interface NotSubmittedRow {
   seenAlert: boolean;
   /** Уже напоминали за 20 часов — галочка недоступна */
   reminded: boolean;
+  /** Своя аватарка ученика (plan/new/avatar.md) */
+  avatarKey: string | null;
 }
 
 function daysSince(date: string, now: number): number {
@@ -89,6 +91,7 @@ export function notSubmittedRows(
         seen: seen.text,
         seenAlert: seen.alert,
         reminded: !!s.remindedAt && now - Date.parse(s.remindedAt) < REMIND_COOLDOWN_MS,
+        avatarKey: s.avatarKey ?? null,
       };
     });
 }

@@ -2,6 +2,7 @@
  * Окно списка учеников (активны сегодня / не заходили 7д+)
  * (Clean 8 — вынесено из TeacherCourseStatsScreen.tsx без изменений разметки.)
  */
+import { UserAvatar } from '@/components/ui';
 import React from 'react';
 import { View, ScrollView, Pressable, Modal } from 'react-native';
 import { X, Flame } from 'lucide-react-native';
@@ -82,11 +83,14 @@ export function StudentListModal({
                     style={[styles.modalStudentRow, { borderBottomColor: colors.border }]}
                   >
                     <View style={styles.modalAvatarWrap}>
-                      <View style={[styles.avatar, { backgroundColor: alpha(colors.primary, 20) }]}>
+                      <UserAvatar
+                        avatarKey={s.avatarKey}
+                        style={[styles.avatar, { backgroundColor: alpha(colors.primary, 20) }]}
+                      >
                         <Text style={[styles.avatarInitials, { color: colors.primary }]}>
                           {s.initials}
                         </Text>
-                      </View>
+                      </UserAvatar>
                       <View
                         style={[
                           styles.onlineDot,

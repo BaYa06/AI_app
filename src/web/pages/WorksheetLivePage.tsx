@@ -194,7 +194,7 @@ export function WorksheetLivePage({
                       i > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
                     ]}
                   >
-                    <Avatar name={s.name} size={36} />
+                    <Avatar name={s.name} avatarKey={s.avatarKey} size={36} />
                     <View style={{ flex: 1, gap: spacing.xxs, minWidth: 0 }}>
                       <Text variant="body" numberOfLines={1}>
                         {s.name}

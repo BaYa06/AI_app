@@ -448,7 +448,7 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
                         >
                           {on ? <Check size={14} color={colors.surface} /> : null}
                         </View>
-                        <Avatar name={m.displayName} size={28} />
+                        <Avatar name={m.displayName} avatarKey={m.avatarKey} size={28} />
                         <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
                           {m.displayName}
                         </Text>

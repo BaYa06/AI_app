@@ -129,7 +129,7 @@ export function ExamStudentPage({
         title={data.name}
         subtitle={data.setTitle}
         back={{ label: 'Итоги экзамена', path: `/exams/${sessionId}` }}
-        leading={<Avatar name={data.name} size={56} />}
+        leading={<Avatar name={data.name} avatarKey={data.avatarKey} size={56} />}
         actions={
           order.length > 1 ? (
             <>

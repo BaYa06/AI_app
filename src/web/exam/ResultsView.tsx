@@ -389,7 +389,7 @@ function StudentRow({
         (state as { hovered?: boolean }).hovered && { backgroundColor: colors.surfaceMuted },
       ]}
     >
-      <Avatar name={st.name} size={40} />
+      <Avatar name={st.name} avatarKey={st.avatarKey} size={40} />
       <View style={{ flex: 1, gap: spacing.xs, minWidth: 0 }}>
         <View style={styles.nameLine}>
           <Text variant="body" numberOfLines={1} style={{ flexShrink: 1 }}>

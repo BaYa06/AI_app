@@ -96,7 +96,7 @@ export function QuickResultsView({ sessionId }: { sessionId: string }) {
                     <Text variant="label" color="secondary" style={{ width: 28 }}>
                       {place[i]}
                     </Text>
-                    <Avatar name={p.name} size={36} />
+                    <Avatar name={p.name} avatarKey={p.avatarKey} size={36} />
                     <View style={{ flex: 1, gap: spacing.xxs, minWidth: 0 }}>
                       <View style={styles.nameLine}>
                         <Text variant="body" numberOfLines={1} style={{ flexShrink: 1 }}>

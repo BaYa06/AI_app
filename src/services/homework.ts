@@ -99,6 +99,8 @@ export interface HomeworkStudentRow {
   remindedAt: string | null;
   /** «Закреплено» — слов на «Знаю»; null — ещё не прошло 7 дней */
   fixed: number | null;
+  /** Своя аватарка ученика (plan/new/avatar.md); старый сервер не отдаёт */
+  avatarKey?: string | null;
 }
 
 export interface HomeworkStatusData {

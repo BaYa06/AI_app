@@ -134,6 +134,7 @@ export function TeacherStudentsScreen({ navigation, route }: Props) {
                 lastActivityColor: activity.color,
                 todayCards: m.todayCards,
                 waitingReviews: m.waitingReviews,
+                avatarKey: m.avatarKey,
               };
             })
           );

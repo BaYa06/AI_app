@@ -20,7 +20,7 @@ import { Ban, Clock, Download, MoreHorizontal, Send } from 'lucide-react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
-import { Button, ScreenHeader, toast } from '@/components/ui';
+import { Button, ScreenHeader, toast, UserAvatar } from '@/components/ui';
 import { alpha, borderRadius, iconSize, spacing } from '@/constants';
 import { NeonService } from '@/services/NeonService';
 import { Analytics } from '@/services/analytics';
@@ -328,11 +328,14 @@ export function TeacherHomeworkScreen({ navigation, route }: Props) {
                         pressed && st.pressed,
                       ]}
                     >
-                      <View style={[st.avatar, { backgroundColor: colors.surfaceMuted }]}>
+                      <UserAvatar
+                        avatarKey={s.avatarKey}
+                        style={[st.avatar, { backgroundColor: colors.surfaceMuted }]}
+                      >
                         <Text variant="caption" color="secondary" style={st.bold}>
                           {getInitials(s.displayName)}
                         </Text>
-                      </View>
+                      </UserAvatar>
                       <Text style={st.name} numberOfLines={1}>
                         {s.displayName}
                       </Text>

@@ -17,6 +17,8 @@ export const QUICK_TIMES = [
 export type QuickParticipant = {
   userId?: string;
   name: string;
+  /** Своя аватарка ученика (plan/new/avatar.md); старый сервер не отдаёт */
+  avatarKey?: string | null;
   score: number;
   correct: number;
   total: number;

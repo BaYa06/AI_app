@@ -8,6 +8,8 @@ import type { ExamEvent } from '@/services/exam';
 export type Participant = {
   userId: string;
   name: string;
+  /** Своя аватарка ученика (plan/new/avatar.md); старый сервер не отдаёт */
+  avatarKey?: string | null;
   initials?: string;
   answered: number;
   total: number;

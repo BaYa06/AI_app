@@ -294,7 +294,7 @@ export function HomeworkNewPage({ courseId }: { courseId: string }) {
                     ]}
                   >
                     <Box check={picked.has(m.id) ? 'all' : 'none'} />
-                    <Avatar name={m.displayName} size={28} />
+                    <Avatar name={m.displayName} avatarKey={m.avatarKey} size={28} />
                     <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
                       {m.displayName}
                     </Text>

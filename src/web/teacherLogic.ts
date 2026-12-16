@@ -9,6 +9,8 @@ import { pluralize } from '@/utils';
 export type Member = {
   id: string;
   displayName: string;
+  /** Своя аватарка ученика (plan/new/avatar.md); старый сервер не отдаёт */
+  avatarKey?: string | null;
   email: string | null;
   streak: number;
   /** 'YYYY-MM-DD' или null — ни разу не занимался */

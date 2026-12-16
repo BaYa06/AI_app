@@ -111,7 +111,7 @@ export function StudentPage({ courseId, studentId }: { courseId: string; student
         title={name}
         subtitle={`${course.title}${data.joinedAt ? ` · с ${longDate(dayKey(new Date(data.joinedAt)))}` : ''}`}
         back={{ label: course.title, path: `/courses/${courseId}` }}
-        leading={<Avatar name={name} size={56} />}
+        leading={<Avatar name={name} avatarKey={data.avatarKey} size={56} />}
         actions={
           <>
             <Text variant="bodySmall" color="secondary">

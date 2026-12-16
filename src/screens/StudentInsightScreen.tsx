@@ -11,7 +11,7 @@ import { AlertTriangle, CheckCircle2, FileText, Info, Send } from 'lucide-react-
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
-import { Button, ScreenHeader, toast } from '@/components/ui';
+import { Button, ScreenHeader, toast, UserAvatar } from '@/components/ui';
 import { alpha, borderRadius, iconSize, spacing } from '@/constants';
 import { NeonService } from '@/services/NeonService';
 import { Analytics } from '@/services/analytics';
@@ -201,11 +201,14 @@ function Head({
   const badge = studentBadge(data.lastActiveDate);
   return (
     <View style={st.head}>
-      <View style={[st.avatar, { backgroundColor: toneBg(colors, badge.tone) }]}>
+      <UserAvatar
+        avatarKey={data.avatarKey}
+        style={[st.avatar, { backgroundColor: toneBg(colors, badge.tone) }]}
+      >
         <Text variant="h2" style={{ color: toneFg(colors, badge.tone) }}>
           {initials(name)}
         </Text>
-      </View>
+      </UserAvatar>
       <View style={st.flex}>
         <Text variant="h2" numberOfLines={2}>
           {name}

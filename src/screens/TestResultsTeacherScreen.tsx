@@ -17,7 +17,7 @@ import { Trophy, AlertTriangle, Download, Crown, X } from 'lucide-react-native';
 import { Text } from '@/components/common';
 import { useThemeColors } from '@/store';
 import { spacing, borderRadius, alpha, type ColorToken } from '@/constants';
-import { Badge, toast, BottomBar } from '@/components/ui';
+import { Badge, toast, BottomBar, UserAvatar } from '@/components/ui';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '@/types/navigation';
 
@@ -38,6 +38,8 @@ type Participant = {
   // Контроль выхода (plan/done/exam_lockdown.md); у старых тестов — null / 0
   leftReason?: 'manual' | 'background' | 'relaunch' | null;
   awayCount?: number;
+  /** Своя аватарка ученика (plan/new/avatar.md) */
+  avatarKey?: string | null;
 };
 
 const LEFT_LABELS: Record<string, string> = {
@@ -289,7 +291,8 @@ export function TestResultsTeacherScreen({ navigation, route }: Props) {
                         style={{ marginBottom: -4 }}
                       />
                     )}
-                    <View
+                    <UserAvatar
+                      avatarKey={student.avatarKey}
                       style={[
                         styles.podiumAvatar,
                         {
@@ -315,7 +318,7 @@ export function TestResultsTeacherScreen({ navigation, route }: Props) {
                       >
                         {student.initial}
                       </Text>
-                    </View>
+                    </UserAvatar>
                     <View
                       style={[
                         styles.pedestal,
@@ -360,7 +363,8 @@ export function TestResultsTeacherScreen({ navigation, route }: Props) {
                 style={[styles.leaderRow, { backgroundColor: cardBg, borderColor: cardBorder }]}
               >
                 <Text style={[styles.leaderRank, { color: colors.textSecondary }]}>{idx + 1}</Text>
-                <View
+                <UserAvatar
+                  avatarKey={student.avatarKey}
                   style={[
                     styles.leaderAvatar,
                     {
@@ -376,7 +380,7 @@ export function TestResultsTeacherScreen({ navigation, route }: Props) {
                   >
                     {student.initial}
                   </Text>
-                </View>
+                </UserAvatar>
                 <View style={styles.leaderNameCol}>
                   <Text
                     style={[styles.leaderName, { color: colors.textPrimary }]}

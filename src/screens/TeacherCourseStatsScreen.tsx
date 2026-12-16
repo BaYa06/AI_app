@@ -117,6 +117,7 @@ export function TeacherCourseStatsScreen({ navigation, route }: Props) {
             status: getStudentStatus(m.lastActiveDate),
             streak: m.streak,
             lastActiveDate: m.lastActiveDate,
+            avatarKey: m.avatarKey,
           }))
         );
       })

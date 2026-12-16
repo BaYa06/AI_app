@@ -275,7 +275,7 @@ export function LobbyView({
                     key={p.userId}
                     style={[styles.person, { backgroundColor: colors.surfaceMuted }]}
                   >
-                    <Avatar name={p.name} size={24} />
+                    <Avatar name={p.name} avatarKey={p.avatarKey} size={24} />
                     <Text variant="bodySmall" numberOfLines={1} style={{ maxWidth: 160 }}>
                       {p.name}
                     </Text>

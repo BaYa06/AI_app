@@ -23,7 +23,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '@/types/navigation';
 
 import { describeTestError } from '@/utils/testApiErrors';
-import { BottomBar } from '@/components/ui';
+import { BottomBar, UserAvatar } from '@/components/ui';
 import { log } from '@/utils/logger';
 import { dropActiveTest } from '@/services/activeTest';
 import { getAccessToken } from '@/services/auth/session';
@@ -36,6 +36,8 @@ type Student = {
   id: string;
   name: string;
   initials: string;
+  /** Своя аватарка ученика — monitor отдаёт только учителю (plan/new/avatar.md) */
+  avatarKey?: string | null;
 };
 
 // Цвета аватаров участников — имена токенов, значения берутся из темы
@@ -98,6 +100,7 @@ export function TestLobbyScreen({ navigation, route }: Props) {
             id: p.userId,
             name: p.name || 'Ученик',
             initials: p.initials || (p.name?.[0] ?? 'S').toUpperCase(),
+            avatarKey: p.avatarKey ?? null,
           }))
         );
       } catch {}
@@ -278,7 +281,8 @@ export function TestLobbyScreen({ navigation, route }: Props) {
               style={[styles.studentRow, { backgroundColor: cardBg, borderColor: cardBorder }]}
             >
               <View style={styles.studentLeft}>
-                <View
+                <UserAvatar
+                  avatarKey={s.avatarKey}
                   style={[
                     styles.studentAvatar,
                     {
@@ -295,7 +299,7 @@ export function TestLobbyScreen({ navigation, route }: Props) {
                   >
                     {s.initials}
                   </Text>
-                </View>
+                </UserAvatar>
                 <View>
                   <Text style={[styles.studentName, { color: colors.textPrimary }]}>{s.name}</Text>
                   <Text style={[styles.studentStatus, { color: colors.textSecondary }]}>
@@ -323,8 +327,9 @@ export function TestLobbyScreen({ navigation, route }: Props) {
           <View style={styles.crewRow}>
             <View style={styles.crewAvatars}>
               {students.map((s, idx) => (
-                <View
+                <UserAvatar
                   key={s.id}
+                  avatarKey={s.avatarKey}
                   style={[
                     styles.crewAvatar,
                     {
@@ -343,7 +348,7 @@ export function TestLobbyScreen({ navigation, route }: Props) {
                   >
                     {s.initials[0]}
                   </Text>
-                </View>
+                </UserAvatar>
               ))}
             </View>
             <Text style={[styles.crewLabel, { color: colors.textSecondary }]}>Подключились</Text>

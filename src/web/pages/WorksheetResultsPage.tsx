@@ -384,7 +384,7 @@ function StudentRow({
       ]}
     >
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.s }}>
-        <Avatar name={s.name} size={32} />
+        <Avatar name={s.name} avatarKey={s.avatarKey} size={32} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="body" numberOfLines={1}>
             {s.name}

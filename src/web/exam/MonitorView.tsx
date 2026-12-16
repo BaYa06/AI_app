@@ -291,7 +291,7 @@ export function MonitorView({
                       i > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
                     ]}
                   >
-                    <Avatar name={p.name} size={36} />
+                    <Avatar name={p.name} avatarKey={p.avatarKey} size={36} />
                     <View style={{ flex: 1, gap: spacing.xxs, minWidth: 0 }}>
                       <Text variant="body" numberOfLines={1}>
                         {p.name}

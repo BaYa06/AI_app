@@ -7,7 +7,7 @@ import { View, ScrollView, StyleSheet, Pressable, Platform, ActivityIndicator } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Users, Check, StopCircle, ClipboardList, LogOut } from 'lucide-react-native';
 import { Text } from '@/components/common';
-import { Badge, Button, confirmDialog, toast, BottomBar } from '@/components/ui';
+import { Badge, Button, confirmDialog, toast, BottomBar, UserAvatar } from '@/components/ui';
 import { useThemeColors } from '@/store';
 import { spacing, borderRadius, alpha, type ColorToken, iconSize } from '@/constants';
 import { createChannel, removeChannel } from '@/services/realtime';
@@ -40,6 +40,8 @@ interface StudentProgress {
   awayCount?: number;
   away?: boolean;
   awayReason?: 'background' | 'split';
+  /** Своя аватарка ученика — monitor отдаёт только учителю (plan/new/avatar.md) */
+  avatarKey?: string | null;
   lastAwaySec?: number;
   clientExitControl?: boolean;
 }
@@ -541,7 +543,11 @@ export function LiveTestScreen({ navigation, route }: Props) {
               >
                 <View style={styles.studentTopRow}>
                   <View style={styles.studentLeft}>
-                    <View style={[styles.studentAvatar, { backgroundColor: avatarBg }]}>
+                    {/* Вышел / сдал — значок статуса важнее фото */}
+                    <UserAvatar
+                      avatarKey={left || st.done ? null : st.avatarKey}
+                      style={[styles.studentAvatar, { backgroundColor: avatarBg }]}
+                    >
                       {left ? (
                         <LogOut size={18} color={colors.errorText} />
                       ) : st.done ? (
@@ -551,7 +557,7 @@ export function LiveTestScreen({ navigation, route }: Props) {
                           {st.initial}
                         </Text>
                       )}
-                    </View>
+                    </UserAvatar>
                     <Text style={[styles.studentName, { color: colors.textPrimary }]}>
                       {st.name}
                     </Text>

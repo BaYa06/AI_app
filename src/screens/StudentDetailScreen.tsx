@@ -7,7 +7,7 @@ import { View, ScrollView, StyleSheet, Pressable, Platform, ActivityIndicator } 
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, AlertTriangle } from 'lucide-react-native';
-import { Badge } from '@/components/ui';
+import { Badge, UserAvatar } from '@/components/ui';
 import { Text } from '@/components/common';
 import { useThemeColors } from '@/store';
 import { spacing, borderRadius, alpha } from '@/constants';
@@ -37,6 +37,8 @@ interface StudentStats {
   sets: SetStat[];
   streak: number;
   lastActiveDate: string | null;
+  /** Своя аватарка ученика (plan/new/avatar.md) */
+  avatarKey?: string | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -241,11 +243,14 @@ export function StudentDetailScreen({ navigation, route }: Props) {
           <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
             {/* Avatar + name */}
             <View style={styles.profileRow}>
-              <View style={[styles.avatar, { backgroundColor: avatarBg, borderColor: cardBorder }]}>
+              <UserAvatar
+                avatarKey={stats?.avatarKey}
+                style={[styles.avatar, { backgroundColor: avatarBg, borderColor: cardBorder }]}
+              >
                 <Text style={[styles.avatarText, { color: colors.primary }]}>
                   {studentInitials}
                 </Text>
-              </View>
+              </UserAvatar>
               <View style={styles.profileInfo}>
                 <Text style={[styles.profileName, { color: colors.textPrimary }]}>
                   {studentName}

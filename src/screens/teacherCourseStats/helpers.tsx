@@ -2,6 +2,7 @@
  * Статистика курса: статусы учеников, форматирование дат, график, аватар-заглушка
  * (Clean 8 — перенесено из TeacherCourseStatsScreen.tsx без изменений.)
  */
+import { UserAvatar } from '@/components/ui';
 import { View } from 'react-native';
 import { Text } from '@/components/common';
 import { useThemeColors } from '@/store';
@@ -17,6 +18,8 @@ export interface CourseMember {
   status: StudentStatus;
   streak: number;
   lastActiveDate: string | null;
+  /** Своя аватарка ученика (plan/new/avatar.md) */
+  avatarKey?: string | null;
 }
 
 // ==================== HELPERS ====================
@@ -143,7 +146,8 @@ export function AvatarPlaceholder({ member, colors }: { member: CourseMember; co
   return (
     <View style={styles.studentItem}>
       <View style={styles.avatarWrap}>
-        <View
+        <UserAvatar
+          avatarKey={member.avatarKey}
           style={[
             styles.avatar,
             { backgroundColor: isInactive ? colors.border : alpha(colors.primary, 20) },
@@ -157,7 +161,7 @@ export function AvatarPlaceholder({ member, colors }: { member: CourseMember; co
           >
             {member.initials}
           </Text>
-        </View>
+        </UserAvatar>
         <View
           style={[styles.onlineDot, { backgroundColor: dotColor, borderColor: colors.background }]}
         />

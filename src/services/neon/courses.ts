@@ -362,6 +362,8 @@ export const coursesApi = {
       joinedAt: number;
       /** Слова курса, которым пришло время повторения */
       waitingReviews: number;
+      /** Своя аватарка ученика (plan/new/avatar.md) */
+      avatarKey: string | null;
     }>
   > {
     type Member = {
@@ -373,6 +375,7 @@ export const coursesApi = {
       todayCards: number;
       joinedAt: string;
       waitingReviews?: number;
+      avatarKey?: string | null;
     };
     const result = await callTeacherApi<{ members: Member[] }>('list-members', {
       method: 'GET',
@@ -391,6 +394,7 @@ export const coursesApi = {
       todayCards: Number(row.todayCards) || 0,
       joinedAt: new Date(row.joinedAt).getTime(),
       waitingReviews: Number(row.waitingReviews) || 0,
+      avatarKey: row.avatarKey ?? null,
     }));
   },
 
@@ -532,6 +536,8 @@ export const coursesApi = {
     }>;
     streak: number;
     lastActiveDate: string | null;
+    /** Своя аватарка ученика (plan/new/avatar.md); старый сервер не отдаёт */
+    avatarKey?: string | null;
   }> {
     const result = await callTeacherApi<{
       seenCards: number;
@@ -546,6 +552,7 @@ export const coursesApi = {
       }>;
       streak: number;
       lastActiveDate: string | null;
+      avatarKey?: string | null;
     }>('student-stats', { method: 'GET', params: { courseId, studentId } });
     if (!result.ok) {
       log.error('Neon', 'Failed to load student course stats', result.error);

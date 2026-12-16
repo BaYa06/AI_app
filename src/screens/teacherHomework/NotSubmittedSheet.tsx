@@ -9,7 +9,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Check, Clock, Send } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
-import { Button, Sheet } from '@/components/ui';
+import { Button, Sheet, UserAvatar } from '@/components/ui';
 import { alpha, borderRadius, spacing } from '@/constants';
 import { NeonService } from '@/services/NeonService';
 import type { HomeworkStatusData } from '@/services/homework';
@@ -239,11 +239,14 @@ function NotSubmittedSheetRN({
                         accessibilityRole="button"
                         style={st.person}
                       >
-                        <View style={[st.avatar, { backgroundColor: colors.surfaceMuted }]}>
+                        <UserAvatar
+                          avatarKey={r.avatarKey}
+                          style={[st.avatar, { backgroundColor: colors.surfaceMuted }]}
+                        >
                           <Text variant="caption" color="secondary" style={st.bold}>
                             {r.initials}
                           </Text>
-                        </View>
+                        </UserAvatar>
                         <View style={st.flex}>
                           <Text numberOfLines={1}>{r.name}</Text>
                           <Text

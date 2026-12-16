@@ -99,6 +99,8 @@ export type ResultStudent = {
   participantId: string;
   userId: string;
   name: string;
+  /** Своя аватарка ученика (plan/new/avatar.md); старый сервер не отдаёт */
+  avatarKey?: string | null;
   initials: string;
   score: number;
   computedScore: number;
@@ -137,7 +139,7 @@ export type ExamResults = {
   distribution: { label: string; n: number }[];
   students: ResultStudent[];
   words: ResultWord[];
-  absent: { userId: string; name: string }[];
+  absent: { userId: string; name: string; avatarKey?: string | null }[];
 };
 
 export type Simulation = {
@@ -195,6 +197,8 @@ export type ExamStudentCard = StudentReview & {
   participantId: string;
   userId: string;
   name: string;
+  /** Своя аватарка ученика (plan/new/avatar.md); старый сервер не отдаёт */
+  avatarKey?: string | null;
   override: number | null;
   comment: string | null;
   leftReason: string | null;

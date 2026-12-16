@@ -26,6 +26,8 @@ export interface StudentDetailData {
   lastActiveDate: string | null;
   // Новые поля (Teacher 51); старый сервер их не отдаёт
   name?: string;
+  /** Своя аватарка ученика (plan/new/avatar.md) */
+  avatarKey?: string | null;
   joinedAt?: string | null;
   totalAnswers?: number;
   days?: Array<{ date: string; answers: number }>;

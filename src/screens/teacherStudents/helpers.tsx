@@ -2,6 +2,7 @@
  * Ученики курса: статусы, фильтры, форматирование, строка ученика
  * (Clean 8 — перенесено из TeacherStudentsScreen.tsx без изменений.)
  */
+import { UserAvatar } from '@/components/ui';
 import { View, Pressable, TouchableOpacity } from 'react-native';
 import { Trash2, Flame } from 'lucide-react-native';
 import { Text } from '@/components/common';
@@ -23,6 +24,8 @@ export interface Student {
   todayCards: number;
   /** Слова курса, которым пришло время повторения */
   waitingReviews: number;
+  /** Своя аватарка ученика (plan/new/avatar.md) */
+  avatarKey?: string | null;
 }
 
 export type FilterKey = 'all' | 'active' | 'away3d' | 'away7d';
@@ -109,9 +112,12 @@ export function StudentRow({
     >
       {/* Avatar */}
       <View style={styles.avatarContainer}>
-        <View style={[styles.avatar, { backgroundColor: avatarBg }]}>
+        <UserAvatar
+          avatarKey={student.avatarKey}
+          style={[styles.avatar, { backgroundColor: avatarBg }]}
+        >
           <Text style={[styles.avatarText, { color: avatarTextColor }]}>{student.initials}</Text>
-        </View>
+        </UserAvatar>
         <View
           style={[styles.statusDot, { backgroundColor: dotColor, borderColor: colors.background }]}
         />

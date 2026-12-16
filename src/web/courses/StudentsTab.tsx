@@ -332,7 +332,7 @@ function StudentRow({
       ]}
     >
       <View style={styles.nameCell}>
-        <Avatar name={member.displayName} size={36} />
+        <Avatar name={member.displayName} avatarKey={member.avatarKey} size={36} />
         <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
           {member.displayName}
         </Text>

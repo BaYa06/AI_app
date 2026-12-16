@@ -249,7 +249,7 @@ export function HomeworkPage({ courseId, homeworkId }: { courseId: string; homew
                       },
                     ]}
                   >
-                    <Avatar name={s.displayName} size={32} />
+                    <Avatar name={s.displayName} avatarKey={s.avatarKey} size={32} />
                     <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
                       {s.displayName}
                     </Text>

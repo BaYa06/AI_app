@@ -66,6 +66,7 @@ export const TeacherData = {
       todayCards: Number(m.todayCards) || 0,
       joinedAt: new Date(m.joinedAt).getTime(),
       waitingReviews: Number(m.waitingReviews) || 0,
+      avatarKey: m.avatarKey ?? null,
     }));
   },
 
