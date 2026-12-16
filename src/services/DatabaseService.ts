@@ -157,6 +157,7 @@ const LOCAL_DATA_TTL_MS = 30 * 60 * 1000; // 30 минут — после это
 // не дожидаясь сервера; при выходе — стираем (ключ объявлен в localCache)
 import { CACHE_OWNER_KEY, writeCache } from './localCache';
 import { log } from '@/utils/logger';
+import { resetMyAvatar } from './avatar';
 export { CACHE_OWNER_KEY };
 
 /** Адрес API, с которым синхронизированы данные на устройстве */
@@ -641,6 +642,7 @@ export const DatabaseService = {
    */
   clearAll(): void {
     StorageService.clearAll();
+    resetMyAvatar();
 
     const stores = getStores();
     // Сбрасываем store

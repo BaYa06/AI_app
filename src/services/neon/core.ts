@@ -363,6 +363,10 @@ export type ProfileRow = {
   native_language: string | null;
   target_languages: string[] | null;
   onboarding_completed: boolean | null;
+  /** Своя аватарка: ключ a/<uuid>.jpg (plan/new/avatar.md) */
+  avatar_key?: string | null;
+  /** Адрес бакета фото (веб-кабинет) */
+  photo_base_url?: string | null;
 };
 
 export function mapCardRow(card: any): Card {

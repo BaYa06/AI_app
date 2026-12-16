@@ -1,6 +1,7 @@
 /** Профиль, онбординг, обратная связь, удаление аккаунта, стартовая загрузка (Clean 9 — методы NeonService без изменений). */
 import type { Card, CardSet } from '@/types';
 import { setPhotoBaseUrl } from '../photos';
+import { setMyAvatarKey } from '../avatar';
 import {
   type EnsureUserArgs,
   callDataApi,
@@ -38,6 +39,11 @@ export const profileApi = {
    */
   async getIsTeacher(_userId: string): Promise<boolean | null> {
     const profile = await callDataApi<ProfileRow | null>('getProfile', {}, 'GET');
+    // Веб-кабинет не зовёт bootstrap — адрес бакета (аватарки учеников) и своя аватарка отсюда
+    if (profile) {
+      setPhotoBaseUrl(profile.photo_base_url);
+      setMyAvatarKey(profile.avatar_key);
+    }
     return profile ? profile.teacher === true : null;
   },
 
@@ -221,6 +227,8 @@ export const profileApi = {
     const data = await callDataApi<any>('bootstrap', {}, 'GET', true);
     if (!data) throw new NetworkLoadError('bootstrap');
     setPhotoBaseUrl(data.photoBaseUrl);
+    // Своя аватарка (plan/new/avatar.md); старый сервер поля не шлёт — не трогаем
+    setMyAvatarKey(data.avatarKey);
     const courseSets: Record<string, CardSet[]> = {};
     for (const [courseId, rows] of Object.entries(data.courseSets || {})) {
       courseSets[courseId] = (rows as MembershipSetRow[]).map((row) =>

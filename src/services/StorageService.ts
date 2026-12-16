@@ -149,6 +149,8 @@ export const STORAGE_KEYS = {
   PHOTO_BASE_URL: 'photo_base_url',
   // Последняя выбранная, но ещё не загруженная фото-версия карточки: cardId → token
   PHOTO_PENDING: 'photo_pending',
+  // Своя аватарка: ключ R2 a/<uuid>.jpg (plan/new/avatar.md)
+  MY_AVATAR_KEY: 'my_avatar_key',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

@@ -28,7 +28,12 @@ export async function getProfile(sql, me) {
       avatar_key
     FROM users WHERE id = ${me}::uuid
   `;
-  return rows[0] ?? null;
+  if (!rows[0]) return null;
+  // Адрес бакета фото — веб-кабинету (он не зовёт bootstrap): аватарки учеников, plan/new/avatar.md
+  return {
+    ...rows[0],
+    photo_base_url: (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null,
+  };
 }
 
 export async function updateDisplayName(sql, me, p) {

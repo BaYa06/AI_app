@@ -66,7 +66,7 @@
 
 ### Этап 2. Приложение
 
-- [ ] **Avatar 5.** Компонент `UserAvatar { name, avatarKey, size, isMe }` в `src/components/ui/`
+- [x] **Avatar 5.** ✅ 16.12.2026 (контейнер вместо View с буквой: стиль круга + буква детьми, фото поверх; сервис src/services/avatar.ts — ключ в MMKV, bootstrap/getProfile, сброс при выходе; uploadToR2 общий с фото карточек; веб Avatar в kit.tsx) Компонент `UserAvatar { name, avatarKey, size, isMe }` в `src/components/ui/`
   (фото в круге + буква под ним) и такой же в [kit.tsx](../../src/web/ui/kit.tsx) для веба.
 - [ ] **Avatar 6.** «Личные данные»: нажатие на аватар → меню «Выбрать фото / Снять фото /
   Удалить фото» (iOS — ActionSheet, Android — меню). Сжатие → загрузка → `setAvatar`.

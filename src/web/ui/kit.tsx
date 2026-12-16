@@ -10,6 +10,7 @@ import { alpha, borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { initials, type ActivityTone } from '../teacherLogic';
 import { navigate } from '../router';
 
@@ -21,11 +22,20 @@ export function toneColor(tone: ActivityTone, colors: ReturnType<typeof useTheme
   return colors.textTertiary;
 }
 
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+/** Круг с инициалами; avatarKey — своя аватарка ученика поверх (plan/new/avatar.md) */
+export function Avatar({
+  name,
+  size = 40,
+  avatarKey,
+}: {
+  name: string;
+  size?: number;
+  avatarKey?: string | null;
+}) {
   const colors = useThemeColors();
   return (
-    <View
-      accessibilityElementsHidden
+    <UserAvatar
+      avatarKey={avatarKey}
       style={{
         width: size,
         height: size,
@@ -41,7 +51,7 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
       >
         {initials(name)}
       </Text>
-    </View>
+    </UserAvatar>
   );
 }
 

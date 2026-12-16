@@ -137,14 +137,25 @@ async function readLocal(uri: string): Promise<Blob> {
  * Загрузить локальное фото в R2 → ключ p/<uuid>.jpg. Байты идут прямо в R2 по одноразовой
  * подписанной ссылке (размер подписан — поэтому берём точный размер файла).
  */
-export async function uploadPhoto(uri: string): Promise<string> {
+export function uploadPhoto(uri: string): Promise<string> {
+  return uploadToR2(uri, 'photoUploadUrl');
+}
+
+/**
+ * Общая загрузка в R2: action выдаёт ссылку (photoUploadUrl — фото карточки, avatarUploadUrl —
+ * аватарка, plan/new/avatar.md) → PUT прямо в бакет → ключ.
+ */
+export async function uploadToR2(
+  uri: string,
+  action: 'photoUploadUrl' | 'avatarUploadUrl'
+): Promise<string> {
   const blob = await readLocal(uri);
   if (blob.size <= 0) throw new PhotoUploadError('missing');
 
   let ticket: UploadTicket | null;
   try {
     ticket = await callDataApi<UploadTicket>(
-      'photoUploadUrl',
+      action,
       { size: blob.size, contentType: 'image/jpeg' },
       'POST',
       true
