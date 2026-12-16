@@ -21,6 +21,12 @@ export interface ViewExercise {
   title: string;
   instruction: string;
   items: ViewItem[];
+  /** Банк слов (Tests 29): пропуски «пишет» заполняются плитками; экран — Tests 34 */
+  mode?: 'bank';
+  /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
+  bank?: { id: string; text: string }[];
+  /** В банке есть лишние слова — «Есть лишние» */
+  hasExtra?: boolean;
 }
 export interface WorksheetView {
   id: string;

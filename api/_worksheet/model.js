@@ -14,6 +14,12 @@
  *                        shuffle?: true, accepted? }  — accepted у выбора: номера вариантов.
  * accepted — ответы, которые учитель «засчитал всем» после выдачи (Tests 6).
  *
+ * Банк слов (Tests 29, решения 18–25): у упражнения mode: 'bank', bank: { distractors: [...] }
+ *   (0–6 лишних слов). Пропуски «пишет» внутри заполняются нажатием плиток: в банк идёт основная
+ *   форма answers[0] каждого пропуска (повторы — отдельными плитками) и лишние слова. Пропуски
+ *   «выбор» в упражнении-банке остаются выбором. Проверка — как «пишет», но без полбалла за
+ *   опечатку: соседняя плитка (habt вместо hat) — ошибка, а не опечатка.
+ *
  * Разметка текста (вставка и импорт из фото):
  *   # Название упражнения
  *   > Задание для ученика
@@ -31,7 +37,8 @@ export const LIMITS = {
   exercises: 20,
   gaps: 300, // на один вариант
   minOptions: 2,
-  maxOptions: 4,
+  maxOptions: 5, // решение 24 (было 4)
+  bankDistractors: 6, // лишних слов в банке упражнения (Tests 29)
   sentence: 500, // символов текста в предложении (без ответов)
   answer: 60,
   hint: 60,
@@ -39,8 +46,34 @@ export const LIMITS = {
   instruction: 300,
 };
 
-/** Секунды на пропуск для совета по времени (T5 «Советуем N мин») */
-export const SECONDS_PER_GAP = { write: 30, choice: 15 };
+/** Секунды на пропуск для совета по времени (T5 «Советуем N мин»); банк — нажатие, как выбор */
+export const SECONDS_PER_GAP = { write: 30, choice: 15, bank: 15 };
+
+/** Упражнение «банк слов» (Tests 29) */
+export function isBank(exercise) {
+  return exercise?.mode === 'bank';
+}
+
+/**
+ * Слова банка упражнения в исходном порядке: основная форма каждого пропуска «пишет» (повторы —
+ * отдельными словами), потом лишние. Пустые ответы пропускаются.
+ */
+export function bankWords(exercise) {
+  const words = [];
+  for (const item of exercise?.items || []) {
+    for (const part of item.parts || []) {
+      if (isGap(part) && part.kind === 'write') {
+        const word = String(part.answers?.[0] ?? '').trim();
+        if (word) words.push(word);
+      }
+    }
+  }
+  for (const d of exercise?.bank?.distractors || []) {
+    const word = String(d ?? '').trim();
+    if (word) words.push(word);
+  }
+  return words;
+}
 
 const VARIANT_IDS = ['A', 'B', 'C', 'D', 'E'];
 
@@ -259,7 +292,14 @@ export function listGaps(variant) {
     (ex.items || []).forEach((item, ii) => {
       for (const part of item.parts || []) {
         if (isGap(part)) {
-          out.push({ gap: part, number: out.length + 1, exercise: ei + 1, item: ii + 1 });
+          out.push({
+            gap: part,
+            number: out.length + 1,
+            exercise: ei + 1,
+            item: ii + 1,
+            // «Пишет» в упражнении-банке: ученик ставит плитку, а не печатает (Tests 29)
+            bank: isBank(ex) && part.kind === 'write',
+          });
         }
       }
     });
@@ -267,24 +307,32 @@ export function listGaps(variant) {
   return out;
 }
 
-/** Цифры варианта: упражнения, предложения, пропуски, сколько «пишет» и «выбор» */
+/**
+ * Цифры варианта: упражнения, предложения, пропуски, сколько «пишет» и «выбор».
+ * bank — сколько из «пишет» заполняются плитками банка (Tests 29); write их включает.
+ */
 export function stats(variant) {
-  const gaps = listGaps(variant).map((g) => g.gap);
-  const choice = gaps.filter((g) => g.kind === 'choice').length;
+  const all = listGaps(variant);
+  const choice = all.filter((g) => g.gap.kind === 'choice').length;
+  const bank = all.filter((g) => g.bank).length;
   return {
     exercises: (variant?.exercises || []).length,
     items: (variant?.exercises || []).reduce((n, ex) => n + (ex.items || []).length, 0),
-    gaps: gaps.length,
-    write: gaps.length - choice,
+    gaps: all.length,
+    write: all.length - choice,
     choice,
-    maxPoints: gaps.length,
+    bank,
+    maxPoints: all.length,
   };
 }
 
 /** Совет по времени, минуты (не меньше 1) */
 export function recommendedMinutes(variant) {
   const s = stats(variant);
-  const sec = s.write * SECONDS_PER_GAP.write + s.choice * SECONDS_PER_GAP.choice;
+  const sec =
+    (s.write - s.bank) * SECONDS_PER_GAP.write +
+    s.choice * SECONDS_PER_GAP.choice +
+    s.bank * SECONDS_PER_GAP.bank;
   return Math.max(1, Math.ceil(sec / 60));
 }
 
@@ -302,6 +350,45 @@ export function nextVariantId(content) {
 
 function sameText(a, b) {
   return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+}
+
+/** Банк слов упражнения (Tests 29): лишние слова и хотя бы один пропуск «пишет» */
+function validateBank(ex, where, push, lang) {
+  const raw = ex.bank?.distractors ?? [];
+  if (!Array.isArray(raw)) {
+    push('bad_bank', where, 'повреждён банк слов');
+    return;
+  }
+  const extra = raw.map((d) => String(d ?? '').trim());
+  if (extra.length > LIMITS.bankDistractors) {
+    push('too_many_distractors', where, `лишних слов больше ${LIMITS.bankDistractors}`);
+  }
+  if (extra.some((d) => !d)) push('empty_distractor', where, 'пустое лишнее слово');
+  if (extra.some((d) => d.length > LIMITS.answer)) {
+    push('long_answer', where, 'слишком длинное лишнее слово');
+  }
+  if (extra.some((d, i) => d && extra.findIndex((x) => sameText(x, d)) !== i)) {
+    push('dup_distractor', where, 'лишние слова повторяются');
+  }
+  const answers = [];
+  for (const item of ex.items || []) {
+    for (const p of item.parts || []) {
+      if (isGap(p) && p.kind === 'write') answers.push(...(p.answers || []));
+    }
+  }
+  if (!answers.length) {
+    push('bank_no_gaps', where, 'в банке слов нет пропусков «пишет» — нечего заполнять плитками');
+  }
+  // Лишнее слово, которое проверка засчитала бы верным, — не лишнее
+  const fold = (t) => {
+    const c = String(t).trim().toLowerCase();
+    return lang === 'de'
+      ? c.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+      : c;
+  };
+  const right = new Set(answers.map(fold));
+  const clash = extra.find((d) => d && right.has(fold(d)));
+  if (clash) push('distractor_is_answer', where, `лишнее слово «${clash}» — это верный ответ`);
 }
 
 /**
@@ -361,6 +448,10 @@ export function validate(content) {
       }
       const items = Array.isArray(ex?.items) ? ex.items : [];
       if (!items.length) push('no_items', w, 'нет ни одного предложения');
+      if (ex?.mode !== undefined && ex.mode !== 'bank') {
+        push('bad_mode', w, 'неизвестный способ ответа');
+      }
+      if (isBank(ex)) validateBank(ex, w, push, content.lang);
 
       items.forEach((item, ii) => {
         const wi = { ...w, item: ii + 1 };
@@ -446,6 +537,17 @@ export function studentView(variant, seed) {
       id: ex.id,
       title: ex.title,
       instruction: ex.instruction || '',
+      // Банк слов (Tests 29): плитки перемешаны своим порядком у ученика, id плитки — для повторов
+      ...(isBank(ex)
+        ? {
+            mode: 'bank',
+            bank: shuffleWith(
+              makeRng(`${seed}:${ex.id}:bank`),
+              bankWords(ex).map((text, i) => ({ id: `t${i + 1}`, text }))
+            ),
+            hasExtra: (ex.bank?.distractors || []).some((d) => String(d ?? '').trim()),
+          }
+        : {}),
       items: (ex.items || []).map((item) => ({
         id: item.id,
         ...(item.hint ? { hint: item.hint } : {}),
@@ -504,12 +606,12 @@ export function copyVariant(content, fromId) {
   return { content: { ...content, variants: [...content.variants, copy] }, variantId };
 }
 
-/** Пропуск по id во всём документе: { variant, gap } или null */
+/** Пропуск по id во всём документе: { variant, gap, bank } или null */
 export function findGap(content, gapId) {
   for (const variant of content?.variants || []) {
-    for (const { gap } of listGaps(variant)) {
+    for (const { gap, bank } of listGaps(variant)) {
       if (gap.gap === gapId) {
-        return { variant, gap };
+        return { variant, gap, bank };
       }
     }
   }

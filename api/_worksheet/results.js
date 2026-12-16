@@ -109,12 +109,12 @@ export function gapStats(snapshot, attempts) {
   for (const variant of snapshot?.variants || []) {
     const mine = done.filter((a) => a.variant_id === variant.id);
     const gaps = listGaps(variant);
-    for (const { gap, number, exercise, item } of gaps) {
+    for (const { gap, number, exercise, item, bank } of gaps) {
       const counts = { correct: 0, half: 0, wrong: 0, none: 0 };
       const wrongs = new Map(); // текст → { count, value } (value для «Засчитать всем»)
       for (const a of mine) {
         const response = a.answers?.[gap.gap];
-        const { verdict } = checkGap(gap, response, snapshot.lang);
+        const { verdict } = checkGap(gap, response, snapshot.lang, { bank });
         counts[verdict]++;
         if (verdict === 'wrong' || verdict === 'half') {
           const label = wrongLabel(gap, response);
@@ -165,7 +165,7 @@ export function planAccept(snapshot, gapId, answer, attempts) {
   if (!found) {
     return { error: 'gap' };
   }
-  const { gap, variant } = found;
+  const { gap, variant, bank } = found;
   let value;
   if (gap.kind === 'choice') {
     value = Number(answer);
@@ -178,7 +178,7 @@ export function planAccept(snapshot, gapId, answer, attempts) {
       return { error: 'answer' };
     }
   }
-  if (checkGap(gap, value, next.lang).verdict === 'correct') {
+  if (checkGap(gap, value, next.lang, { bank }).verdict === 'correct') {
     return { error: 'already' };
   }
   gap.accepted = [...(gap.accepted || []), value];

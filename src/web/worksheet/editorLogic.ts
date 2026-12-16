@@ -5,7 +5,6 @@
  * настройки пропусков (правила, перемешивание) переносятся на пропуск того же вида на том же месте.
  */
 import {
-  LIMITS,
   copyVariant,
   isGap,
   makeIdFactory,
@@ -418,6 +417,13 @@ export function sentenceForAi(item: Item, gapId: string): string {
 }
 
 /**
+ * Сколько вариантов набирает «Подобрать неверные (ИИ)»: 4 (A–D), хотя вручную можно до
+ * LIMITS.maxOptions = 5 (решение 24). Иначе повторное нажатие у заполненных A–D добавляло бы
+ * пятый вариант вместо «подобрать заново».
+ */
+export const AI_OPTIONS = 4;
+
+/**
  * Неверные варианты от ИИ → в поля пропуска. Верный остаётся на месте. Есть пустые поля или
  * вариантов меньше максимума — заполняем пустые и добавляем; все поля уже заполнены — заменяем
  * неверные (повторное нажатие = «подобрать заново»).
@@ -425,14 +431,14 @@ export function sentenceForAi(item: Item, gapId: string): string {
 export function mergeDistractors(gap: ChoiceGap, picked: string[]): ChoiceGap {
   const correct = gap.options[gap.correct] ?? '';
   const wrong = gap.options.filter((_, i) => i !== gap.correct);
-  const full = wrong.length >= LIMITS.maxOptions - 1 && wrong.every((w) => w.trim());
+  const full = wrong.length >= AI_OPTIONS - 1 && wrong.every((w) => w.trim());
   const queue = [...picked];
   let nextWrong: string[];
   if (full) {
     nextWrong = wrong.map((w) => queue.shift() ?? w);
   } else {
     nextWrong = wrong.filter((w) => w.trim());
-    while (nextWrong.length < LIMITS.maxOptions - 1 && queue.length) {
+    while (nextWrong.length < AI_OPTIONS - 1 && queue.length) {
       nextWrong.push(queue.shift() as string);
     }
   }

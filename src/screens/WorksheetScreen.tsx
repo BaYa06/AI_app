@@ -71,7 +71,7 @@ type ChoiceGap = Extract<ViewGap, { kind: 'choice' }>;
 
 const SAVE_EVERY_MS = 5000;
 const UMLAUTS = ['ä', 'ö', 'ü', 'ß'];
-const LETTERS = ['A', 'B', 'C', 'D'];
+const LETTERS = ['A', 'B', 'C', 'D', 'E']; // до 5 вариантов (решение 24)
 const cacheKey = (homeworkId: string) => `worksheet_answers:${homeworkId}`;
 /** Правила «выход завершает тест» прочитаны (Tests 28) — второй раз не спрашиваем */
 const rulesKey = (homeworkId: string) => `worksheet_rules:${homeworkId}`;

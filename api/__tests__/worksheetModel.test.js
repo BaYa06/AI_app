@@ -182,6 +182,7 @@ describe('listGaps, stats, recommendedMinutes', () => {
       gaps: 14,
       write: 12,
       choice: 2,
+      bank: 0,
       maxPoints: 14,
     });
     // 12 × 30 с + 2 × 15 с = 390 с → 7 мин
@@ -232,7 +233,9 @@ describe('validate', () => {
     expect(validate(c).map((e) => e.code)).toEqual(['dup_option']);
     choice.options = ['gelesen'];
     expect(validate(c).map((e) => e.code)).toEqual(['options_count']);
-    choice.options = ['a', 'b', 'c', 'd', 'e'];
+    choice.options = ['a', 'b', 'c', 'd', 'e']; // до 5 — можно (решение 24)
+    expect(validate(c).map((e) => e.code)).toEqual([]);
+    choice.options = ['a', 'b', 'c', 'd', 'e', 'f'];
     expect(validate(c).map((e) => e.code)).toEqual(['options_count']);
   });
 
@@ -326,6 +329,7 @@ describe('summarize, copyVariant, findGap', () => {
       gaps: 14,
       write: 12,
       choice: 2,
+      bank: 0,
       maxPoints: 14,
     });
   });
@@ -356,7 +360,7 @@ describe('summarize, copyVariant, findGap', () => {
   it('findGap ищет во всех вариантах', () => {
     const c = copyVariant(content(), 'A').content;
     const last = listGaps(c.variants[1]).at(-1).gap;
-    expect(findGap(c, last.gap)).toEqual({ variant: c.variants[1], gap: last });
+    expect(findGap(c, last.gap)).toEqual({ variant: c.variants[1], gap: last, bank: false });
     expect(findGap(c, 'g999')).toBeNull();
   });
 });

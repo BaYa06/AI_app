@@ -34,6 +34,9 @@ export type Exercise = {
   title: string;
   instruction?: string;
   defaultKind?: GapKind;
+  /** Банк слов (Tests 29): пропуски «пишет» заполняются плитками */
+  mode?: 'bank';
+  bank?: { distractors: string[] };
   items: Item[];
 };
 export type Variant = { id: string; exercises: Exercise[] };
@@ -45,13 +48,22 @@ export type ValidationError = {
   message: string;
   where: { variant?: string; exercise?: number; item?: number; gap?: string };
 };
-export type GapRef = { gap: Gap; number: number; exercise: number; item: number };
+export type GapRef = {
+  gap: Gap;
+  number: number;
+  exercise: number;
+  item: number;
+  /** «Пишет» в упражнении-банке (Tests 29) */
+  bank: boolean;
+};
 export type Stats = {
   exercises: number;
   items: number;
   gaps: number;
   write: number;
   choice: number;
+  /** Сколько из write заполняются плитками банка (Tests 29) */
+  bank: number;
   maxPoints: number;
 };
 export type Verdict = 'correct' | 'half' | 'wrong' | 'none';
@@ -60,10 +72,17 @@ export type StudentGap =
   | { gap: string; kind: 'write' }
   | { gap: string; kind: 'choice'; options: { i: number; text: string }[] };
 export type StudentItem = { id: string; hint?: string; parts: (string | StudentGap)[] };
-export type StudentVariant = {
+export type StudentExercise = {
   id: string;
-  exercises: { id: string; title: string; instruction: string; items: StudentItem[] }[];
+  title: string;
+  instruction: string;
+  items: StudentItem[];
+  /** Банк слов (Tests 29): плитки в порядке ученика */
+  mode?: 'bank';
+  bank?: { id: string; text: string }[];
+  hasExtra?: boolean;
 };
+export type StudentVariant = { id: string; exercises: StudentExercise[] };
 
 type IdFactory = { next: (prefix: 'e' | 'i' | 'g') => string };
 
@@ -74,6 +93,7 @@ export const LIMITS = M.LIMITS as unknown as {
   gaps: number;
   minOptions: number;
   maxOptions: number;
+  bankDistractors: number;
   sentence: number;
   answer: number;
   hint: number;
@@ -115,8 +135,11 @@ export const copyVariant = M.copyVariant as unknown as (
 export const checkGap = C.checkGap as unknown as (
   gap: Gap,
   response: unknown,
-  lang: Lang
+  lang: Lang,
+  opts?: { bank?: boolean }
 ) => GapCheck;
+export const isBank = M.isBank as unknown as (exercise: Exercise | null | undefined) => boolean;
+export const bankWords = M.bankWords as unknown as (exercise: Exercise) => string[];
 export const scoreAnswers = C.scoreAnswers as unknown as (
   variant: Variant,
   answers: Record<string, unknown>,

@@ -8,6 +8,7 @@
  *   - umlaut (только немецкий, по умолчанию вкл.): ä/ö/ü можно писать как ae/oe/ue, ß как ss;
  *   - typoHalf (по умолчанию выкл.): одна буква отличается у ответа от MIN_TYPO_LEN букв — полбалла.
  *   Верны все answers и accepted (учитель «засчитал всем»).
+ * Банк слов (Tests 29): «пишет» в упражнении-банке проверяется так же, но без полбалла за опечатку.
  * «Выбор» — ответ ученика = исходный номер варианта (model.studentView): верен correct или номер
  *   из accepted.
  */
@@ -46,8 +47,9 @@ function isEmpty(response) {
   return response === null || response === undefined || String(response).trim() === '';
 }
 
-function checkWrite(gap, response, lang) {
+function checkWrite(gap, response, lang, bank) {
   const rules = gapRules(gap, lang);
+  if (bank) rules.typoHalf = false;
   const prep = (t) => {
     const c = clean(t, rules.caseSensitive);
     return rules.umlaut ? foldUmlauts(c) : c;
@@ -83,14 +85,15 @@ function checkChoice(gap, response) {
  * @param gap — пропуск из документа (с ответами)
  * @param response — текст («пишет») или исходный номер варианта («выбор»); пусто — нет ответа
  * @param lang — язык теста ('en' | 'de')
+ * @param opts.bank — пропуск в упражнении-банке (listGaps: bank): без полбалла за опечатку
  * @returns { verdict, accepted, points }
  */
-export function checkGap(gap, response, lang) {
+export function checkGap(gap, response, lang, opts = {}) {
   const res = isEmpty(response)
     ? { verdict: 'none', accepted: false }
     : gap.kind === 'choice'
       ? checkChoice(gap, response)
-      : checkWrite(gap, response, lang);
+      : checkWrite(gap, response, lang, !!opts.bank);
   return { ...res, points: POINTS[res.verdict] };
 }
 
@@ -106,8 +109,8 @@ export function scoreAnswers(variant, answers, lang) {
   const gaps = {};
   let points = 0;
   const all = listGaps(variant);
-  for (const { gap } of all) {
-    const res = checkGap(gap, given[gap.gap], lang);
+  for (const { gap, bank } of all) {
+    const res = checkGap(gap, given[gap.gap], lang, { bank });
     gaps[gap.gap] = res;
     points += res.points;
   }
