@@ -10,20 +10,30 @@ import { alpha, borderRadius, spacing, typography } from '@/constants';
 import { Text } from '@/components/common/Text';
 import {
   checkGap,
+  checkOrder,
   type Gap,
   type GapCheck,
   type Lang,
+  type OrderAnswer,
+  type OrderItem,
   type StudentGap,
+  type StudentOrderItem,
   type StudentVariant,
 } from './model';
 import { LETTERS } from './GapPanel';
 
-export type Answers = Record<string, string | number>;
+export type Answers = Record<string, string | number | OrderAnswer>;
+/** Предложения-сборки варианта с ответами (из документа) и «всё или ничего» упражнения */
+export type OrderRefs = Map<string, { item: OrderItem; strict: boolean }>;
+
+const isOrderView = (item: object): item is StudentOrderItem =>
+  (item as StudentOrderItem).kind === 'order';
 
 export function StudentPhone({
   title,
   view,
   gaps,
+  orders,
   lang,
   answers,
   checked,
@@ -33,10 +43,11 @@ export function StudentPhone({
   view: StudentVariant;
   /** Пропуски с ответами (из документа) — для проверки и показа верного */
   gaps: Map<string, Gap>;
+  orders?: OrderRefs;
   lang: Lang;
   answers: Answers;
   checked: boolean;
-  onAnswer: (gapId: string, value: string | number) => void;
+  onAnswer: (gapId: string, value: string | number | OrderAnswer) => void;
 }) {
   const colors = useThemeColors();
   let number = 0;
@@ -58,6 +69,25 @@ export function StudentPhone({
               ) : null}
             </View>
             {ex.items.map((item, ii) => {
+              if (isOrderView(item)) {
+                const ref = orders?.get(item.id);
+                const raw = answers[item.id];
+                const value = raw && typeof raw === 'object' ? raw.w : [];
+                return (
+                  <OrderPreview
+                    key={item.id}
+                    item={item}
+                    number={ii + 1}
+                    value={value}
+                    result={
+                      checked && ref
+                        ? checkOrder(ref.item, { w: value, done: true }, { strict: ref.strict })
+                        : null
+                    }
+                    onChange={(w) => onAnswer(item.id, { w, done: true })}
+                  />
+                );
+              }
               const choices = item.parts.filter(
                 (p): p is Extract<StudentGap, { kind: 'choice' }> =>
                   typeof p !== 'string' && p.kind === 'choice'
@@ -77,18 +107,19 @@ export function StudentPhone({
                       number += 1;
                       const gap = gaps.get(p.gap);
                       const result = checked && gap ? checkGap(gap, answers[p.gap], lang) : null;
+                      const typed = answers[p.gap];
                       return p.kind === 'write' ? (
                         <WriteBlank
                           key={p.gap}
                           number={number}
-                          value={String(answers[p.gap] ?? '')}
+                          value={typeof typed === 'object' ? '' : String(typed ?? '')}
                           result={result}
                           onChange={(v) => onAnswer(p.gap, v)}
                         />
                       ) : (
                         <ChoiceBlank
                           key={p.gap}
-                          picked={answers[p.gap]}
+                          picked={typeof typed === 'number' ? typed : undefined}
                           options={p.options}
                           result={result}
                         />
@@ -100,7 +131,9 @@ export function StudentPhone({
                     <ChoiceOptions
                       key={c.gap}
                       options={c.options}
-                      picked={answers[c.gap]}
+                      picked={
+                        typeof answers[c.gap] === 'number' ? (answers[c.gap] as number) : undefined
+                      }
                       disabled={checked}
                       onPick={(i) => onAnswer(c.gap, i)}
                     />
@@ -137,6 +170,106 @@ export function StudentPhone({
           </View>
         ))}
       </ScrollView>
+    </View>
+  );
+}
+
+/**
+ * «Собери предложение» в предпросмотре (Tests 32): перевод, места, плитки. Нажатие на плитку —
+ * на первое свободное место, на поставленное слово — обратно. Настоящий экран телефона — Tests 35.
+ */
+function OrderPreview({
+  item,
+  number,
+  value,
+  result,
+  onChange,
+}: {
+  item: StudentOrderItem;
+  number: number;
+  value: string[];
+  result: ReturnType<typeof checkOrder> | null;
+  onChange: (w: string[]) => void;
+}) {
+  const colors = useThemeColors();
+  // Какие плитки стоят: одинаковые слова — разные плитки, поэтому считаем по порядку
+  const used = new Set<string>();
+  for (const w of value) {
+    const tile = item.tiles.find((t) => t.text === w && !used.has(t.id));
+    if (tile) used.add(tile.id);
+  }
+  const line =
+    result?.verdict === 'correct'
+      ? colors.success
+      : result?.verdict === 'partial'
+        ? colors.warning
+        : result
+          ? colors.error
+          : colors.border;
+  return (
+    <View style={[styles.item, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <Text variant="body">
+        <Text color="secondary">{`${number}. `}</Text>
+        {item.prompt ?? 'Собери предложение'}
+      </Text>
+      <View style={[styles.slots, { borderColor: line }]}>
+        {Array.from({ length: item.slots }, (_, i) => {
+          const w = value[i];
+          return w ? (
+            <Pressable
+              key={i}
+              accessibilityRole="button"
+              accessibilityLabel={`Убрать «${w}»`}
+              disabled={!!result}
+              onPress={() => onChange(value.filter((_w, j) => j !== i))}
+              style={[
+                styles.tile,
+                {
+                  borderColor:
+                    result && result.order[i] !== w ? colors.error : alpha(colors.primary, 40),
+                  backgroundColor: alpha(colors.primary, 10),
+                },
+              ]}
+            >
+              <Text variant="bodySmall">{w}</Text>
+            </Pressable>
+          ) : (
+            <View key={i} style={[styles.slot, { borderColor: colors.border }]} />
+          );
+        })}
+      </View>
+      <View style={styles.options}>
+        {item.tiles.map((t) => {
+          const on = used.has(t.id);
+          return (
+            <Pressable
+              key={t.id}
+              accessibilityRole="button"
+              accessibilityLabel={t.text}
+              disabled={on || !!result || value.length >= item.slots}
+              onPress={() => onChange([...value, t.text])}
+              style={[
+                styles.tile,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface,
+                  opacity: on ? 0.35 : 1,
+                },
+              ]}
+            >
+              <Text variant="bodySmall">{t.text}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {result && result.verdict !== 'correct' ? (
+        <Text
+          variant="caption"
+          style={{ color: result.verdict === 'partial' ? colors.warningText : colors.errorText }}
+        >
+          {`${result.verdict === 'partial' ? `Частично, ${String(result.points).replace('.', ',')}. ` : ''}Верно: ${result.order.join(' ')}`}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -281,6 +414,27 @@ const styles = StyleSheet.create({
   screen: { padding: spacing.m, gap: spacing.l },
   item: { gap: spacing.xs, padding: spacing.s, borderRadius: borderRadius.m, borderWidth: 1 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  slots: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    paddingBottom: spacing.xs,
+    borderBottomWidth: 2,
+  },
+  slot: {
+    width: 56,
+    height: 32,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: borderRadius.s,
+  },
+  tile: {
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.s,
+    borderWidth: 1,
+    borderRadius: borderRadius.s,
+  },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

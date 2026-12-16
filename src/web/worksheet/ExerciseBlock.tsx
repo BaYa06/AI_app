@@ -13,11 +13,31 @@ import { alpha, borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { Chip } from '@/components/ui/Controls';
+import { Chip, Switch } from '@/components/ui/Controls';
 import { InlineInput, SentenceArea } from './inputs';
 import { SentenceText } from './SentenceText';
-import { itemToLine, placeKey, shortMessage, wrapSelection } from './editorLogic';
-import { LIMITS, type Exercise, type GapKind, type Item, type MarkupError } from './model';
+import { BankEditor, OrderEditor, OrderRow } from './OrderBlocks';
+import {
+  EXERCISE_TYPES,
+  exerciseType,
+  itemToLine,
+  placeKey,
+  shortMessage,
+  typeBlocked,
+  wrapSelection,
+  type ExercisePatch,
+  type ExerciseType,
+} from './editorLogic';
+import {
+  isOrderItem,
+  LIMITS,
+  type Exercise,
+  type GapKind,
+  type Item,
+  type Lang,
+  type MarkupError,
+  type OrderItem,
+} from './model';
 
 export type Editing = { exId: string; itemId: string | 'new' } | null;
 
@@ -30,6 +50,8 @@ export function ExerciseBlock({
   index,
   count,
   variantId,
+  lang,
+  newOrderId,
   selectedGap,
   editing,
   errorGaps,
@@ -37,7 +59,10 @@ export function ExerciseBlock({
   onSelectGap,
   onEdit,
   onCommit,
+  onSaveOrder,
   onChange,
+  onSetType,
+  onSetBank,
   onMove,
   onRemove,
   onMoveItem,
@@ -47,6 +72,9 @@ export function ExerciseBlock({
   index: number;
   count: number;
   variantId: string;
+  lang: Lang;
+  /** id для нового предложения-сборки (из фабрики документа) */
+  newOrderId: string;
   selectedGap: string | null;
   editing: Editing;
   errorGaps: Set<string>;
@@ -55,7 +83,11 @@ export function ExerciseBlock({
   onEdit: (e: Editing) => void;
   /** Разобрать текст предложения; ошибки разметки — оставить правку открытой */
   onCommit: (itemId: string | 'new', text: string) => MarkupError[];
-  onChange: (patch: Partial<Pick<Exercise, 'title' | 'instruction' | 'defaultKind'>>) => void;
+  /** Сохранить предложение-сборку из формы (новое — в конец) */
+  onSaveOrder: (itemId: string | 'new', item: OrderItem) => void;
+  onChange: (patch: ExercisePatch) => void;
+  onSetType: (type: ExerciseType) => void;
+  onSetBank: (words: string[]) => void;
   onMove: (delta: number) => void;
   onRemove: () => void;
   onMoveItem: (itemId: string, delta: number) => void;
@@ -64,7 +96,15 @@ export function ExerciseBlock({
   const colors = useThemeColors();
   const exErrors = errorPlaces.get(placeKey(variantId, index + 1)) ?? [];
   const kind = exercise.defaultKind ?? 'write';
+  const type = exerciseType(exercise);
+  const order = type === 'order';
   const adding = editing?.exId === exercise.id && editing.itemId === 'new';
+  const [typeNote, setTypeNote] = useState<string | null>(null);
+  const pickType = (t: ExerciseType) => {
+    const why = typeBlocked(exercise, t);
+    setTypeNote(why);
+    if (!why) onSetType(t);
+  };
 
   return (
     <Card style={{ gap: spacing.s }}>
@@ -115,19 +155,39 @@ export function ExerciseBlock({
       />
       <View style={styles.kindRow}>
         <Text variant="caption" color="secondary">
-          Новые пропуски:
+          Тип:
         </Text>
-        <Chip
-          label="пишет сам"
-          selected={kind === 'write'}
-          onPress={() => onChange({ defaultKind: 'write' })}
-        />
-        <Chip
-          label="выбор A–D"
-          selected={kind === 'choice'}
-          onPress={() => onChange({ defaultKind: 'choice' })}
-        />
+        {EXERCISE_TYPES.map((t) => (
+          <Chip
+            key={t.type}
+            label={t.label}
+            selected={type === t.type}
+            onPress={() => pickType(t.type)}
+          />
+        ))}
       </View>
+      {typeNote ? (
+        <Text variant="bodySmall" style={{ color: colors.warningText }} accessibilityRole="alert">
+          {typeNote}
+        </Text>
+      ) : null}
+      {type === 'bank' ? <BankEditor exercise={exercise} lang={lang} onChange={onSetBank} /> : null}
+      {order ? (
+        <View style={styles.switches}>
+          <SwitchRow
+            label="Всё или ничего"
+            caption="Без доли балла за слова на своих местах"
+            value={!!exercise.strict}
+            onChange={(v) => onChange({ strict: v || undefined })}
+          />
+          <SwitchRow
+            label="Скрыть перевод"
+            caption="Ученик собирает без подсказки на родном языке"
+            value={!!exercise.hideTranslation}
+            onChange={(v) => onChange({ hideTranslation: v || undefined })}
+          />
+        </View>
+      ) : null}
       {(adding ? [] : exErrors).map((m) => (
         <Text key={m} variant="bodySmall" style={{ color: colors.errorText }}>
           {shortMessage(m)}
@@ -138,6 +198,33 @@ export function ExerciseBlock({
         {exercise.items.map((item, i) => {
           const isEditing = editing?.exId === exercise.id && editing.itemId === item.id;
           const problems = errorPlaces.get(placeKey(variantId, index + 1, i + 1)) ?? [];
+          if (isOrderItem(item)) {
+            return isEditing ? (
+              <OrderEditor
+                key={item.id}
+                item={item}
+                id={item.id}
+                number={i + 1}
+                exercise={exercise}
+                lang={lang}
+                onSave={(next) => onSaveOrder(item.id, next)}
+                onCancel={() => onEdit(null)}
+              />
+            ) : (
+              <OrderRow
+                key={item.id}
+                item={item}
+                number={i + 1}
+                first={i === 0}
+                last={i === exercise.items.length - 1}
+                hideTranslation={!!exercise.hideTranslation}
+                problems={problems}
+                onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
+                onMove={(d) => onMoveItem(item.id, d)}
+                onRemove={() => onRemoveItem(item.id)}
+              />
+            );
+          }
           return isEditing ? (
             <SentenceEditor
               key={item.id}
@@ -166,7 +253,17 @@ export function ExerciseBlock({
         })}
       </View>
 
-      {adding ? (
+      {adding && order ? (
+        <OrderEditor
+          item={null}
+          id={newOrderId}
+          number={exercise.items.length + 1}
+          exercise={exercise}
+          lang={lang}
+          onSave={(next) => onSaveOrder('new', next)}
+          onCancel={() => onEdit(null)}
+        />
+      ) : adding ? (
         <SentenceEditor
           number={exercise.items.length + 1}
           initial=""
@@ -186,6 +283,30 @@ export function ExerciseBlock({
         </View>
       )}
     </Card>
+  );
+}
+
+function SwitchRow({
+  label,
+  caption,
+  value,
+  onChange,
+}: {
+  label: string;
+  caption: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <View style={styles.switchRow}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="body">{label}</Text>
+        <Text variant="caption" color="secondary">
+          {caption}
+        </Text>
+      </View>
+      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} />
+    </View>
   );
 }
 
@@ -417,6 +538,8 @@ function SentenceEditor({
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   kindRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+  switches: { gap: spacing.xs },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, maxWidth: 520 },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',

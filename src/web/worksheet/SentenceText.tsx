@@ -7,7 +7,7 @@ import React from 'react';
 import { useThemeColors } from '@/store';
 import { alpha, borderRadius } from '@/constants';
 import { Text } from '@/components/common/Text';
-import { isGap, type Gap, type Item } from './model';
+import { isGap, isOrderItem, type AnyItem, type Gap } from './model';
 
 export function gapLabel(gap: Gap): string {
   if (gap.kind === 'choice') {
@@ -25,7 +25,8 @@ export function SentenceText({
   onGapPress,
   errorGaps,
 }: {
-  item: Item;
+  /** Сборка (Tests 32) — перевод и слова по порядку одной строкой */
+  item: AnyItem;
   number?: number;
   selectedGap?: string | null;
   onGapPress?: (gapId: string) => void;
@@ -33,6 +34,22 @@ export function SentenceText({
   errorGaps?: Set<string>;
 }) {
   const colors = useThemeColors();
+  if (isOrderItem(item)) {
+    return (
+      <Text variant="body" style={{ lineHeight: 28 }}>
+        {number !== undefined ? (
+          <Text variant="body" color="secondary">{`${number}. `}</Text>
+        ) : null}
+        {item.prompt ? <Text color="secondary">{`${item.prompt} → `}</Text> : null}
+        <Text style={{ backgroundColor: alpha(colors.primary, 10), paddingHorizontal: 4 }}>
+          {item.words.join(' ')}
+        </Text>
+        {item.distractors?.length ? (
+          <Text color="secondary">{` + ${item.distractors.join(' / ')}`}</Text>
+        ) : null}
+      </Text>
+    );
+  }
   return (
     <Text variant="body" style={{ lineHeight: 28 }}>
       {number !== undefined ? <Text variant="body" color="secondary">{`${number}. `}</Text> : null}

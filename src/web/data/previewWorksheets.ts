@@ -17,6 +17,7 @@ import {
   type Content,
   type Gap,
   type Lang,
+  partsOf,
 } from '../worksheet/model';
 import type {
   AcceptPlan,
@@ -84,6 +85,19 @@ const PAST = `# Past Simple
 1. Yesterday I [went] to the cinema. (go)
 2. She [didn't call/did not call] me last night. (not call)
 3. We {bought|buyed|boughted} a new car.`;
+
+/** Банк слов и «Собери предложение» (Tests 32) — для шаблона без выдач */
+const NEW_MODES = `# Modalverben im Präsens
+> Вставь модальный глагол из банка.
++ musst / kannst / will
+1. Ich [kann] heute nicht kommen.
+2. Du [darfst] hier nicht rauchen.
+3. Wir [müssen] morgen früh aufstehen.
+
+# Собери предложение
+> Составь предложение из слов.
+1. Я могу хорошо плавать. = Ich kann gut schwimmen. + kannst
+2. Он умеет очень хорошо говорить по-немецки. = Er kann sehr gut Deutsch sprechen. | Er kann Deutsch sehr gut sprechen. + könnt / kannst`;
 
 type Stored = Worksheet & { courseTitle: string | null };
 type Issue = {
@@ -211,7 +225,7 @@ addWorksheet(
   emptyContent('de'),
   0
 );
-addWorksheet('ws5', null, null, 'Modalverben — шаблон', build('de', PERFEKT), 6, ['A2']);
+addWorksheet('ws5', null, null, 'Modalverben — шаблон', build('de', NEW_MODES), 6, ['A2']);
 
 function addIssue(
   ws: Stored,
@@ -427,7 +441,7 @@ export const PreviewWorksheets = {
     );
     const g = (n: number) =>
       parsed.exercises[0].items
-        .flatMap((i) => i.parts)
+        .flatMap((i) => partsOf(i))
         .filter((p): p is Gap => typeof p !== 'string')[n - 1].gap;
     const info = (
       n: number,

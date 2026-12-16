@@ -7,15 +7,21 @@
 import {
   copyVariant,
   isGap,
+  isOrderItem,
+  LIMITS,
   makeIdFactory,
   parseMarkup,
+  validate,
+  type AnyItem,
   type ChoiceGap,
   type Content,
   type Exercise,
   type Gap,
   type GapKind,
   type Item,
+  type Lang,
   type MarkupError,
+  type OrderItem,
   type ValidationError,
   type Variant,
   type WriteGap,
@@ -80,8 +86,13 @@ export function linesToItems(
   const parsed = parseMarkup(padChoices(lines), { ids: makeIdFactory(content) });
   const oldGaps = old ? old.parts.filter(isGap) : [];
   const items: Item[] = [];
+  const errors = [...parsed.errors];
   parsed.exercises.forEach((ex) =>
     ex.items.forEach((item) => {
+      if (isOrderItem(item)) {
+        errors.push({ line: 0, code: 'mixed', message: ORDER_IN_GAPS });
+        return;
+      }
       const first = items.length === 0;
       let n = 0;
       const parts = item.parts.map((p) => {
@@ -92,8 +103,11 @@ export function linesToItems(
       items.push({ ...item, id: first && old ? old.id : item.id, parts });
     })
   );
-  return { items, errors: parsed.errors };
+  return { items, errors };
 }
+
+const ORDER_IN_GAPS =
+  'Строка с «=» — это «Собери предложение». Добавь для неё отдельное упражнение этого типа.';
 
 // ---------- выделение → пропуск ----------
 
@@ -187,11 +201,15 @@ export function addExercise(
   };
 }
 
+export type ExercisePatch = Partial<
+  Pick<Exercise, 'title' | 'instruction' | 'defaultKind' | 'bank' | 'hideTranslation' | 'strict'>
+>;
+
 export function updateExercise(
   content: Content,
   variantId: string,
   exId: string,
-  patch: Partial<Pick<Exercise, 'title' | 'instruction' | 'defaultKind'>>
+  patch: ExercisePatch
 ): Content {
   return mapExercise(content, variantId, exId, (ex) => ({ ...ex, ...patch }));
 }
@@ -225,7 +243,7 @@ export function replaceItem(
   variantId: string,
   exId: string,
   itemId: string,
-  items: Item[]
+  items: AnyItem[]
 ): Content {
   return mapExercise(content, variantId, exId, (ex) => ({
     ...ex,
@@ -238,7 +256,7 @@ export function insertItems(
   content: Content,
   variantId: string,
   exId: string,
-  items: Item[],
+  items: AnyItem[],
   afterId?: string | null
 ): Content {
   return mapExercise(content, variantId, exId, (ex) => {
@@ -287,12 +305,16 @@ export function updateItemHint(content: Content, gapId: string, hint: string): C
   });
 }
 
+/** Правка предложений с пропусками; предложения-сборки не трогаем */
 function mapItems(content: Content, fn: (item: Item) => Item): Content {
   return {
     ...content,
     variants: content.variants.map((v) => ({
       ...v,
-      exercises: v.exercises.map((ex) => ({ ...ex, items: ex.items.map(fn) })),
+      exercises: v.exercises.map((ex) => ({
+        ...ex,
+        items: ex.items.map((it) => (isOrderItem(it) ? it : fn(it))),
+      })),
     })),
   };
 }
@@ -305,6 +327,7 @@ export function locateGap(
   for (const variant of content.variants) {
     for (const exercise of variant.exercises) {
       for (const item of exercise.items) {
+        if (isOrderItem(item)) continue;
         for (const p of item.parts) {
           if (isGap(p) && p.gap === gapId) return { variant, exercise, item, gap: p };
         }
@@ -455,4 +478,186 @@ export function distractorErrorText(serverError: string | undefined, status: num
   if (serverError === 'ai_timeout' || status === 504) return 'ИИ не ответил. Попробуй ещё раз.';
   if (status === 0) return 'Нет связи. Проверь интернет.';
   return 'Не получилось подобрать варианты. Впиши их сам или попробуй ещё раз.';
+}
+
+// ---------- тип упражнения (Tests 32) ----------
+
+/** Четыре типа упражнения в редакторе: пишет сам, банк слов, выбирает, собрать предложение */
+export type ExerciseType = 'write' | 'bank' | 'choice' | 'order';
+
+export const EXERCISE_TYPES: { type: ExerciseType; label: string }[] = [
+  { type: 'write', label: 'Пишет сам' },
+  { type: 'bank', label: 'Банк слов' },
+  { type: 'choice', label: 'Выбирает' },
+  { type: 'order', label: 'Собрать предложение' },
+];
+
+export function exerciseType(ex: Exercise): ExerciseType {
+  if (ex.mode === 'order') return 'order';
+  if (ex.mode === 'bank') return 'bank';
+  return ex.defaultKind === 'choice' ? 'choice' : 'write';
+}
+
+/**
+ * Можно ли сменить тип: пропуски и «Собери» друг в друга не превращаются — только в пустом
+ * упражнении. null — можно, иначе — почему нельзя.
+ */
+export function typeBlocked(ex: Exercise, to: ExerciseType): string | null {
+  const from = exerciseType(ex);
+  if (from === to || !ex.items.length) return null;
+  if (from === 'order' || to === 'order') {
+    return from === 'order'
+      ? 'Сначала удали предложения для сборки — пропуски в них не превращаются.'
+      : 'Сначала удали предложения с пропусками — или добавь «Собрать предложение» отдельным упражнением.';
+  }
+  return null;
+}
+
+/**
+ * Сменить тип упражнения. Пропуски внутри не переделываем: «выбирает» и «пишет сам» — вид новых
+ * пропусков (как раньше); банк — пропуски «пишет» заполняются плитками; лишние слова банка
+ * сохраняются, пока упражнение остаётся банком.
+ */
+export function setExerciseType(
+  content: Content,
+  variantId: string,
+  exId: string,
+  to: ExerciseType
+): Content {
+  return mapExercise(content, variantId, exId, (ex) => {
+    if (typeBlocked(ex, to)) return ex;
+    const { mode: _m, bank, hideTranslation: _h, strict: _s, ...rest } = ex;
+    if (to === 'order') {
+      return { ...rest, defaultKind: 'write', mode: 'order' };
+    }
+    if (to === 'bank') {
+      return { ...rest, defaultKind: 'write', mode: 'bank', bank: bank ?? { distractors: [] } };
+    }
+    return { ...rest, defaultKind: to };
+  });
+}
+
+/** Лишние слова банка: по одному, без пустых и повторов, не больше LIMITS.bankDistractors */
+export function setBankDistractors(
+  content: Content,
+  variantId: string,
+  exId: string,
+  words: string[]
+): Content {
+  const clean: string[] = [];
+  for (const w of words.map((x) => x.trim())) {
+    if (w && !clean.includes(w) && clean.length < LIMITS.bankDistractors) clean.push(w);
+  }
+  return updateExercise(content, variantId, exId, { bank: { distractors: clean } });
+}
+
+/** Для «Подобрать (ИИ)» банка: предложения с ответами в [скобках] и слова, что уже в банке */
+export function bankAiInput(ex: Exercise): { sentences: string[]; answers: string[] } {
+  const sentences: string[] = [];
+  const answers: string[] = [];
+  for (const item of ex.items) {
+    if (isOrderItem(item)) continue;
+    sentences.push(
+      item.parts
+        .map((p) =>
+          isGap(p) ? `[${p.kind === 'choice' ? p.options[p.correct] : p.answers[0]}]` : p
+        )
+        .join('')
+        .replace(/\s+/g, ' ')
+        .trim()
+    );
+    for (const p of item.parts) {
+      if (isGap(p) && p.kind === 'write' && p.answers[0]) answers.push(p.answers[0]);
+    }
+  }
+  return { sentences, answers };
+}
+
+/** Лишние слова от ИИ → в банк: добавляем к своим, сколько влезет */
+export function mergeBankWords(current: string[], picked: string[]): string[] {
+  const out = [...current];
+  for (const w of picked) {
+    if (out.length >= LIMITS.bankDistractors) break;
+    if (!out.includes(w)) out.push(w);
+  }
+  return out;
+}
+
+// ---------- «Собери предложение» (Tests 32) ----------
+
+/** Поля формы предложения-сборки (строками, как их набирает учитель) */
+export type OrderDraft = {
+  prompt: string;
+  sentence: string;
+  /** Другие верные порядки — по строке на порядок */
+  orders: string;
+  /** Лишние плитки через «/» */
+  distractors: string;
+  comment: string;
+};
+
+const splitWords = (t: string) => t.trim().split(/\s+/).filter(Boolean);
+const splitSlash = (t: string) =>
+  t
+    .split('/')
+    .map((w) => w.trim())
+    .filter(Boolean);
+
+export function orderDraft(item?: OrderItem | null): OrderDraft {
+  return {
+    prompt: item?.prompt ?? '',
+    sentence: (item?.words ?? []).join(' '),
+    orders: (item?.acceptOrders ?? []).map((o) => o.join(' ')).join('\n'),
+    distractors: (item?.distractors ?? []).join(' / '),
+    comment: item?.comment ?? '',
+  };
+}
+
+/** Форма → предложение-сборка. «Засчитано всем» (accepted) у правленого предложения сохраняем. */
+export function orderFromDraft(d: OrderDraft, id: string, old?: OrderItem | null): OrderItem {
+  const item: OrderItem = {
+    id,
+    kind: 'order',
+    prompt: d.prompt.trim(),
+    words: splitWords(d.sentence),
+  };
+  const orders = d.orders
+    .split(/\r?\n/)
+    .map(splitWords)
+    .filter((o) => o.length);
+  if (orders.length) item.acceptOrders = orders;
+  const extra = splitSlash(d.distractors);
+  if (extra.length) item.distractors = extra;
+  if (d.comment.trim()) item.comment = d.comment.trim();
+  if (old?.accepted?.length) item.accepted = old.accepted;
+  return item;
+}
+
+/**
+ * Ошибки одного предложения-сборки — теми же правилами, что при сохранении (validate),
+ * без адреса: «В допустимом порядке 1 другие слова …».
+ */
+export function orderErrors(item: OrderItem, ex: Exercise, lang: Lang): string[] {
+  const errors = validate({
+    v: 1,
+    lang,
+    variants: [{ id: 'A', exercises: [{ ...ex, title: ex.title || 'x', items: [item] }] }],
+  });
+  return errors.filter((e) => e.where.item === 1).map((e) => shortMessage(e.message));
+}
+
+/** Слова предложения для «Подобрать (ИИ)» лишних плиток */
+export function orderAiInput(d: OrderDraft): { sentences: string[]; answers: string[] } {
+  const words = splitWords(d.sentence);
+  return { sentences: [words.join(' ')], answers: words };
+}
+
+/** Лишние плитки от ИИ → в поле, сколько влезет (LIMITS.orderDistractors) */
+export function mergeOrderWords(field: string, picked: string[]): string {
+  const out = splitSlash(field);
+  for (const w of picked) {
+    if (out.length >= LIMITS.orderDistractors) break;
+    if (!out.includes(w)) out.push(w);
+  }
+  return out.join(' / ');
 }

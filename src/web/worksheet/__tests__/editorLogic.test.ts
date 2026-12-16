@@ -17,6 +17,9 @@ import {
   wrapSelection,
 } from '../editorLogic';
 
+/** Первое упражнение варианта A — предложения с пропусками (в этих тестах сборок нет) */
+const gapItems = (c: Content): Item[] => c.variants[0].exercises[0].items as Item[];
+
 function doc(markup: string): Content {
   const c = emptyContent('de');
   c.variants[0].exercises = parseMarkup(markup).exercises;
@@ -30,17 +33,17 @@ const SAMPLE = `# Perfekt
 describe('editor logic (Tests 10)', () => {
   it('строка разметки туда и обратно', () => {
     const c = doc(SAMPLE);
-    const [a, b] = c.variants[0].exercises[0].items;
+    const [a, b] = gapItems(c);
     expect(itemToLine(a)).toBe('Du [hast] zwei Jahre Englisch [gelernt]. (lernen)');
     expect(itemToLine(b)).toBe('Ich habe das Buch {gelesen|gelest|lesen}.');
   });
 
   it('правка предложения сохраняет id и правила пропусков', () => {
     const c = doc(SAMPLE);
-    const item = c.variants[0].exercises[0].items[0];
+    const item = gapItems(c)[0];
     const g1 = item.parts.find(isGap)!;
     const withRules = updateGap(c, g1.gap, (g) => ({ ...g, rules: { caseSensitive: true } }));
-    const old = withRules.variants[0].exercises[0].items[0];
+    const old = gapItems(withRules)[0];
     const out = linesToItems('Du [hast/hattest] drei Jahre [gelernt]. (lernen)', withRules, old);
     expect(out.errors).toEqual([]);
     expect(out.items).toHaveLength(1);
@@ -87,7 +90,7 @@ describe('editor logic (Tests 10)', () => {
 
   it('смена вида пропуска и удаление пропуска', () => {
     const c = doc(SAMPLE);
-    const g = c.variants[0].exercises[0].items[0].parts.find(isGap)!;
+    const g = gapItems(c)[0].parts.find(isGap)!;
     expect(setGapKind(g, 'choice')).toMatchObject({
       kind: 'choice',
       options: ['hast', ''],
@@ -96,7 +99,7 @@ describe('editor logic (Tests 10)', () => {
     const back = setGapKind(setGapKind(g, 'choice'), 'write');
     expect(back).toMatchObject({ kind: 'write', answers: ['hast'] });
     const removed = removeGap(c, g.gap);
-    expect(itemToLine(removed.variants[0].exercises[0].items[0])).toBe(
+    expect(itemToLine(gapItems(removed)[0])).toBe(
       'Du hast zwei Jahre Englisch [gelernt]. (lernen)'
     );
     expect(locateGap(removed, g.gap)).toBeNull();
@@ -105,11 +108,11 @@ describe('editor logic (Tests 10)', () => {
   it('подсказка, порядок, упражнение, варианты', () => {
     const c = doc(SAMPLE);
     const ex = c.variants[0].exercises[0];
-    const g = ex.items[0].parts.find(isGap)!;
-    expect(updateItemHint(c, g.gap, '').variants[0].exercises[0].items[0].hint).toBeUndefined();
-    expect(updateItemHint(c, g.gap, 'x').variants[0].exercises[0].items[0].hint).toBe('x');
+    const g = (ex.items as Item[])[0].parts.find(isGap)!;
+    expect(gapItems(updateItemHint(c, g.gap, ''))[0].hint).toBeUndefined();
+    expect(gapItems(updateItemHint(c, g.gap, 'x'))[0].hint).toBe('x');
     const moved = moveItem(c, 'A', ex.id, ex.items[1].id, -1);
-    expect(moved.variants[0].exercises[0].items[0].id).toBe(ex.items[1].id);
+    expect(gapItems(moved)[0].id).toBe(ex.items[1].id);
     expect(moveItem(c, 'A', ex.id, ex.items[0].id, -1)).toEqual(c);
     const added = addExercise(c, 'A');
     expect(added.content.variants[0].exercises[1]).toMatchObject({
@@ -125,7 +128,7 @@ describe('editor logic (Tests 10)', () => {
 
   it('индекс ошибок', () => {
     const c = doc(SAMPLE);
-    const g = c.variants[0].exercises[0].items[1].parts.find(isGap)!;
+    const g = gapItems(c)[1].parts.find(isGap)!;
     const broken = updateGap(c, g.gap, (x) => ({ ...x, options: ['a', 'a'] }) as typeof x);
     const idx = errorIndex(validate(broken));
     expect(idx.gaps.has(g.gap)).toBe(true);

@@ -11,15 +11,16 @@ import { Text } from '@/components/common/Text';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Controls';
-import { pluralize } from '@/utils';
 import { useQuery, navigate } from '../router';
 import { WorksheetData } from '../data/worksheet';
 import { useLoad } from '../useLoad';
 import { ErrorPage, LoadingPage } from '../ui/states';
 import { PageHeader, StatTile } from '../ui/kit';
-import { StudentPhone, type Answers } from '../worksheet/StudentPhone';
+import { StudentPhone, type Answers, type OrderRefs } from '../worksheet/StudentPhone';
 import {
   listGaps,
+  listUnits,
+  questionsText,
   recommendedMinutes,
   scoreAnswers,
   studentView,
@@ -42,12 +43,22 @@ export function WorksheetPreviewPage({ worksheetId }: { worksheetId: string }) {
     for (const g of listGaps(variant)) m.set(g.gap.gap, g.gap);
     return m;
   }, [variant]);
+  const orders = useMemo(() => {
+    const m: OrderRefs = new Map();
+    for (const u of listUnits(variant)) {
+      if (u.order) m.set(u.id, { item: u.order, strict: !!u.ex.strict });
+    }
+    return m;
+  }, [variant]);
 
   if (ws.error && !ws.data) return <ErrorPage error={ws.error} onRetry={ws.reload} />;
   if (!ws.data || !content || !variant || !view) return <LoadingPage />;
 
-  const total = gaps.size;
-  const filled = [...gaps.keys()].filter((id) => String(answers[id] ?? '').trim() !== '').length;
+  const total = gaps.size + orders.size;
+  const filled = [...gaps.keys(), ...orders.keys()].filter((id) => {
+    const a = answers[id];
+    return a && typeof a === 'object' ? a.w.length > 0 : String(a ?? '').trim() !== '';
+  }).length;
   const score = checked ? scoreAnswers(variant, answers, content.lang) : null;
   const reset = () => {
     setAnswers({});
@@ -66,6 +77,7 @@ export function WorksheetPreviewPage({ worksheetId }: { worksheetId: string }) {
           title={ws.data.title}
           view={view}
           gaps={gaps}
+          orders={orders}
           lang={content.lang}
           answers={answers}
           checked={checked}
@@ -93,7 +105,7 @@ export function WorksheetPreviewPage({ worksheetId }: { worksheetId: string }) {
               проверка самого теста.
             </Text>
             <Text variant="body" color="secondary">
-              {`${total} ${pluralize(total, 'пропуск', 'пропуска', 'пропусков')} · советуем ${recommendedMinutes(variant)} мин`}
+              {`${questionsText(gaps.size, orders.size)} · советуем ${recommendedMinutes(variant)} мин`}
             </Text>
             <Text variant="body" color="secondary">{`Заполнено ${filled} из ${total}`}</Text>
             <View style={styles.buttons}>

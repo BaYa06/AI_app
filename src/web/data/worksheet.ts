@@ -70,6 +70,8 @@ export type WorksheetSummary = {
   gaps: number;
   write: number;
   choice: number;
+  /** Предложений «Собери» (Tests 30); в старых сводках поля нет */
+  order?: number;
 };
 
 /** Одна выдача теста (homework kind = 'worksheet') */
@@ -341,6 +343,27 @@ export const WorksheetData = {
   }): Promise<string[]> {
     const fake = preview();
     if (fake) return fake.distractors(input.answer);
+    const data = await callAi<{ options?: string[] }>('worksheet-distractors', input);
+    return data.options ?? [];
+  },
+
+  /**
+   * «Подобрать (ИИ)» лишних слов (Tests 32): target 'bank' — до 4 для банка упражнения
+   * (sentences — предложения с ответами в [скобках]), 'order' — до 2 плиток к сборке.
+   */
+  async bankWords(input: {
+    lang: Lang;
+    target: 'bank' | 'order';
+    sentences: string[];
+    answers: string[];
+    existing: string[];
+  }): Promise<string[]> {
+    const fake = preview();
+    if (fake) {
+      const base = input.answers.find((a) => a.length > 2) ?? 'haben';
+      const all = await fake.distractors(base);
+      return all.slice(0, input.target === 'order' ? 2 : 4);
+    }
     const data = await callAi<{ options?: string[] }>('worksheet-distractors', input);
     return data.options ?? [];
   },

@@ -43,18 +43,23 @@ import {
   removeItem,
   removeVariant,
   replaceItem,
+  setBankDistractors,
+  setExerciseType,
   updateExercise,
   updateGap,
   updateItemHint,
 } from '../worksheet/editorLogic';
 import {
   LIMITS,
+  isOrderItem,
   listGaps,
   makeIdFactory,
   nextVariantId,
   parseMarkup,
   recommendedMinutes,
+  questionsText,
   stats,
+  unitsOf,
   type Content,
   type MarkupError,
   type ValidationError,
@@ -126,9 +131,13 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
     return () => window.removeEventListener('keydown', onKey);
   }, [draft]);
 
+  // id для нового предложения-сборки: свободный в документе (Tests 32)
+  const newItemId = useMemo(() => makeIdFactory(content).next('i'), [content]);
+
   const commitItem = (exId: string, itemId: string | 'new', text: string): MarkupError[] => {
     const ex = variant.exercises.find((e) => e.id === exId);
-    const old = itemId === 'new' ? undefined : ex?.items.find((it) => it.id === itemId);
+    const current = itemId === 'new' ? undefined : ex?.items.find((it) => it.id === itemId);
+    const old = current && !isOrderItem(current) ? current : undefined;
     const out = linesToItems(text, content, old);
     if (out.errors.length) return out.errors;
     if (!out.items.length) {
@@ -196,7 +205,7 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
             <Text variant="caption" color="secondary" accessibilityLiveRegion="polite">
               {[
                 LANG_LABEL[content.lang],
-                `${s.gaps} ${pluralize(s.gaps, 'пропуск', 'пропуска', 'пропусков')}`,
+                questionsText(s.gaps, s.order),
                 SAVE_TEXT[draft.state],
               ].join(' · ')}
             </Text>
@@ -275,10 +284,7 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
           <View style={{ height: spacing.m }} />
           <SectionLabel>Упражнения</SectionLabel>
           {variant.exercises.map((ex, i) => {
-            const n = ex.items.reduce(
-              (acc, it) => acc + it.parts.filter((p) => typeof p !== 'string').length,
-              0
-            );
+            const n = ex.items.reduce((acc, it) => acc + unitsOf(it), 0);
             const bad = draft.errors.some(
               (e) => e.where.variant === variant.id && e.where.exercise === i + 1
             );
@@ -360,8 +366,22 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
                 setEditing(null);
               }}
               onEdit={setEditing}
+              lang={content.lang}
+              newOrderId={newItemId}
               onCommit={(itemId, text) => commitItem(ex.id, itemId, text)}
+              onSaveOrder={(itemId, item) => {
+                setContent((c) =>
+                  itemId === 'new'
+                    ? insertItems(c, variant.id, ex.id, [item])
+                    : replaceItem(c, variant.id, ex.id, itemId, [item])
+                );
+                setEditing(null);
+              }}
               onChange={(patch) => setContent((c) => updateExercise(c, variant.id, ex.id, patch))}
+              onSetType={(t) => setContent((c) => setExerciseType(c, variant.id, ex.id, t))}
+              onSetBank={(words) =>
+                setContent((c) => setBankDistractors(c, variant.id, ex.id, words))
+              }
               onMove={(d) => setContent((c) => moveExercise(c, variant.id, ex.id, d))}
               onRemove={() =>
                 ex.items.length === 0
@@ -486,7 +506,7 @@ function Summary({
   const colors = useThemeColors();
   const variant = content.variants.find((v) => v.id === variantId)!;
   const s = stats(variant);
-  const uneven = new Set(allStats.map((x) => x.gaps)).size > 1;
+  const uneven = new Set(allStats.map((x) => x.maxPoints)).size > 1;
   return (
     <View style={{ gap: spacing.m }}>
       <Card style={{ gap: spacing.s }}>
@@ -496,25 +516,33 @@ function Summary({
             s.items
           } ${pluralize(s.items, 'предложение', 'предложения', 'предложений')}`}
         </Text>
-        <Text variant="body" color="secondary">
-          {`${s.gaps} ${pluralize(s.gaps, 'пропуск', 'пропуска', 'пропусков')}: пишет — ${
-            s.write
-          }, выбор — ${s.choice}`}
-        </Text>
-        {s.gaps > 0 ? (
+        {s.gaps > 0 || !s.order ? (
+          <Text variant="body" color="secondary">
+            {`${s.gaps} ${pluralize(s.gaps, 'пропуск', 'пропуска', 'пропусков')}: пишет — ${
+              s.write - s.bank
+            }${s.bank ? `, из банка — ${s.bank}` : ''}, выбор — ${s.choice}`}
+          </Text>
+        ) : null}
+        {s.order > 0 ? (
+          <Text variant="body" color="secondary">
+            {`Собрать предложение — ${s.order} (по баллу за каждое)`}
+          </Text>
+        ) : null}
+        {s.maxPoints > 0 ? (
           <Text variant="body" color="secondary">
             {`Советуем дать ${recommendedMinutes(variant)} мин`}
           </Text>
         ) : null}
         {uneven ? (
           <Text variant="bodySmall" style={{ color: colors.warningText }}>
-            {`В вариантах разное число пропусков: ${allStats
-              .map((x) => `${x.id} — ${x.gaps}`)
+            {`В вариантах разное число вопросов: ${allStats
+              .map((x) => `${x.id} — ${x.maxPoints}`)
               .join(', ')}. Баллы считаются в процентах, но лучше уравнять.`}
           </Text>
         ) : null}
         <Text variant="caption" color="secondary">
-          Нажми на пропуск, чтобы настроить ответы и проверку.
+          Нажми на пропуск, чтобы настроить ответы и проверку; на предложение для сборки — чтобы
+          изменить его.
         </Text>
       </Card>
 
@@ -620,10 +648,10 @@ function PasteDialog({
   const [text, setText] = useState('');
   const parsed = useMemo(() => parseMarkup(text, { ids: makeIdFactory(content) }), [text, content]);
   const gaps = parsed.exercises.reduce(
-    (n, ex) =>
-      n + ex.items.reduce((m, it) => m + it.parts.filter((p) => typeof p !== 'string').length, 0),
+    (n, ex) => n + ex.items.reduce((m, it) => m + unitsOf(it), 0),
     0
   );
+  const hasOrder = parsed.exercises.some((ex) => ex.items.some(isOrderItem));
   return (
     <Dialog
       visible={visible}
@@ -635,7 +663,11 @@ function PasteDialog({
           <Button
             title={
               gaps
-                ? `Добавить ${gaps} ${pluralize(gaps, 'пропуск', 'пропуска', 'пропусков')}`
+                ? `Добавить ${gaps} ${
+                    hasOrder
+                      ? pluralize(gaps, 'вопрос', 'вопроса', 'вопросов')
+                      : pluralize(gaps, 'пропуск', 'пропуска', 'пропусков')
+                  }`
                 : 'Добавить'
             }
             disabled={gaps === 0}

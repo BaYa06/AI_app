@@ -26,7 +26,7 @@ import { useSingleFlight } from '../ui/useSingleFlight';
 import { Avatar, PageHeader, SectionLabel } from '../ui/kit';
 import { Banner, ErrorPage, LoadingPage } from '../ui/states';
 import { DueInput } from '../courses/DueInput';
-import { TIME_PRESETS, recommendedMinutes, validate } from '../worksheet/model';
+import { TIME_PRESETS, needsNewApp, recommendedMinutes, validate } from '../worksheet/model';
 import { addVariant } from '../worksheet/editorLogic';
 import {
   REVEAL_OPTIONS,
@@ -206,7 +206,13 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
       />
       <View style={styles.layout}>
         <View style={styles.main}>
-          <Banner text="Тест увидят ученики с последней версией Flashly — им придёт уведомление." />
+          <Banner
+            text={
+              needsNewApp(content)
+                ? 'В тесте есть банк слов или «Собрать предложение»: его увидят только ученики с новой версией Flashly, где эти задания уже есть. Со старой версией теста в списке не будет — попроси учеников обновить приложение.'
+                : 'Тест увидят ученики с последней версией Flashly — им придёт уведомление.'
+            }
+          />
 
           <View style={{ gap: spacing.s }}>
             <SectionLabel>Группы</SectionLabel>

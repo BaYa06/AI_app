@@ -35,6 +35,11 @@
  *   1. Du [hast] zwei Jahre Englisch [gelernt]. (lernen)
  *   [a/b] — пишет сам, несколько верных; {верный|неверный|…} — выбор, первый верный;
  *   (…) в самом конце строки — подсказка; номер в начале строки убирается.
+ *   + habt / gehören — лишние слова: упражнение становится банком слов (Tests 32);
+ *   Вчера я позвонил друзьям. = Gestern habe ich Freunde angerufen. | Ich habe gestern Freunde
+ *     angerufen. + habt / hast — «Собери предложение»: перевод = верный порядок | другой верный
+ *     порядок … + лишние плитки; без перевода — строка начинается с «=». В одном упражнении либо
+ *     пропуски, либо сборка. Комментарий, «всё или ничего» и «скрыть перевод» — только в редакторе.
  */
 
 import { makeRng, shuffleWith } from '../_exam/rng.js';
@@ -220,6 +225,9 @@ function lineError(line, code, message) {
   return { line, code, message: `Строка ${line}: ${message}` };
 }
 
+const MIXED = (line) =>
+  lineError(line, 'mixed', 'в одном упражнении — либо пропуски, либо «Собери»; начни новое с «#»');
+
 /**
  * Разбирает одну строку-предложение. Возвращает { parts, hint } или { error }.
  * ids — фабрика id для пропусков.
@@ -284,6 +292,47 @@ function parseSentence(raw, lineNo, ids) {
   return { parts, hint };
 }
 
+/** «habt / gehören» → ['habt', 'gehören'] */
+function splitSlash(text) {
+  return String(text)
+    .split('/')
+    .map((w) => w.trim())
+    .filter(Boolean);
+}
+
+const splitWords = (text) => String(text).trim().split(/\s+/).filter(Boolean);
+
+/** Строка «Собери»: нет скобок пропусков, есть «=» */
+function isOrderLine(line) {
+  return !/[[\]{}]/.test(line) && line.replace(NUMBER_RE, '').includes('=');
+}
+
+/**
+ * «перевод = слова | другой порядок + лишнее / лишнее» → предложение-сборка или { error }.
+ * Проверки слов и порядков — в validate (там же тексты ошибок для редактора).
+ */
+function parseOrderLine(raw, lineNo, ids) {
+  const text = raw.replace(NUMBER_RE, '');
+  const eq = text.indexOf('=');
+  const prompt = text.slice(0, eq).trim();
+  let rest = text.slice(eq + 1);
+  let distractors = [];
+  const plus = rest.search(/\s\+\s|\s\+$/);
+  if (plus !== -1) {
+    distractors = splitSlash(rest.slice(plus).trim().slice(1));
+    rest = rest.slice(0, plus);
+  }
+  const [main, ...alts] = rest.split('|').map(splitWords);
+  if (!main || main.length < 2) {
+    return { error: lineError(lineNo, 'few_words', 'в предложении для сборки меньше двух слов') };
+  }
+  const item = { id: ids.next('i'), kind: 'order', prompt, words: main };
+  const acceptOrders = alts.filter((a) => a.length);
+  if (acceptOrders.length) item.acceptOrders = acceptOrders;
+  if (distractors.length) item.distractors = distractors;
+  return { item };
+}
+
 /**
  * Текст в разметке → упражнения одного варианта.
  * @param text — разметка (см. шапку файла)
@@ -323,9 +372,40 @@ export function parseMarkup(text, opts = {}) {
         current.instruction = current.instruction ? `${current.instruction} ${instr}` : instr;
         return;
       }
+      if (line.startsWith('+')) {
+        if (!current) startExercise('');
+        if (isOrder(current)) {
+          errors.push(
+            lineError(lineNo, 'bank_in_order', 'у «Собери» лишние слова — в строке после «+»')
+          );
+          return;
+        }
+        current.mode = 'bank';
+        current.bank = { distractors: splitSlash(line.slice(1)) };
+        return;
+      }
+      if (isOrderLine(line)) {
+        if (current?.items.some((it) => !isOrderItem(it)) || isBank(current)) {
+          errors.push(MIXED(lineNo));
+          return;
+        }
+        const res = parseOrderLine(line, lineNo, ids);
+        if (res.error) {
+          errors.push(res.error);
+          return;
+        }
+        if (!current) startExercise('');
+        current.mode = 'order';
+        current.items.push(res.item);
+        return;
+      }
       const res = parseSentence(line, lineNo, ids);
       if (res.error) {
         errors.push(res.error);
+        return;
+      }
+      if (isOrder(current)) {
+        errors.push(MIXED(lineNo));
         return;
       }
       if (!current) startExercise('');
@@ -335,7 +415,11 @@ export function parseMarkup(text, opts = {}) {
     });
 
   for (const ex of exercises) {
-    const gaps = ex.items.flatMap((it) => it.parts.filter(isGap));
+    // Все строки «Собери» без перевода («= …») — значит, перевод не показываем
+    if (isOrder(ex) && ex.items.length && ex.items.every((it) => !it.prompt)) {
+      ex.hideTranslation = true;
+    }
+    const gaps = ex.items.flatMap((it) => (it.parts || []).filter(isGap));
     if (gaps.length && gaps.every((g) => g.kind === 'choice')) ex.defaultKind = 'choice';
   }
   return { exercises: exercises.filter((ex) => ex.items.length || ex.instruction), errors };
@@ -352,6 +436,14 @@ function gapToMarkup(gap) {
   return `[${(gap.answers || []).join('/')}]`;
 }
 
+/** Предложение-сборка строкой разметки: «перевод = слова | порядок + лишнее / лишнее» */
+export function orderToMarkup(item) {
+  const head = item.prompt ? `${item.prompt} = ` : '= ';
+  const orders = [item.words, ...(item.acceptOrders || [])].map((o) => (o || []).join(' '));
+  const extra = item.distractors?.length ? ` + ${item.distractors.join(' / ')}` : '';
+  return `${head}${orders.join(' | ')}${extra}`;
+}
+
 /**
  * Упражнения → разметка (для «Вставить текст» с уже набранным и для копирования).
  * Правила проверки и принятые ответы в разметку не попадают — только текст.
@@ -361,7 +453,12 @@ export function toMarkup(exercises) {
     .map((ex) => {
       const lines = [`# ${ex.title}`];
       if (ex.instruction) lines.push(`> ${ex.instruction}`);
+      if (isBank(ex)) lines.push(`+ ${(ex.bank?.distractors || []).join(' / ')}`.trimEnd());
       for (const item of ex.items || []) {
+        if (isOrderItem(item)) {
+          lines.push(orderToMarkup(item));
+          continue;
+        }
         const body = item.parts.map((p) => (isGap(p) ? gapToMarkup(p) : p)).join('');
         lines.push(item.hint ? `${body} (${item.hint})` : body);
       }

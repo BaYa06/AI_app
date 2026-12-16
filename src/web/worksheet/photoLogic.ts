@@ -4,7 +4,7 @@
  * Учитель выбирает, откуда ответы, и решает спорные места; отсюда собираются упражнения для
  * worksheet-create. Чистые функции — проверяются тестами.
  */
-import type { Exercise, Gap } from './model';
+import { isOrderItem, partsOf, type Exercise, type Gap } from './model';
 
 export type ReviewReason = 'illegible' | 'crossed' | 'differs' | 'no_answer' | 'unsure';
 
@@ -94,14 +94,18 @@ export function buildExercises(
   const info = new Map(result.gaps.map((g) => [g.gap, g]));
   return result.exercises.map((ex) => ({
     ...ex,
-    items: ex.items.map((item) => ({
-      ...item,
-      parts: item.parts.map((p) =>
-        typeof p === 'string'
-          ? p
-          : decided(sourceAnswer(p, info.get(p.gap), source), decisions[p.gap])
-      ),
-    })),
+    items: ex.items.map((item) =>
+      isOrderItem(item)
+        ? item
+        : {
+            ...item,
+            parts: item.parts.map((p) =>
+              typeof p === 'string'
+                ? p
+                : decided(sourceAnswer(p, info.get(p.gap), source), decisions[p.gap])
+            ),
+          }
+    ),
   }));
 }
 
@@ -144,7 +148,7 @@ export function reasonText(g: ExtractGap): string {
 export function currentAnswer(exercises: Exercise[], gapId: string): string {
   for (const ex of exercises) {
     for (const item of ex.items) {
-      for (const p of item.parts) {
+      for (const p of partsOf(item)) {
         if (typeof p === 'string' || p.gap !== gapId) continue;
         return p.kind === 'choice' ? (p.options[p.correct] ?? '') : p.answers.join(' / ');
       }

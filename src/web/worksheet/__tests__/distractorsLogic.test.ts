@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { parseMarkup, type ChoiceGap } from '../model';
+import { parseMarkup, type ChoiceGap, type Item } from '../model';
 import { distractorErrorText, mergeDistractors, sentenceForAi } from '../editorLogic';
 
 const choice = (options: string[], correct = 0): ChoiceGap => ({
@@ -13,7 +13,7 @@ const choice = (options: string[], correct = 0): ChoiceGap => ({
 describe('«Подобрать неверные (ИИ)» (Tests 22)', () => {
   it('предложение для ИИ: свой пропуск — ___, остальные — верные ответы', () => {
     const { exercises } = parseMarkup('Ich [habe] das Buch {gelesen|lesen}. (lesen)');
-    const item = exercises[0].items[0];
+    const item = exercises[0].items[0] as Item;
     const target = item.parts.find((p) => typeof p !== 'string' && p.kind === 'choice');
     expect(sentenceForAi(item, (target as ChoiceGap).gap)).toBe('Ich habe das Buch ___.');
   });

@@ -18,7 +18,7 @@ import { hasAiConsent, setAiConsent } from '@/services/aiConsent';
 import { AiConsentDialog } from '../exam/AiConsentDialog';
 import { WebApiError } from '../api';
 import { WorksheetData } from '../data/worksheet';
-import type { Exercise, Lang } from './model';
+import { partsOf, type Exercise, type Lang } from './model';
 import {
   PHOTO_LIMITS,
   currentAnswer,
@@ -376,7 +376,7 @@ function places(n: number): string {
 function choiceOptions(exercises: Exercise[], gapId: string): string[] | null {
   for (const ex of exercises) {
     for (const item of ex.items) {
-      for (const p of item.parts) {
+      for (const p of partsOf(item)) {
         if (typeof p !== 'string' && p.gap === gapId) return p.kind === 'choice' ? p.options : null;
       }
     }

@@ -3,6 +3,7 @@
  * Правила одни с сервером: берём чистые модули api/_worksheet/* как есть и даём им типы.
  * Сервер проверяет документ ещё раз при сохранении и выдаче — веб только показывает то же заранее.
  */
+import { pluralize } from '@/utils';
 import * as M from '../../../api/_worksheet/model.js';
 import * as C from '../../../api/_worksheet/check.js';
 import * as S from '../../../api/_worksheet/settings.js';
@@ -29,10 +30,7 @@ export type ChoiceGap = {
 export type Gap = WriteGap | ChoiceGap;
 export type Part = string | Gap;
 export type Item = { id: string; hint?: string; parts: Part[] };
-/**
- * «Собери предложение» (Tests 30): слова по местам, допустимые порядки, лишние плитки.
- * Живёт только в упражнении mode 'order'; в items редактора попадёт с этапом 31.
- */
+/** «Собери предложение» (Tests 30): слова по местам, допустимые порядки, лишние плитки */
 export type OrderItem = {
   id: string;
   kind: 'order';
@@ -44,6 +42,22 @@ export type OrderItem = {
   /** «Засчитать всем» — порядки, принятые учителем */
   accepted?: string[][];
 };
+export type AnyItem = Item | OrderItem;
+export const isOrderItem = (item: AnyItem): item is OrderItem =>
+  (item as OrderItem).kind === 'order';
+/** «3 пропуска» или, если есть сборка, «5 вопросов» (пропуски + предложения) */
+export function questionsText(gaps: number, order = 0): string {
+  const n = gaps + order;
+  return order
+    ? `${n} ${pluralize(n, 'вопрос', 'вопроса', 'вопросов')}`
+    : `${n} ${pluralize(n, 'пропуск', 'пропуска', 'пропусков')}`;
+}
+
+/** Части предложения с пропусками; у сборки — пусто */
+export const partsOf = (item: AnyItem): Part[] => (isOrderItem(item) ? [] : item.parts);
+/** Вопросов в предложении: пропусков в нём или 1 у сборки */
+export const unitsOf = (item: AnyItem): number =>
+  isOrderItem(item) ? 1 : item.parts.filter((p) => typeof p !== 'string').length;
 export type Exercise = {
   id: string;
   title: string;
@@ -56,7 +70,8 @@ export type Exercise = {
   hideTranslation?: boolean;
   /** «Собери»: всё или ничего, без доли балла */
   strict?: boolean;
-  items: Item[];
+  /** Пропуски или (в mode 'order') предложения-сборки */
+  items: AnyItem[];
 };
 export type Variant = { id: string; exercises: Exercise[] };
 export type Content = { v: 1; lang: Lang; variants: Variant[] };
@@ -115,7 +130,7 @@ export type StudentExercise = {
   id: string;
   title: string;
   instruction: string;
-  items: StudentItem[];
+  items: (StudentItem | StudentOrderItem)[];
   /** Банк слов (Tests 29): плитки в порядке ученика; 'order' — «Собери» (Tests 30) */
   mode?: 'bank' | 'order';
   bank?: { id: string; text: string }[];
@@ -182,6 +197,30 @@ export const checkGap = C.checkGap as unknown as (
   lang: Lang,
   opts?: { bank?: boolean }
 ) => GapCheck;
+export const checkOrder = C.checkOrder as unknown as (
+  item: OrderItem,
+  response: unknown,
+  opts?: { strict?: boolean }
+) => OrderCheck;
+/** Единица проверки (Tests 31): пропуск или предложение-сборка, номера сквозные */
+export type UnitRef = {
+  id: string;
+  kind: GapKind | 'order';
+  number: number;
+  exercise: number;
+  item: number;
+  gap?: Gap;
+  bank?: boolean;
+  order?: OrderItem;
+  ex: Exercise;
+};
+export const listUnits = M.listUnits as unknown as (
+  variant: Variant | null | undefined
+) => UnitRef[];
+export const needsNewApp = M.needsNewApp as unknown as (
+  content: Content | null | undefined
+) => boolean;
+export const orderToMarkup = M.orderToMarkup as unknown as (item: OrderItem) => string;
 export const isBank = M.isBank as unknown as (exercise: Exercise | null | undefined) => boolean;
 export const bankWords = M.bankWords as unknown as (exercise: Exercise) => string[];
 export const scoreAnswers = C.scoreAnswers as unknown as (

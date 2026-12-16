@@ -17,6 +17,10 @@ const ROWS: [string, string][] = [
   ['[hat/hatte]', 'несколько верных ответов'],
   ['{gelesen|gelest|lesen}', 'выбор: первый вариант верный, ученик увидит их вперемешку'],
   ['(lernen)', 'в конце строки — подсказка ученику'],
+  ['+ habt / gehören', 'лишние слова — упражнение становится банком слов'],
+  ['Перевод = Ich bin hier.', '«Собрать предложение»: перевод, затем слова по порядку'],
+  ['… | Hier bin ich.', 'ещё один верный порядок тех же слов'],
+  ['… + bist / ist', 'лишние слова к этому предложению'],
   ['# Название', 'новое упражнение'],
   ['> Текст', 'задание к упражнению'],
 ];
@@ -45,5 +49,5 @@ export function MarkupHelp() {
 const styles = StyleSheet.create({
   box: { gap: spacing.xs, padding: spacing.s, borderRadius: borderRadius.m },
   row: { flexDirection: 'row', gap: spacing.s, alignItems: 'baseline' },
-  code: { width: 200, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+  code: { width: 220, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
 });

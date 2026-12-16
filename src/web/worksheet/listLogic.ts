@@ -5,6 +5,7 @@
 import { pluralize } from '@/utils';
 import type { WorksheetIssue, WorksheetRow, WorksheetSummary } from '../data/worksheet';
 import { shortDate } from '../exam/listLogic';
+import { questionsText } from './model';
 
 export type RowStatus = 'draft' | 'live' | 'running' | 'overdue' | 'closed';
 export type StatusFilter = 'all' | 'draft' | 'issued';
@@ -43,11 +44,11 @@ export const LANG_LABEL: Record<string, string> = { en: 'английский', 
 
 /** «64 пропуска, 12 с выбором · варианты A и B · немецкий» */
 export function summaryText(summary: WorksheetSummary | null): string {
-  if (!summary || summary.gaps === 0) {
+  if (!summary || summary.gaps + (summary.order ?? 0) === 0) {
     return summary?.lang ? `пока пусто · ${LANG_LABEL[summary.lang] ?? ''}` : 'пока пусто';
   }
   const parts = [
-    `${summary.gaps} ${pluralize(summary.gaps, 'пропуск', 'пропуска', 'пропусков')}` +
+    questionsText(summary.gaps, summary.order ?? 0) +
       (summary.choice > 0 && summary.write > 0 ? `, ${summary.choice} с выбором` : '') +
       (summary.choice > 0 && summary.write === 0 ? ', все с выбором' : ''),
     summary.variants > 1

@@ -28,7 +28,12 @@ jest.mock('../_ai/gemini.js', () => ({
   sendAiError: (res) => res.status(429).json({ error: 'ai_busy' }),
 }));
 
-import { buildPrompt, pickDistractors } from '../_worksheet/distractors.js';
+import {
+  buildBankPrompt,
+  buildPrompt,
+  pickBankWords,
+  pickDistractors,
+} from '../_worksheet/distractors.js';
 import handler, { readBody } from '../_ai/worksheet-distractors.js';
 
 describe('pickDistractors', () => {
@@ -142,5 +147,48 @@ describe('handler', () => {
   it('ИИ занят — ошибка ИИ', async () => {
     gemini.error = new Error('busy');
     expect((await call(body)).body).toEqual({ error: 'ai_busy' });
+  });
+});
+
+describe('банк слов и «Собери» (Tests 32)', () => {
+  const bank = {
+    lang: 'de',
+    target: 'bank',
+    sentences: ['Du [hast] Englisch [gelernt].'],
+    answers: ['hast', 'gelernt'],
+  };
+
+  it('readBody: target bank/order — предложения и слова обязательны', () => {
+    expect(readBody(bank)).toMatchObject({ target: 'bank', want: 4, existing: [] });
+    expect(readBody({ ...bank, target: 'order' })).toMatchObject({ want: 2 });
+    expect(readBody({ ...bank, sentences: [] })).toEqual({ error: 'sentence' });
+    expect(readBody({ ...bank, answers: [' '] })).toEqual({ error: 'answer' });
+    expect(readBody({ ...bank, lang: 'fr' })).toEqual({ error: 'lang' });
+  });
+
+  it('pickBankWords: без слов банка, уже стоящих, повторов и фраз', () => {
+    const raw = ['habt', 'hast', 'Hast', 'haben', 'habt', 'hat gelernt', 'lernt', 'x/y', 'gelernd'];
+    expect(
+      pickBankWords(raw, { answers: ['hast', 'gelernt'], existing: ['haben'], lang: 'de', want: 4 })
+    ).toEqual(['habt', 'lernt', 'gelernd']);
+    expect(pickBankWords(['a', 'b', 'c'], { lang: 'en', want: 2 })).toEqual(['a', 'b']);
+    expect(pickBankWords('oops', { lang: 'en', want: 2 })).toEqual([]);
+  });
+
+  it('промпт: предложения с ответами и уже занятые слова', () => {
+    const text = buildBankPrompt({ ...bank, want: 4 });
+    expect(text).toContain('- Du [hast] Englisch [gelernt].');
+    expect(text).toContain('Words already used: hast, gelernt');
+    expect(text).toContain('Give 6 EXTRA words');
+    expect(buildBankPrompt({ ...bank, target: 'order', want: 2 })).toContain('word tiles');
+  });
+
+  it('handler: банк — до 4 проверенных слов', async () => {
+    gemini.text = '["habt","hast","haben","hat","gelernd","lernt"]';
+    gemini.error = null;
+    db.limitHit = false;
+    const res = await call(bank);
+    expect(res.code).toBe(200);
+    expect(res.body).toEqual({ options: ['habt', 'haben', 'hat', 'gelernd'] });
   });
 });

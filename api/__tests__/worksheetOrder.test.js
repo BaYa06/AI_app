@@ -11,6 +11,8 @@ import {
   listOrderItems,
   listUnits,
   needsNewApp,
+  orderToMarkup,
+  toMarkup,
   parseMarkup,
   recommendedMinutes,
   stats,
@@ -407,5 +409,67 @@ describe('единицы проверки и итоги учителя (Tests 31
       { homeworkId: 'h2', totals: {}, gaps: gapStats(c, good) },
     ]);
     expect(res.gaps.find((g) => g.gapId === 'i1')).toMatchObject({ kind: 'one', hardIn: 'h1' });
+  });
+});
+
+describe('разметка: банк и «Собери» (Tests 32)', () => {
+  const TEXT = [
+    '# Perfekt',
+    '+ habt / gehören',
+    'Du [hast] Englisch [gelernt].',
+    '# Собери',
+    '> Составь предложение',
+    '1. Вчера я позвонил друзьям. = Ich habe gestern Freunde angerufen. | Ich habe Freunde gestern angerufen. + habt / hast',
+    'Я дома. = Ich bin zu Hause.',
+  ].join('\n');
+
+  it('«+» — банк упражнения, «=» — предложение для сборки', () => {
+    const { exercises, errors } = parseMarkup(TEXT);
+    expect(errors).toEqual([]);
+    expect(exercises[0]).toMatchObject({
+      mode: 'bank',
+      bank: { distractors: ['habt', 'gehören'] },
+    });
+    expect(exercises[1].mode).toBe('order');
+    expect(exercises[1].hideTranslation).toBeUndefined();
+    expect(exercises[1].items[0]).toEqual({
+      id: expect.any(String),
+      kind: 'order',
+      prompt: 'Вчера я позвонил друзьям.',
+      words: ['Ich', 'habe', 'gestern', 'Freunde', 'angerufen.'],
+      acceptOrders: [['Ich', 'habe', 'Freunde', 'gestern', 'angerufen.']],
+      distractors: ['habt', 'hast'],
+    });
+    expect(codes({ v: 1, lang: 'de', variants: [{ id: 'A', exercises }] })).toEqual([]);
+  });
+
+  it('туда и обратно: toMarkup → parseMarkup даёт то же', () => {
+    const first = parseMarkup(TEXT).exercises;
+    const again = parseMarkup(toMarkup(first)).exercises;
+    const strip = (exs) => JSON.parse(JSON.stringify(exs, (k, v) => (k === 'id' ? undefined : v)));
+    expect(strip(again)).toEqual(strip(first));
+    expect(orderToMarkup({ kind: 'order', prompt: '', words: ['a', 'b'] })).toBe('= a b');
+  });
+
+  it('все строки без перевода («= …») — перевод скрыт', () => {
+    const { exercises } = parseMarkup('# Собери\n= Ich bin hier.\n= Du bist da.');
+    expect(exercises[0]).toMatchObject({ mode: 'order', hideTranslation: true });
+  });
+
+  it('пропуски и сборка в одном упражнении — ошибка строки; одно слово — ошибка', () => {
+    const a = parseMarkup('# X\nDu [hast] x.\nПеревод = Ich bin.');
+    expect(a.errors.map((e) => [e.line, e.code])).toEqual([[3, 'mixed']]);
+    const b = parseMarkup('# X\nПеревод = Ich bin.\nDu [hast] x.');
+    expect(b.errors.map((e) => [e.line, e.code])).toEqual([[3, 'mixed']]);
+    const c = parseMarkup('# X\nПеревод = Ich');
+    expect(c.errors.map((e) => e.code)).toEqual(['few_words']);
+    const d = parseMarkup('# X\nПеревод = Ich bin.\n+ habt');
+    expect(d.errors.map((e) => e.code)).toEqual(['bank_in_order']);
+  });
+
+  it('«=» внутри предложения с пропуском — это пропуск, как раньше', () => {
+    const { exercises, errors } = parseMarkup('2 + 2 = [4]');
+    expect(errors).toEqual([]);
+    expect(exercises[0].mode).toBeUndefined();
   });
 });

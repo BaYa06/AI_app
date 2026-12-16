@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { parseMarkup, type ChoiceGap, type Exercise, type WriteGap } from '../model';
+import { parseMarkup, partsOf, type ChoiceGap, type Exercise, type WriteGap } from '../model';
 import {
   buildExercises,
   currentAnswer,
@@ -16,7 +16,7 @@ function sheet(): ExtractResult {
   const { exercises } = parseMarkup(
     ['# Übung 1', 'Du [hast] Englisch [gelernt]. (lernen)', 'Wir {haben|sind} gegessen.'].join('\n')
   );
-  const ids = exercises[0].items.flatMap((i) => i.parts).filter((p) => typeof p !== 'string');
+  const ids = exercises[0].items.flatMap((i) => partsOf(i)).filter((p) => typeof p !== 'string');
   const g = (n: number, extra: Partial<ExtractGap>): ExtractGap => ({
     gap: (ids[n - 1] as WriteGap).gap,
     number: n,
@@ -43,7 +43,7 @@ function sheet(): ExtractResult {
 }
 
 const gapsOf = (ex: Exercise[]) =>
-  ex[0].items.flatMap((i) => i.parts).filter((p) => typeof p !== 'string') as (
+  ex[0].items.flatMap((i) => partsOf(i)).filter((p) => typeof p !== 'string') as (
     | WriteGap
     | ChoiceGap
   )[];
