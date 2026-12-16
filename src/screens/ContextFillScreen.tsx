@@ -26,6 +26,7 @@ import { exitSessionToSet } from '@/components/study/setSession';
 import type { Card } from '@/types';
 import { ensureAiConsent } from '@/services/aiConsent';
 import { playSessionSfx, preloadSessionSfx } from '@/utils/sound';
+import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
 
 type Props = RootStackScreenProps<'ContextFill'>;
 
@@ -252,6 +253,11 @@ export function ContextFillScreen({ navigation, route }: Props) {
       setOptionState(isCorrect ? 'correct' : 'wrong');
       // Звуки ответа — только в сессии (plan/new/session_results.md); в свободной практике режим без звука
       if (session) playSessionSfx(isCorrect ? 'correct' : 'error');
+      // Комбо, похвала, «Исправил!» (plan/new/session_motivation.md) — только в сессии
+      if (session)
+        useSessionMotivationStore
+          .getState()
+          .recordAnswer({ cardId: currentCard.id, correct: isCorrect });
       if (isCorrect) {
         setCorrectCount((n) => n + 1);
         correctIdsRef.current = [...correctIdsRef.current, currentCard.id];

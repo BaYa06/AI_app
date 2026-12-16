@@ -36,6 +36,7 @@ import {
   isCardSpeakable,
 } from '@/utils/speech';
 import { playCorrectSound, playSessionSfx, preloadSessionSfx, preloadSound } from '@/utils/sound';
+import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
 import { buildDistractorPool, pickSimilarDistractors } from '@/utils/choiceDistractors';
 import { pictureDistractors } from '@/utils/photoChoice';
 import { Analytics } from '@/services/analytics';
@@ -547,6 +548,11 @@ export function MultipleChoiceScreen({ navigation, route }: Props) {
     // Ответ записывается и в мини-играх: они сначала берут слова, которым пришло время повторения,
     // и так незаметно повторяют их (план §3.2). Повторный ответ раньше срока уровень не меняет.
     applySrsUpdate(currentCard, isCorrect, option.id, Date.now() - cardShownAtRef.current);
+    // Комбо, похвала, «Исправил!» (plan/new/session_motivation.md) — только в сессии
+    if (session)
+      useSessionMotivationStore
+        .getState()
+        .recordAnswer({ cardId: currentCard.id, correct: isCorrect });
     if (isCorrect) {
       triggerHaptic('notificationSuccess');
       if (session) playSessionSfx('correct');

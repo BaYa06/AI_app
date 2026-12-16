@@ -11,6 +11,7 @@ import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet, View } from 're
 import { useNavigation } from '@react-navigation/native';
 import { Check, X } from 'lucide-react-native';
 import { useSettingsStore, useThemeColors } from '@/store';
+import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
 import { Text } from '@/components/common';
 import { Button, Dialog, ProgressBar, useScreenBottomInset } from '@/components/ui';
 import { alpha, borderRadius, heights, iconSize, screenPadding, spacing } from '@/constants';
@@ -87,6 +88,21 @@ export const StageLayout = memo(function StageLayout({
   // Опыт за сессию: 1 ответ = 1 очко (src/utils/level.ts), счётчик дня минус снимок на старте
   const studiedToday = useSettingsStore((s) => s.todayStats.cardsStudied);
   const xp = session ? Math.max(0, studiedToday - (session.xpBase ?? studiedToday)) : 0;
+
+  // Начало этапа для комбо и итога этапа (plan/new/session_motivation.md). Повторные порции того же
+  // этапа (ошибки) счёт не сбрасывают — это решает хранилище; опыт — снимок на первом показе этапа
+  const sessionStartedAt = session?.startedAt;
+  const stageIndex = session?.index;
+  const stageKind = session?.stages[session.index]?.stage;
+  useEffect(() => {
+    if (sessionStartedAt == null || stageIndex == null || !stageKind) return;
+    useSessionMotivationStore.getState().startStage({
+      startedAt: sessionStartedAt,
+      index: stageIndex,
+      stage: stageKind,
+      xp: useSettingsStore.getState().todayStats.cardsStudied,
+    });
+  }, [sessionStartedAt, stageIndex, stageKind]);
 
   const requestExit = useCallback(() => {
     if (session) setConfirmExit(true);

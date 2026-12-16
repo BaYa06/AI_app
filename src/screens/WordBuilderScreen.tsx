@@ -20,6 +20,7 @@ import {
   sessionStageProgress,
   useAutoAdvance,
 } from '@/components/study/StageLayout';
+import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
 import type { RootStackScreenProps } from '@/types/navigation';
 import { exitSessionToSet } from '@/components/study/setSession';
 import type { Card, Rating } from '@/types';
@@ -508,6 +509,11 @@ export function WordBuilderScreen({ navigation, route }: Props) {
     // Дальше — по кнопке в нижней панели (общий скелет режима), и после верного ответа тоже
     if (session) playSessionSfx(isCorrect ? 'correct' : 'error');
     else if (isCorrect) playCorrectSound();
+    // Комбо, похвала, «Исправил!» (plan/new/session_motivation.md) — только в сессии
+    if (session)
+      useSessionMotivationStore
+        .getState()
+        .recordAnswer({ cardId: currentCard.id, correct: isCorrect });
     pendingAdvanceRef.current = { errors: nextErrors, errorCards: updatedErrorCards };
     advanceTimeoutRef.current = null;
   }, [

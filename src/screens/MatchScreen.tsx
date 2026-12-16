@@ -28,6 +28,7 @@ import {
   preloadSessionSfx,
   preloadSound,
 } from '@/utils/sound';
+import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
 import type { RootStackScreenProps } from '@/types/navigation';
 import { exitSessionToSet } from '@/components/study/setSession';
 import type { Card } from '@/types';
@@ -205,6 +206,12 @@ export function MatchScreen({ navigation, route }: Props) {
     if (!selectedLeft || !selectedRight) return;
 
     const isCorrect = selectedLeft === selectedRight;
+    // Комбо (plan/new/session_motivation.md): собранная пара +1, неверная — сброс. Ошибка — на слове
+    // слева: его и пытались сопоставить
+    if (session)
+      useSessionMotivationStore
+        .getState()
+        .recordAnswer({ cardId: selectedLeft, correct: isCorrect });
 
     Analytics.cardAnswered({
       correct: isCorrect,

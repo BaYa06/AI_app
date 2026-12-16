@@ -105,9 +105,13 @@
   `stageRecap(xpNow)`, `reset()`; для итогов — `bestCombo`, `fixedCount`. 21 тест.
   Было в плане: `recordCardsRating()` — не понадобился: итог Карточек — только опыт, а его считает
   `stageRecap` по счётчику дня. На отметке 5+ заголовок — «5 подряд!» или фраза серии (через раз).
-- [ ] **Motivation 2. Экраны этапов сообщают ответы.** Тест/На слух, Слово в контексте, Собери слово, Пары —
-  `recordAnswer` рядом с `playSessionSfx`; Карточки — `recordCardsRating`. Старт этапа — `startStage`
-  в `StageLayout` при первом показе. Вне сессии — не вызывается.
+- [x] **Motivation 2. Экраны этапов сообщают ответы.** ✅ 16.12.2026. `recordAnswer({ cardId, correct })`
+  только в сессии: Тест/На слух (`MultipleChoiceScreen`, рядом с `applySrsUpdate`), Слово в контексте,
+  Собери слово — рядом с `playSessionSfx`; Пары — в проверке пары, неверная пара записывается на слово
+  слева. Начало этапа — `startStage` в `StageLayout` (эффект по `startedAt` + `index`, опыт — снимок
+  `todayStats.cardsStudied`). Карточки ничего не сообщают (решение 3). На экране пока ничего не видно:
+  результат `recordAnswer` начнут показывать Motivation 3–4.
+  Было в плане: `recordCardsRating` для Карточек — не нужен (см. Motivation 1).
 - [ ] **Motivation 3. Плашка комбо в шапке** (решения 8–10): `Flame` + число, появление/сброс, подпрыгивание
   на отметках, подпись «5 подряд!», вибрация, звук, «Уменьшение движения», VoiceOver. PostHog
   `session_combo_milestone`.
