@@ -225,6 +225,10 @@ export const studyEvents = {
       duration_sec: params.durationSec,
     }),
 
+  /** Комбо в сессии дошло до отметки 5, 10, 15… (plan/new/session_motivation.md, решение 22) */
+  sessionComboMilestone: (params: { combo: number }) =>
+    log('session_combo_milestone', { combo: params.combo }),
+
   /** Сессия пройдена до итогов. duration_sec сравниваем с minutes из set_session_started */
   setSessionCompleted: (params: {
     words: number;

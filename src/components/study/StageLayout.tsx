@@ -3,7 +3,7 @@
  * @description Общий скелет режима тренировки (plan/new/study_session.md, решение 19):
  * шапка → подпись задания → содержимое режима → нижняя панель. Один и тот же в сессии «Изучить»
  * и в свободной практике, отличается только шапка:
- * - сессия: × · полоски этапов · «+N опыта»; перед этапом — экран «Этап 2 из 6», выход — через окно;
+ * - сессия: × · полоски этапов · комбо (с 3 подряд) · «+N опыта»; перед этапом — экран «Этап 2 из 6», выход — через окно;
  * - практика: × · одна полоса · «7 из 20», выход сразу.
  */
 import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -12,6 +12,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Check, X } from 'lucide-react-native';
 import { useSettingsStore, useThemeColors } from '@/store';
 import { useSessionMotivationStore } from '@/store/sessionMotivationStore';
+import { ComboChip } from './ComboChip';
 import { Text } from '@/components/common';
 import { Button, Dialog, ProgressBar, useScreenBottomInset } from '@/components/ui';
 import { alpha, borderRadius, heights, iconSize, screenPadding, spacing } from '@/constants';
@@ -187,6 +188,7 @@ export const StageLayout = memo(function StageLayout({
             style={styles.flex1}
           />
         )}
+        {session ? <ComboChip startedAt={session.startedAt} /> : null}
         {session ? (
           <Text
             variant="label"
