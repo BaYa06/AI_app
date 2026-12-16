@@ -8,12 +8,17 @@
  * Ответы сохраняются в телефоне сразу (без сети не теряются), на сервер — раз в 5 с и при уходе
  * из приложения. Время считает сервер: здесь только показ.
  *
+ * Банк слов (Tests 34, экран 5): пропуски «пишет» в упражнении-банке заполняются плитками снизу
+ * (BankPanel), клавиатура не нужна. Нажатие на пропуск делает его активным (заполненный —
+ * возвращает слово), нажатие на занятую плитку возвращает её. Ответ — текст, как у «пишет».
+ *
  * Сдача (Tests 18): «Сдать тест» → окно «Осталось N пустых» → worksheet-submit. Время вышло —
  * телефон сдаёт сам; телефон молчит — сервер сдаёт сохранённое при следующем запросе. Контроль
  * выхода — useWorksheetPresence. Сдан — экран результата WorksheetResult (Tests 19).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   AppState,
   BackHandler,
   KeyboardAvoidingView,
@@ -47,13 +52,16 @@ import { alpha, borderRadius, iconSize, spacing } from '@/constants';
 import { NeonService } from '@/services/NeonService';
 import { readCache, writeCache } from '@/services/localCache';
 import {
+  bankTiles,
   compactAnswers,
   filledCount,
   insertAt,
   listViewGaps,
   mergeAnswers,
   nextEmptyGap,
+  placeTile,
   secondsLeft,
+  type BankTile,
   submitConfirm,
   type ViewGap,
   type WorksheetAnswers,
@@ -63,6 +71,7 @@ import type { RootStackParamList } from '@/types/navigation';
 import { log } from '@/utils/logger';
 import { ExamTimer } from './exam/ExamTimer';
 import { WorksheetSentence } from './worksheet/WorksheetSentence';
+import { BankPanel } from './worksheet/BankPanel';
 import { useWorksheetPresence } from './worksheet/useWorksheetPresence';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Worksheet'>;
@@ -87,6 +96,8 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const [answers, setAnswers] = useState<WorksheetAnswers>({});
   const [focused, setFocused] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<ChoiceGap | null>(null);
+  /** Пропуск банка, куда встанет следующая плитка; панель банка открыта, пока он есть */
+  const [activeBank, setActiveBank] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const [submitting, setSubmitting] = useState(false);
   /** Сдал сам этой кнопкой — на экране результата покажем «+алмазы» */
@@ -102,6 +113,9 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const inputs = useRef(new Map<string, TextInput>());
   const selections = useRef(new Map<string, { start: number; end: number }>());
   const scrollRef = useRef<ScrollView>(null);
+  /** Где на экране упражнения и предложения — прокрутить к активному пропуску банка */
+  const exY = useRef(new Map<string, number>());
+  const itemY = useRef(new Map<string, number>());
 
   // ─── Начать / вернуться ───
   const load = useCallback(async () => {
@@ -286,6 +300,10 @@ export function WorksheetScreen({ navigation, route }: Props) {
     [setAnswer]
   );
   const onBlur = useCallback((gapId: string) => setFocused((f) => (f === gapId ? null : f)), []);
+  const onFocusInput = useCallback((gapId: string) => {
+    setFocused(gapId);
+    setActiveBank(null); // клавиатура и банк вместе не нужны
+  }, []);
 
   /** «Далее»: следующий пустой пропуск; «выбор» — сразу шторка */
   const goNext = useCallback(
@@ -297,7 +315,11 @@ export function WorksheetScreen({ navigation, route }: Props) {
         setFocused(null);
         return;
       }
-      if (next.gap.kind === 'write') {
+      if (next.bank) {
+        inputs.current.get(from ?? '')?.blur();
+        setFocused(null);
+        openBank(next.gap.gap);
+      } else if (next.gap.kind === 'write') {
         inputs.current.get(next.gap.gap)?.focus();
       } else {
         inputs.current.get(from ?? '')?.blur();
@@ -305,8 +327,59 @@ export function WorksheetScreen({ navigation, route }: Props) {
         setChoosing(next.gap);
       }
     },
+    // openBank — обычная функция экрана: меняется только вместе с view
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [view]
   );
+
+  // ─── Банк слов (Tests 34) ───
+  const gapRef = (gapId: string | null) => (gapId ? gaps.find((g) => g.gap.gap === gapId) : null);
+  const bankRef = gapRef(activeBank);
+  const bankEx = bankRef && view ? view.exercises[bankRef.exercise] : null;
+
+  /** Пропуск банка над панелью: панель не выше 40 % экрана, поэтому хватает отступа сверху */
+  const scrollToGap = (gapId: string) => {
+    const ref = gapRef(gapId);
+    if (!ref || !view) return;
+    const ex = view.exercises[ref.exercise];
+    const y = (exY.current.get(ex.id) ?? 0) + (itemY.current.get(ex.items[ref.item].id) ?? 0);
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.xl), animated: true });
+  };
+
+  function openBank(gapId: string) {
+    setActiveBank(gapId);
+    requestAnimationFrame(() => scrollToGap(gapId));
+  }
+
+  const onBankPress = (gapId: string) => {
+    inputs.current.get(focused ?? '')?.blur();
+    setFocused(null);
+    const cur = answersRef.current[gapId];
+    if (typeof cur === 'string' && cur) {
+      setAnswer(gapId, null);
+      AccessibilityInfo.announceForAccessibility(`${cur} возвращено в банк`);
+    }
+    openBank(gapId);
+  };
+
+  const onTile = (tile: BankTile) => {
+    if (!bankEx) return;
+    if (tile.usedBy) {
+      // Занятая плитка — вернуть слово, пропуск снова ждёт слово
+      setAnswer(tile.usedBy, null);
+      AccessibilityInfo.announceForAccessibility(`${tile.text} возвращено в банк`);
+      openBank(tile.usedBy);
+      return;
+    }
+    const out = placeTile(bankEx, answersRef.current, activeBank, tile.text);
+    if (!out) return;
+    setAnswer(out.gapId, tile.text);
+    AccessibilityInfo.announceForAccessibility(
+      `${tile.text} поставлено в пропуск ${numbers[out.gapId]}`
+    );
+    if (out.next) openBank(out.next);
+    else setActiveBank(null); // всё заполнено — панель закрываем
+  };
 
   const typeChar = (ch: string) => {
     if (!focused) return;
@@ -490,7 +563,11 @@ export function WorksheetScreen({ navigation, route }: Props) {
         keyboardDismissMode="none"
       >
         {view.exercises.map((ex, e) => (
-          <View key={ex.id} style={st.exercise}>
+          <View
+            key={ex.id}
+            style={st.exercise}
+            onLayout={(ev) => exY.current.set(ex.id, ev.nativeEvent.layout.y)}
+          >
             {ex.title || view.exercises.length > 1 ? (
               <Text variant="h3">
                 {view.exercises.length > 1 ? `${e + 1}. ${ex.title}`.trim() : ex.title}
@@ -502,7 +579,11 @@ export function WorksheetScreen({ navigation, route }: Props) {
               </Text>
             ) : null}
             {ex.items.map((item, i) => (
-              <View key={item.id} style={st.item}>
+              <View
+                key={item.id}
+                style={st.item}
+                onLayout={(ev) => itemY.current.set(item.id, ev.nativeEvent.layout.y)}
+              >
                 <Text variant="bodyLarge" color="secondary" style={st.itemNum}>
                   {`${i + 1}.`}
                 </Text>
@@ -513,12 +594,15 @@ export function WorksheetScreen({ navigation, route }: Props) {
                     answers={answers}
                     focused={focused}
                     onChange={onChange}
-                    onFocus={setFocused}
+                    onFocus={onFocusInput}
                     onBlur={onBlur}
                     onSubmit={goNext}
                     onSelection={onSelection}
                     onChoose={setChoosing}
                     registerInput={registerInput}
+                    bank={ex.mode === 'bank'}
+                    activeBank={activeBank}
+                    onBankPress={onBankPress}
                   />
                 </View>
               </View>
@@ -550,7 +634,19 @@ export function WorksheetScreen({ navigation, route }: Props) {
         </View>
       ) : null}
 
-      {!focused ? (
+      {bankEx && activeBank ? (
+        <BankPanel
+          tiles={bankTiles(bankEx, answers)}
+          numbers={numbers}
+          activeNumber={numbers[activeBank] ?? null}
+          hasExtra={!!bankEx.hasExtra}
+          bottomInset={insets.bottom}
+          onTile={onTile}
+          onDone={() => setActiveBank(null)}
+        />
+      ) : null}
+
+      {!focused && !activeBank ? (
         <View
           style={[
             st.footer,

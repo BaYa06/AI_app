@@ -94,6 +94,8 @@ export interface GapRef {
   number: number;
   exercise: number;
   item: number;
+  /** «Пишет» в упражнении-банке (Tests 34): заполняется плиткой, без клавиатуры */
+  bank: boolean;
 }
 
 /** Все пропуски варианта по порядку — нумерация как у учителя (сквозная) */
@@ -102,7 +104,10 @@ export function listViewGaps(view: WorksheetView): GapRef[] {
   view.exercises.forEach((ex, e) =>
     ex.items.forEach((it, i) =>
       it.parts.forEach((p) => {
-        if (isViewGap(p)) out.push({ gap: p, number: out.length + 1, exercise: e, item: i });
+        if (isViewGap(p)) {
+          const bank = ex.mode === 'bank' && p.kind === 'write';
+          out.push({ gap: p, number: out.length + 1, exercise: e, item: i, bank });
+        }
       })
     )
   );
@@ -130,6 +135,81 @@ export function nextEmptyGap(
     if (g.gap.gap !== gapId && !isFilled(answers[g.gap.gap])) return g;
   }
   return null;
+}
+
+// ─── Банк слов (Tests 34, экран 5) ───
+
+/** Плитка банка: свободна или стоит в пропуске usedBy */
+export interface BankTile {
+  id: string;
+  text: string;
+  usedBy: string | null;
+}
+
+/** Пропуски «пишет» упражнения-банка по порядку */
+export function bankGapIds(ex: ViewExercise): string[] {
+  if (ex.mode !== 'bank') return [];
+  const out: string[] = [];
+  for (const it of ex.items) {
+    for (const p of it.parts) if (isViewGap(p) && p.kind === 'write') out.push(p.gap);
+  }
+  return out;
+}
+
+/**
+ * Какие плитки заняты. Ответ хранится текстом (как у «пишет»), поэтому одинаковые слова
+ * раздаём по порядку: первый пропуск с «haben» занимает первую плитку «haben», второй — вторую.
+ * Ответ, для которого плитки нет (старый черновик), плитку не занимает.
+ */
+export function bankTiles(ex: ViewExercise, answers: WorksheetAnswers): BankTile[] {
+  const tiles: BankTile[] = (ex.bank ?? []).map((t) => ({ ...t, usedBy: null }));
+  for (const gapId of bankGapIds(ex)) {
+    const v = answers[gapId];
+    if (typeof v !== 'string' || !v) continue;
+    const free = tiles.find((t) => t.usedBy === null && t.text === v);
+    if (free) free.usedBy = gapId;
+  }
+  return tiles;
+}
+
+/** Следующий пустой пропуск банка после from (по кругу, внутри упражнения); нет — null */
+export function nextEmptyBankGap(
+  ex: ViewExercise,
+  answers: WorksheetAnswers,
+  from: string | null
+): string | null {
+  const ids = bankGapIds(ex);
+  const at = from ? ids.indexOf(from) : -1;
+  for (let k = 1; k <= ids.length; k++) {
+    const id = ids[(at + k) % ids.length];
+    if (id !== from && !isFilled(answers[id])) return id;
+  }
+  return null;
+}
+
+/**
+ * Нажали свободную плитку: слово встаёт в активный пропуск (или в первый пустой), активным
+ * становится следующий пустой. Активный был заполнен — слово заменяется (старое вернётся в банк).
+ * null — ставить некуда (все заполнены, активного нет).
+ */
+export function placeTile(
+  ex: ViewExercise,
+  answers: WorksheetAnswers,
+  active: string | null,
+  text: string
+): { gapId: string; answers: WorksheetAnswers; next: string | null } | null {
+  const ids = bankGapIds(ex);
+  const gapId = active && ids.includes(active) ? active : nextEmptyBankGap(ex, answers, null);
+  if (!gapId) return null;
+  const next = { ...answers, [gapId]: text };
+  return { gapId, answers: next, next: nextEmptyBankGap(ex, next, gapId) };
+}
+
+/** Подпись пропуска банка для VoiceOver: «Пропуск 3, пустой» / «Пропуск 3: haben» */
+export function bankGapLabel(number: number, value: string | number | undefined): string {
+  return typeof value === 'string' && value
+    ? `Пропуск ${number}: ${value}. Нажми, чтобы вернуть слово`
+    : `Пропуск ${number}, пустой`;
 }
 
 /** Вставить символ (ä ö ü ß) на место курсора/выделения; → новый текст и позиция курсора */

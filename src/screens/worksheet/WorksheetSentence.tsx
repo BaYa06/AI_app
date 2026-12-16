@@ -11,6 +11,7 @@ import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
 import { alpha, borderRadius, spacing, typography } from '@/constants';
 import {
+  bankGapLabel,
   isViewGap,
   type ViewGap,
   type ViewItem,
@@ -32,6 +33,11 @@ interface Props {
   /** Поле по id пропуска — для «Далее» */
   registerInput: (gapId: string, ref: TextInput | null) => void;
   disabled?: boolean;
+  /** Упражнение-банк (Tests 34): «пишет» — место под плитку, без клавиатуры */
+  bank?: boolean;
+  /** Пропуск банка, куда встанет следующая плитка */
+  activeBank?: string | null;
+  onBankPress?: (gapId: string) => void;
 }
 
 /** Строку разбиваем на слова с пробелом после — так перенос строки идёт по словам */
@@ -50,6 +56,9 @@ export const WorksheetSentence = memo(function WorksheetSentence({
   onChoose,
   registerInput,
   disabled,
+  bank,
+  activeBank,
+  onBankPress,
 }: Props) {
   const colors = useThemeColors();
   return (
@@ -63,6 +72,47 @@ export const WorksheetSentence = memo(function WorksheetSentence({
           ));
         }
         const n = numbers[p.gap];
+        if (p.kind === 'write' && bank) {
+          const value = typeof answers[p.gap] === 'string' ? (answers[p.gap] as string) : '';
+          const active = activeBank === p.gap;
+          return (
+            <Pressable
+              key={p.gap}
+              accessibilityRole="button"
+              accessibilityLabel={bankGapLabel(n, value)}
+              accessibilityState={{ selected: active }}
+              disabled={disabled}
+              onPress={() => onBankPress?.(p.gap)}
+              style={({ pressed }) => [
+                st.choice,
+                {
+                  borderColor: active
+                    ? colors.primary
+                    : value
+                      ? alpha(colors.primary, 40)
+                      : colors.border,
+                  borderStyle: value || active ? 'solid' : 'dashed',
+                  backgroundColor: active ? alpha(colors.primary, 10) : colors.surface,
+                  minWidth: 64,
+                },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Text variant="caption" color="secondary" style={st.num}>
+                {n}
+              </Text>
+              <Text
+                variant="bodyLarge"
+                style={{
+                  color: value ? colors.textPrimary : colors.textTertiary,
+                  fontWeight: '600',
+                }}
+              >
+                {value || ' '}
+              </Text>
+            </Pressable>
+          );
+        }
         if (p.kind === 'write') {
           const value = typeof answers[p.gap] === 'string' ? (answers[p.gap] as string) : '';
           return (
