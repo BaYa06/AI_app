@@ -244,7 +244,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
   // Сдан (кнопкой, по времени, сервером) — экран результата вместо теста (Tests 19)
   useEffect(() => {
     if (phase !== 'submitted') return;
-    navigation.replace('WorksheetResult', { homeworkId, justSubmitted: byMe });
+    navigation.replace('WorksheetResult', { homeworkId, justSubmitted: byMe, afterTest: true });
   }, [phase, byMe, homeworkId, navigation]);
 
   // Контроль выхода: учитель видит «вне приложения» и сколько раз выходил

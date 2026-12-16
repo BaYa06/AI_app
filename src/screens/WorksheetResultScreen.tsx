@@ -6,7 +6,7 @@
  * опечатка — полбалла, жёлтым; пусто — прочерк и верный ответ. «Только ошибки» — фильтр.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarClock, Gem } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -32,7 +32,7 @@ import type { RootStackParamList } from '@/types/navigation';
 type Props = NativeStackScreenProps<RootStackParamList, 'WorksheetResult'>;
 
 export function WorksheetResultScreen({ navigation, route }: Props) {
-  const { homeworkId, justSubmitted } = route.params;
+  const { homeworkId, justSubmitted, afterTest } = route.params;
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const [result, setResult] = useState<WorksheetResult | null>(null);
@@ -51,13 +51,26 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
     load().catch(() => setFailed(true));
   }, [load]);
 
-  const done = () => {
+  const done = useCallback(() => {
     useHomeworkStore
       .getState()
       .load()
       .catch(() => undefined);
-    navigation.goBack();
-  };
+    // Сразу после сдачи — на главную: карточка задания с «Посмотреть результат» уже не нужна
+    if (afterTest) navigation.navigate('Main', { screen: 'Home' });
+    else navigation.goBack();
+  }, [afterTest, navigation]);
+
+  // После сдачи свайп назад вернул бы к карточке задания, а кнопка «Назад» Android — тоже
+  useEffect(() => {
+    if (!afterTest) return;
+    navigation.setOptions({ gestureEnabled: false });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      done();
+      return true;
+    });
+    return () => sub.remove();
+  }, [afterTest, navigation, done]);
 
   const retake = async () => {
     setRetaking(true);
