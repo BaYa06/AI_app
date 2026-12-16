@@ -16,13 +16,22 @@ export interface ViewItem {
   hint?: string;
   parts: ViewPart[];
 }
+/** «Собери предложение»: мест = slots, плитки уже перемешаны (одинаковые слова — свой id) */
+export interface ViewOrderItem {
+  id: string;
+  kind: 'order';
+  prompt?: string;
+  slots: number;
+  tiles: { id: string; text: string }[];
+}
 export interface ViewExercise {
   id: string;
   title: string;
   instruction: string;
   items: ViewItem[];
-  /** Банк слов (Tests 29): пропуски «пишет» заполняются плитками; экран — Tests 34 */
-  mode?: 'bank';
+  /** Банк слов (Tests 29): пропуски «пишет» заполняются плитками; экран — Tests 34.
+   *  'order' — «Собери предложение» (Tests 30): items — ViewOrderItem; экран — Tests 35 */
+  mode?: 'bank' | 'order';
   /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
   bank?: { id: string; text: string }[];
   /** В банке есть лишние слова — «Есть лишние» */

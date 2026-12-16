@@ -2,7 +2,7 @@
  * Попытка ученика (plan/new/test_builder.md, этап 4). Чистые функции без базы:
  * когда кончается новая попытка, можно ли начать, какие ответы принять от телефона.
  */
-import { findVariant, isGap, listGaps, LIMITS } from './model.js';
+import { findVariant, isGap, listGaps, listOrderItems, LIMITS, orderTiles } from './model.js';
 import { issueStatus } from './settings.js';
 
 /**
@@ -36,14 +36,24 @@ export function cannotStart(hw, now = Date.now()) {
 /**
  * Ответы от телефона → только известные пропуски варианта: «пишет» — строка ≤ LIMITS.answer
  * (обрезаем), «выбор» — исходный номер варианта; пустое и чужое отбрасываем.
+ * «Собери предложение» (Tests 30) — по id предложения { w, done }: слова только из плиток этого
+ * предложения (каждая плитка — один раз), не больше мест; иначе ответ не принимаем.
  * @returns { answers, dropped } — dropped: сколько ключей не приняли
  */
 export function cleanAnswers(snapshot, variantId, input) {
   const variant = findVariant(snapshot, variantId);
   const gaps = new Map(variant ? listGaps(variant).map(({ gap }) => [gap.gap, gap]) : []);
+  const orders = new Map(variant ? listOrderItems(variant).map(({ item }) => [item.id, item]) : []);
   const answers = {};
   let dropped = 0;
   for (const [key, value] of Object.entries(input && typeof input === 'object' ? input : {})) {
+    const order = orders.get(key);
+    if (order) {
+      const clean = cleanOrder(order, value);
+      if (clean === undefined) dropped++;
+      else if (clean) answers[key] = clean;
+      continue;
+    }
     const gap = gaps.get(key);
     if (!gap || !isGap(gap)) {
       dropped++;
@@ -66,6 +76,26 @@ export function cleanAnswers(snapshot, variantId, input) {
     }
   }
   return { answers, dropped };
+}
+
+/**
+ * Ответ на сборку: { w, done } из плиток предложения; null — пусто (не храним);
+ * undefined — чужие слова или лишние повторы (не принимаем).
+ */
+function cleanOrder(item, value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object' || !Array.isArray(value.w)) return undefined;
+  const left = new Map();
+  for (const t of orderTiles(item)) left.set(t, (left.get(t) || 0) + 1);
+  const w = [];
+  for (const x of value.w) {
+    if (typeof x !== 'string' || !left.get(x)) return undefined;
+    left.set(x, left.get(x) - 1);
+    w.push(x);
+  }
+  if (w.length > (item.words || []).length) return undefined;
+  if (!w.length) return null;
+  return { w, done: value.done === true };
 }
 
 /** Выход из приложения короче этого не считается (как в экзамене: шторка, звонок отклонён) */

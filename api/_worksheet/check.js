@@ -8,13 +8,17 @@
  *   - umlaut (только немецкий, по умолчанию вкл.): ä/ö/ü можно писать как ae/oe/ue, ß как ss;
  *   - typoHalf (по умолчанию выкл.): одна буква отличается у ответа от MIN_TYPO_LEN букв — полбалла.
  *   Верны все answers и accepted (учитель «засчитал всем»).
+ * «Собери предложение» (Tests 30, решение 20): ответ { w: [слова], done }. Совпал целиком с верным
+ *   порядком, с acceptOrders или с accepted («засчитано всем») — 1 балл; иначе доля слов на своих
+ *   местах по ближайшему верному порядку, до десятых (4 из 6 → 0.7, вердикт partial); strict
+ *   упражнения — без частичного балла. Черновик (done: false) проверяется так же.
  * Банк слов (Tests 29): «пишет» в упражнении-банке проверяется так же, но без полбалла за опечатку.
  * «Выбор» — ответ ученика = исходный номер варианта (model.studentView): верен correct или номер
  *   из accepted.
  */
 
 import { MIN_TYPO_LEN, levenshtein } from '../_exam/check.js';
-import { gapRules, listGaps } from './model.js';
+import { gapRules, listGaps, listOrderItems } from './model.js';
 
 export const POINTS = { correct: 1, half: 0.5, wrong: 0, none: 0 };
 
@@ -97,12 +101,84 @@ export function checkGap(gap, response, lang, opts = {}) {
   return { ...res, points: POINTS[res.verdict] };
 }
 
+/** Слова ответа ученика на сборку или null, если ответа нет */
+export function orderWordsOf(value) {
+  const w = value && typeof value === 'object' && Array.isArray(value.w) ? value.w : null;
+  return w && w.length ? w.map(String) : null;
+}
+
+const sameOrder = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * Проверка предложения «Собери предложение».
+ * @param item — предложение документа (words, acceptOrders?, accepted?)
+ * @param value — ответ ученика { w, done }
+ * @param opts.strict — «всё или ничего» (настройка упражнения)
+ * @returns { verdict: correct|partial|wrong|none, accepted, points, right, total, order }
+ *   right из total — слова на своих местах; order — верный порядок, с которым сравнивали
+ */
+export function checkOrder(item, value, opts = {}) {
+  const words = (item?.words || []).map(String);
+  const given = orderWordsOf(value);
+  if (!given) {
+    return {
+      verdict: 'none',
+      accepted: false,
+      points: 0,
+      right: 0,
+      total: words.length,
+      order: words,
+    };
+  }
+  const own = [words, ...(item.acceptOrders || []).map((o) => o.map(String))];
+  const late = (item.accepted || []).map((o) => o.map(String));
+  const exact = own.find((o) => sameOrder(o, given));
+  if (exact) {
+    return {
+      verdict: 'correct',
+      accepted: false,
+      points: 1,
+      right: exact.length,
+      total: exact.length,
+      order: exact,
+    };
+  }
+  const lateHit = late.find((o) => sameOrder(o, given));
+  if (lateHit) {
+    return {
+      verdict: 'correct',
+      accepted: true,
+      points: 1,
+      right: lateHit.length,
+      total: lateHit.length,
+      order: lateHit,
+    };
+  }
+  // Ближайший верный порядок — где больше слов стоит на своём месте
+  let best = { order: words, right: -1 };
+  for (const o of own) {
+    const right = o.reduce((n, x, i) => n + (given[i] === x ? 1 : 0), 0);
+    if (right > best.right) best = { order: o, right };
+  }
+  const total = best.order.length;
+  const share = opts.strict || !total ? 0 : Math.round((10 * best.right) / total) / 10;
+  return {
+    verdict: share > 0 ? 'partial' : 'wrong',
+    accepted: false,
+    points: share,
+    right: best.right,
+    total,
+    order: best.order,
+  };
+}
+
 /**
  * Баллы попытки по одному варианту.
  * @param variant — вариант документа (с ответами)
  * @param answers — { gapId: ответ }; чужие gapId игнорируются
  * @param lang — язык теста
- * @returns { points, maxPoints, score (0–100), gaps: { gapId: { verdict, accepted, points } } }
+ * @returns { points, maxPoints, score (0–100), gaps: { gapId | itemId: { verdict, accepted, points } } }
+ *   (у сборки ещё right, total, order — checkOrder)
  */
 export function scoreAnswers(variant, answers, lang) {
   const given = answers && typeof answers === 'object' ? answers : {};
@@ -114,7 +190,15 @@ export function scoreAnswers(variant, answers, lang) {
     gaps[gap.gap] = res;
     points += res.points;
   }
-  const maxPoints = all.length;
+  // «Собери предложение» (Tests 30): ключ ответа — id предложения, 1 балл за предложение
+  const orders = listOrderItems(variant);
+  for (const { item, ex } of orders) {
+    const res = checkOrder(item, given[item.id], { strict: !!ex.strict });
+    gaps[item.id] = res;
+    points += res.points;
+  }
+  points = Math.round(points * 10) / 10;
+  const maxPoints = all.length + orders.length;
   return {
     points,
     maxPoints,

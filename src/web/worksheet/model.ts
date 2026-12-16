@@ -29,14 +29,33 @@ export type ChoiceGap = {
 export type Gap = WriteGap | ChoiceGap;
 export type Part = string | Gap;
 export type Item = { id: string; hint?: string; parts: Part[] };
+/**
+ * «Собери предложение» (Tests 30): слова по местам, допустимые порядки, лишние плитки.
+ * Живёт только в упражнении mode 'order'; в items редактора попадёт с этапом 31.
+ */
+export type OrderItem = {
+  id: string;
+  kind: 'order';
+  prompt?: string;
+  words: string[];
+  acceptOrders?: string[][];
+  distractors?: string[];
+  comment?: string;
+  /** «Засчитать всем» — порядки, принятые учителем */
+  accepted?: string[][];
+};
 export type Exercise = {
   id: string;
   title: string;
   instruction?: string;
   defaultKind?: GapKind;
-  /** Банк слов (Tests 29): пропуски «пишет» заполняются плитками */
-  mode?: 'bank';
+  /** Банк слов (Tests 29) или «Собери предложение» (Tests 30) */
+  mode?: 'bank' | 'order';
   bank?: { distractors: string[] };
+  /** «Собери»: перевод не показываем */
+  hideTranslation?: boolean;
+  /** «Собери»: всё или ничего, без доли балла */
+  strict?: boolean;
   items: Item[];
 };
 export type Variant = { id: string; exercises: Exercise[] };
@@ -64,6 +83,8 @@ export type Stats = {
   choice: number;
   /** Сколько из write заполняются плитками банка (Tests 29) */
   bank: number;
+  /** Предложений «Собери» — по баллу каждое (Tests 30) */
+  order: number;
   maxPoints: number;
 };
 export type Verdict = 'correct' | 'half' | 'wrong' | 'none';
@@ -72,13 +93,31 @@ export type StudentGap =
   | { gap: string; kind: 'write' }
   | { gap: string; kind: 'choice'; options: { i: number; text: string }[] };
 export type StudentItem = { id: string; hint?: string; parts: (string | StudentGap)[] };
+/** «Собери» у ученика: мест столько, сколько слов; плитки уже перемешаны */
+export type StudentOrderItem = {
+  id: string;
+  kind: 'order';
+  prompt?: string;
+  slots: number;
+  tiles: { id: string; text: string }[];
+};
+/** Ответ на «Собери»: слова по местам; done — ученик нажал «Готово» */
+export type OrderAnswer = { w: string[]; done: boolean };
+export type OrderCheck = {
+  verdict: 'correct' | 'partial' | 'wrong' | 'none';
+  accepted: boolean;
+  points: number;
+  right: number;
+  total: number;
+  order: string[];
+};
 export type StudentExercise = {
   id: string;
   title: string;
   instruction: string;
   items: StudentItem[];
-  /** Банк слов (Tests 29): плитки в порядке ученика */
-  mode?: 'bank';
+  /** Банк слов (Tests 29): плитки в порядке ученика; 'order' — «Собери» (Tests 30) */
+  mode?: 'bank' | 'order';
   bank?: { id: string; text: string }[];
   hasExtra?: boolean;
 };
@@ -94,6 +133,11 @@ export const LIMITS = M.LIMITS as unknown as {
   minOptions: number;
   maxOptions: number;
   bankDistractors: number;
+  orderWords: number;
+  orderDistractors: number;
+  orderOrders: number;
+  prompt: number;
+  comment: number;
   sentence: number;
   answer: number;
   hint: number;

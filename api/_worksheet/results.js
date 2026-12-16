@@ -6,18 +6,24 @@
  * deadline_at, submitted_at, score, points }.
  */
 
-import { checkGap, clean, scoreAnswers } from './check.js';
-import { findGap, findVariant, isGap, listGaps, LIMITS } from './model.js';
+import { checkGap, checkOrder, clean, orderWordsOf, scoreAnswers } from './check.js';
+import { findGap, findVariant, isGap, isOrder, isOrderItem, listGaps, LIMITS } from './model.js';
 import { AWAY_GRACE_MS } from './attempt.js';
 import { exitLocked } from './settings.js';
 
 const time = (v) => (v ? new Date(v).getTime() : null);
 
-/** Сколько пропусков заполнено (пустые строки не считаются) */
+/**
+ * Сколько заполнено (пустые строки не считаются). Сборка (Tests 30) — когда ученик нажал
+ * «Готово»: черновик «Собираешь…» не считается.
+ */
 export function filledCount(answers) {
-  return Object.values(answers || {}).filter(
-    (v) => v !== null && v !== undefined && String(v).trim() !== ''
-  ).length;
+  return Object.values(answers || {}).filter((v) => {
+    if (v !== null && typeof v === 'object') {
+      return v.done === true && Array.isArray(v.w) && v.w.length > 0;
+    }
+    return v !== null && v !== undefined && String(v).trim() !== '';
+  }).length;
 }
 
 /**
@@ -252,26 +258,50 @@ export function studentReview(snapshot, attempt) {
       id: ex.id,
       title: ex.title,
       instruction: ex.instruction || '',
-      items: ex.items.map((item) => ({
-        id: item.id,
-        ...(item.hint ? { hint: item.hint } : {}),
-        parts: item.parts.map((p) => {
-          if (!isGap(p)) {
-            return p;
-          }
-          number++;
-          const res = scored.gaps[p.gap] || { verdict: 'none', points: 0, accepted: false };
-          return {
-            gap: p.gap,
-            number,
-            given: givenText(p, attempt.answers?.[p.gap]),
-            answer: shownAnswer(p),
-            verdict: res.verdict,
-            points: res.points,
-          };
-        }),
-      })),
+      ...(isOrder(ex) ? { mode: 'order' } : {}),
+      items: ex.items.map((item) =>
+        isOrderItem(item)
+          ? orderReview(item, ex, attempt, scored)
+          : {
+              id: item.id,
+              ...(item.hint ? { hint: item.hint } : {}),
+              parts: item.parts.map((p) => {
+                if (!isGap(p)) {
+                  return p;
+                }
+                number++;
+                const res = scored.gaps[p.gap] || { verdict: 'none', points: 0, accepted: false };
+                return {
+                  gap: p.gap,
+                  number,
+                  given: givenText(p, attempt.answers?.[p.gap]),
+                  answer: shownAnswer(p),
+                  verdict: res.verdict,
+                  points: res.points,
+                };
+              }),
+            }
+      ),
     })),
+  };
+}
+
+/**
+ * Разбор предложения-сборки (Tests 30): слова ученика с отметкой «на месте», верный порядок
+ * (тот, с которым сравнивали), комментарий учителя.
+ */
+function orderReview(item, ex, attempt, scored) {
+  const res = scored.gaps[item.id] || checkOrder(item, null);
+  const given = orderWordsOf(attempt.answers?.[item.id]) || [];
+  return {
+    id: item.id,
+    kind: 'order',
+    ...(ex.hideTranslation ? {} : { prompt: String(item.prompt ?? '') }),
+    given: given.map((text, i) => ({ text, ok: res.order[i] === text })),
+    answer: res.order,
+    verdict: res.verdict,
+    points: res.points,
+    ...(item.comment ? { comment: item.comment } : {}),
   };
 }
 

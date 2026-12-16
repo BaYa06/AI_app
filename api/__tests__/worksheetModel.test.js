@@ -183,6 +183,7 @@ describe('listGaps, stats, recommendedMinutes', () => {
       write: 12,
       choice: 2,
       bank: 0,
+      order: 0,
       maxPoints: 14,
     });
     // 12 × 30 с + 2 × 15 с = 390 с → 7 мин
@@ -330,6 +331,7 @@ describe('summarize, copyVariant, findGap', () => {
       write: 12,
       choice: 2,
       bank: 0,
+      order: 0,
       maxPoints: 14,
     });
   });

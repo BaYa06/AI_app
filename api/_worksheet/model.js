@@ -20,6 +20,15 @@
  *   «выбор» в упражнении-банке остаются выбором. Проверка — как «пишет», но без полбалла за
  *   опечатку: соседняя плитка (habt вместо hat) — ошибка, а не опечатка.
  *
+ * «Собери предложение» (Tests 30, решение 20): у упражнения mode: 'order' (+ hideTranslation?,
+ *   strict?), его предложения — без parts:
+ *   { id, kind: 'order', prompt: 'Вчера я позвонил друзьям.', words: ['Gestern', 'habe', …],
+ *     acceptOrders?: [[…]], distractors?: ['habt'], comment?, accepted?: [[…]] }
+ *   words — верный порядок (слово = плитка, знаки препинания и регистр — часть слова);
+ *   acceptOrders — другие верные порядки тех же слов; distractors — 0–4 лишних плитки;
+ *   accepted — порядки, которые учитель «засчитал всем» после выдачи. Ответ ученика по id
+ *   предложения: { w: ['Gestern', …], done: true } (done: false — черновик «Собираешь…»).
+ *
  * Разметка текста (вставка и импорт из фото):
  *   # Название упражнения
  *   > Задание для ученика
@@ -39,6 +48,11 @@ export const LIMITS = {
   minOptions: 2,
   maxOptions: 5, // решение 24 (было 4)
   bankDistractors: 6, // лишних слов в банке упражнения (Tests 29)
+  orderWords: 15, // слов в предложении «Собери предложение» (Tests 30)
+  orderDistractors: 4,
+  orderOrders: 5, // допустимых порядков, кроме основного
+  prompt: 200, // перевод предложения
+  comment: 300,
   sentence: 500, // символов текста в предложении (без ответов)
   answer: 60,
   hint: 60,
@@ -47,7 +61,39 @@ export const LIMITS = {
 };
 
 /** Секунды на пропуск для совета по времени (T5 «Советуем N мин»); банк — нажатие, как выбор */
-export const SECONDS_PER_GAP = { write: 30, choice: 15, bank: 15 };
+export const SECONDS_PER_GAP = { write: 30, choice: 15, bank: 15, order: 45 };
+
+/** Упражнение «Собери предложение» (Tests 30) */
+export function isOrder(exercise) {
+  return exercise?.mode === 'order';
+}
+
+/** Предложение «Собери предложение» (Tests 30) */
+export function isOrderItem(item) {
+  return item?.kind === 'order';
+}
+
+/** Плитки предложения-сборки в исходном порядке: слова верного порядка, потом лишние */
+export function orderTiles(item) {
+  return [...(item?.words || []), ...(item?.distractors || [])].map((w) => String(w));
+}
+
+/**
+ * Предложения-сборки варианта по порядку: [{ item, number, exercise, index }] — number сквозной
+ * («Предложение 3»), exercise и index (номер в упражнении) с 1.
+ */
+export function listOrderItems(variant) {
+  const out = [];
+  (variant?.exercises || []).forEach((ex, ei) => {
+    if (!isOrder(ex)) return;
+    (ex.items || []).forEach((item, ii) => {
+      if (isOrderItem(item)) {
+        out.push({ item, number: out.length + 1, exercise: ei + 1, index: ii + 1, ex });
+      }
+    });
+  });
+  return out;
+}
 
 /** Упражнение «банк слов» (Tests 29) */
 export function isBank(exercise) {
@@ -315,6 +361,7 @@ export function stats(variant) {
   const all = listGaps(variant);
   const choice = all.filter((g) => g.gap.kind === 'choice').length;
   const bank = all.filter((g) => g.bank).length;
+  const order = listOrderItems(variant).length;
   return {
     exercises: (variant?.exercises || []).length,
     items: (variant?.exercises || []).reduce((n, ex) => n + (ex.items || []).length, 0),
@@ -322,7 +369,9 @@ export function stats(variant) {
     write: all.length - choice,
     choice,
     bank,
-    maxPoints: all.length,
+    // Предложения «Собери предложение»: каждое — 1 балл (решение 20)
+    order,
+    maxPoints: all.length + order,
   };
 }
 
@@ -332,7 +381,8 @@ export function recommendedMinutes(variant) {
   const sec =
     (s.write - s.bank) * SECONDS_PER_GAP.write +
     s.choice * SECONDS_PER_GAP.choice +
-    s.bank * SECONDS_PER_GAP.bank;
+    s.bank * SECONDS_PER_GAP.bank +
+    s.order * SECONDS_PER_GAP.order;
   return Math.max(1, Math.ceil(sec / 60));
 }
 
@@ -389,6 +439,70 @@ function validateBank(ex, where, push, lang) {
   const right = new Set(answers.map(fold));
   const clash = extra.find((d) => d && right.has(fold(d)));
   if (clash) push('distractor_is_answer', where, `лишнее слово «${clash}» — это верный ответ`);
+}
+
+/** Предложение «Собери предложение» (Tests 30) */
+function validateOrderItem(item, ex, where, push) {
+  if (!isOrderItem(item)) {
+    push('not_order', where, 'в «Собери предложение» все предложения собираются из слов');
+    return;
+  }
+  const words = Array.isArray(item.words) ? item.words.map((x) => String(x ?? '')) : [];
+  if (words.length < 2) push('few_words', where, 'в предложении меньше двух слов');
+  if (words.length > LIMITS.orderWords) {
+    push('many_words', where, `в предложении больше ${LIMITS.orderWords} слов`);
+  }
+  if (words.some((x) => !x.trim() || /\s/.test(x))) {
+    push('bad_word', where, 'слово пустое или с пробелом внутри');
+  }
+  if (words.some((x) => x.length > LIMITS.answer)) {
+    push('long_answer', where, 'слишком длинное слово');
+  }
+
+  const prompt = String(item.prompt ?? '').trim();
+  if (!prompt && !ex.hideTranslation) push('no_prompt', where, 'нет перевода предложения');
+  if (prompt.length > LIMITS.prompt) push('long_prompt', where, 'слишком длинный перевод');
+  if (String(item.comment ?? '').length > LIMITS.comment) {
+    push('long_comment', where, 'слишком длинный комментарий');
+  }
+
+  const key = (list) => [...list].sort().join('\u0000');
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const orders = item.acceptOrders ?? [];
+  if (!Array.isArray(orders) || orders.some((o) => !Array.isArray(o))) {
+    push('bad_orders', where, 'повреждены допустимые порядки');
+  } else {
+    if (orders.length > LIMITS.orderOrders) {
+      push('many_orders', where, `допустимых порядков больше ${LIMITS.orderOrders}`);
+    }
+    const base = key(words);
+    if (orders.some((o) => key(o.map(String)) !== base)) {
+      push('order_words', where, 'в допустимом порядке другие слова — нужны те же самые');
+    }
+    const all = [words, ...orders.map((o) => o.map(String))];
+    if (all.some((o, i) => all.findIndex((x) => same(x, o)) !== i)) {
+      push('dup_order', where, 'допустимый порядок повторяет другой');
+    }
+  }
+
+  const extra = item.distractors ?? [];
+  if (!Array.isArray(extra)) {
+    push('bad_bank', where, 'повреждены лишние слова');
+    return;
+  }
+  const ds = extra.map((x) => String(x ?? '').trim());
+  if (ds.length > LIMITS.orderDistractors) {
+    push('too_many_distractors', where, `лишних слов больше ${LIMITS.orderDistractors}`);
+  }
+  if (ds.some((x) => !x || /\s/.test(x))) {
+    push('empty_distractor', where, 'лишнее слово пустое или с пробелом внутри');
+  }
+  if (ds.some((x, i) => x && ds.indexOf(x) !== i)) {
+    push('dup_distractor', where, 'лишние слова повторяются');
+  }
+  // Плитка-двойник верного слова: ученик не отличит лишнюю от нужной
+  const clash = ds.find((x) => words.includes(x));
+  if (clash) push('distractor_is_answer', where, `лишнее слово «${clash}» уже есть в предложении`);
 }
 
 /**
@@ -448,13 +562,24 @@ export function validate(content) {
       }
       const items = Array.isArray(ex?.items) ? ex.items : [];
       if (!items.length) push('no_items', w, 'нет ни одного предложения');
-      if (ex?.mode !== undefined && ex.mode !== 'bank') {
+      if (ex?.mode !== undefined && ex.mode !== 'bank' && ex.mode !== 'order') {
         push('bad_mode', w, 'неизвестный способ ответа');
       }
       if (isBank(ex)) validateBank(ex, w, push, content.lang);
+      if (isOrder(ex)) {
+        items.forEach((item, ii) => {
+          gapCount++;
+          validateOrderItem(item, ex, { ...w, item: ii + 1 }, push);
+        });
+        return;
+      }
 
       items.forEach((item, ii) => {
         const wi = { ...w, item: ii + 1 };
+        if (isOrderItem(item)) {
+          push('bad_part', wi, 'предложение «Собери» — только в упражнении «Собери предложение»');
+          return;
+        }
         const parts = Array.isArray(item?.parts) ? item.parts : [];
         if (parts.some((p) => typeof p !== 'string' && !isGap(p))) {
           push('bad_part', wi, 'повреждённая часть предложения');
@@ -548,19 +673,40 @@ export function studentView(variant, seed) {
             hasExtra: (ex.bank?.distractors || []).some((d) => String(d ?? '').trim()),
           }
         : {}),
-      items: (ex.items || []).map((item) => ({
-        id: item.id,
-        ...(item.hint ? { hint: item.hint } : {}),
-        parts: item.parts.map((p) => {
-          if (!isGap(p)) return p;
-          if (p.kind !== 'choice') return { gap: p.gap, kind: 'write' };
-          const options = p.options.map((text, i) => ({ i, text }));
-          const shuffled =
-            p.shuffle === false ? options : shuffleWith(makeRng(`${seed}:${p.gap}`), options);
-          return { gap: p.gap, kind: 'choice', options: shuffled };
-        }),
-      })),
+      ...(isOrder(ex) ? { mode: 'order' } : {}),
+      items: (ex.items || []).map((item) =>
+        isOrderItem(item)
+          ? orderView(item, ex, seed)
+          : {
+              id: item.id,
+              ...(item.hint ? { hint: item.hint } : {}),
+              parts: item.parts.map((p) => {
+                if (!isGap(p)) return p;
+                if (p.kind !== 'choice') return { gap: p.gap, kind: 'write' };
+                const options = p.options.map((text, i) => ({ i, text }));
+                const shuffled =
+                  p.shuffle === false ? options : shuffleWith(makeRng(`${seed}:${p.gap}`), options);
+                return { gap: p.gap, kind: 'choice', options: shuffled };
+              }),
+            }
+      ),
     })),
+  };
+}
+
+/**
+ * Предложение-сборка для телефона (Tests 30): перевод (если не скрыт), число мест и плитки — слова
+ * и лишние, перемешанные своим порядком у ученика; одинаковые слова — разные плитки (свой id).
+ * Верного порядка нет.
+ */
+function orderView(item, ex, seed) {
+  const tiles = orderTiles(item).map((text, i) => ({ id: `t${i + 1}`, text }));
+  return {
+    id: item.id,
+    kind: 'order',
+    ...(ex.hideTranslation ? {} : { prompt: String(item.prompt ?? '') }),
+    slots: (item.words || []).length,
+    tiles: shuffleWith(makeRng(`${seed}:${item.id}`), tiles),
   };
 }
 
@@ -593,13 +739,18 @@ export function copyVariant(content, fromId) {
       items: (ex.items || []).map((item) => ({
         ...JSON.parse(JSON.stringify(item)),
         id: ids.next('i'),
-        parts: (item.parts || []).map((p) => {
-          if (!isGap(p)) {
-            return p;
-          }
-          const { accepted, ...gap } = JSON.parse(JSON.stringify(p));
-          return { ...gap, gap: ids.next('g') };
-        }),
+        // Сборка (Tests 30): без parts; «засчитано всем» к новому варианту не относится
+        ...(isOrderItem(item)
+          ? { accepted: undefined }
+          : {
+              parts: (item.parts || []).map((p) => {
+                if (!isGap(p)) {
+                  return p;
+                }
+                const { accepted, ...gap } = JSON.parse(JSON.stringify(p));
+                return { ...gap, gap: ids.next('g') };
+              }),
+            }),
       })),
     })),
   };
