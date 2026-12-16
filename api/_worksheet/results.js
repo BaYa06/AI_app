@@ -340,7 +340,7 @@ export function studentReview(snapshot, attempt) {
       ...(isOrder(ex) ? { mode: 'order' } : {}),
       items: ex.items.map((item) =>
         isOrderItem(item)
-          ? orderReview(item, ex, attempt, scored)
+          ? orderReview(item, ex, attempt, scored, ++number)
           : {
               id: item.id,
               ...(item.hint ? { hint: item.hint } : {}),
@@ -367,14 +367,15 @@ export function studentReview(snapshot, attempt) {
 
 /**
  * Разбор предложения-сборки (Tests 30): слова ученика с отметкой «на месте», верный порядок
- * (тот, с которым сравнивали), комментарий учителя.
+ * (тот, с которым сравнивали), комментарий учителя. number — сквозной с пропусками (Tests 35).
  */
-function orderReview(item, ex, attempt, scored) {
+function orderReview(item, ex, attempt, scored, number) {
   const res = scored.gaps[item.id] || checkOrder(item, null);
   const given = orderWordsOf(attempt.answers?.[item.id]) || [];
   return {
     id: item.id,
     kind: 'order',
+    number,
     ...(ex.hideTranslation ? {} : { prompt: String(item.prompt ?? '') }),
     given: given.map((text, i) => ({ text, ok: res.order[i] === text })),
     answer: res.order,

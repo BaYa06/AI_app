@@ -28,9 +28,9 @@ export interface ViewExercise {
   id: string;
   title: string;
   instruction: string;
-  items: ViewItem[];
-  /** Банк слов (Tests 29): пропуски «пишет» заполняются плитками; экран — Tests 34.
-   *  'order' — «Собери предложение» (Tests 30): items — ViewOrderItem; экран — Tests 35 */
+  items: (ViewItem | ViewOrderItem)[];
+  /** Банк слов (Tests 29): пропуски «пишет» заполняются плитками (экран 5, Tests 34).
+   *  'order' — «Собери предложение» (Tests 30): items — ViewOrderItem (экраны 7–8, Tests 35) */
   mode?: 'bank' | 'order';
   /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
   bank?: { id: string; text: string }[];
@@ -42,8 +42,14 @@ export interface WorksheetView {
   exercises: ViewExercise[];
 }
 
-/** Ответы: «пишет» — текст, «выбор» — исходный номер варианта */
-export type WorksheetAnswers = Record<string, string | number>;
+/** Ответ на сборку (Tests 35): слова по местам; done — нажал «Готово» (иначе черновик) */
+export interface OrderAnswer {
+  w: string[];
+  done: boolean;
+}
+export type AnswerValue = string | number | OrderAnswer;
+/** Ответы: «пишет» — текст, «выбор» — исходный номер варианта, сборка — по id предложения */
+export type WorksheetAnswers = Record<string, AnswerValue>;
 
 export interface WorksheetSession {
   attempt: {
@@ -73,6 +79,10 @@ export interface WorksheetSession {
 }
 
 export const isViewGap = (p: ViewPart): p is ViewGap => typeof p !== 'string';
+export const isViewOrder = (it: ViewItem | ViewOrderItem): it is ViewOrderItem =>
+  (it as ViewOrderItem).kind === 'order';
+export const isOrderAnswer = (v: AnswerValue | undefined): v is OrderAnswer =>
+  typeof v === 'object' && v !== null && Array.isArray(v.w);
 
 /** Ответ worksheet-submit (Tests 18) */
 export interface WorksheetSubmitResult {
@@ -98,28 +108,64 @@ export interface GapRef {
   bank: boolean;
 }
 
-/** Все пропуски варианта по порядку — нумерация как у учителя (сквозная) */
-export function listViewGaps(view: WorksheetView): GapRef[] {
-  const out: GapRef[] = [];
+/** Предложение-сборка по порядку: номер — сквозной вместе с пропусками */
+export interface OrderRef {
+  item: ViewOrderItem;
+  number: number;
+  exercise: number;
+  index: number;
+}
+
+/** Пропуски и сборки в порядке документа — номера сквозные, как у учителя (listUnits) */
+function walkUnits(view: WorksheetView) {
+  const gaps: GapRef[] = [];
+  const orders: OrderRef[] = [];
+  let n = 0;
   view.exercises.forEach((ex, e) =>
-    ex.items.forEach((it, i) =>
+    ex.items.forEach((it, i) => {
+      if (isViewOrder(it)) {
+        orders.push({ item: it, number: ++n, exercise: e, index: i });
+        return;
+      }
       it.parts.forEach((p) => {
         if (isViewGap(p)) {
           const bank = ex.mode === 'bank' && p.kind === 'write';
-          out.push({ gap: p, number: out.length + 1, exercise: e, item: i, bank });
+          gaps.push({ gap: p, number: ++n, exercise: e, item: i, bank });
         }
-      })
-    )
+      });
+    })
   );
-  return out;
+  return { gaps, orders };
 }
 
-/** Заполнен ли пропуск: пустая строка и пробелы — нет */
-export const isFilled = (v: string | number | undefined): boolean =>
-  typeof v === 'number' || (typeof v === 'string' && v.trim() !== '');
+/** Все пропуски варианта по порядку — нумерация как у учителя (сквозная, со сборками) */
+export function listViewGaps(view: WorksheetView): GapRef[] {
+  return walkUnits(view).gaps;
+}
 
+/** Все предложения-сборки варианта (Tests 35) */
+export function listViewOrders(view: WorksheetView): OrderRef[] {
+  return walkUnits(view).orders;
+}
+
+/** Вопросов всего: пропуски + сборки («Заполнено N из M») */
+export function unitCount(view: WorksheetView): number {
+  const { gaps, orders } = walkUnits(view);
+  return gaps.length + orders.length;
+}
+
+/** Есть ли ответ: пустая строка и пробелы — нет; сборка — хоть одно слово (черновик тоже) */
+export const isFilled = (v: AnswerValue | undefined): boolean =>
+  typeof v === 'number' ||
+  (typeof v === 'string' && v.trim() !== '') ||
+  (isOrderAnswer(v) && v.w.length > 0);
+
+/** Заполнено: пропуски с ответом и сборки после «Готово» (черновик не считается) */
 export function filledCount(view: WorksheetView, answers: WorksheetAnswers): number {
-  return listViewGaps(view).filter((g) => isFilled(answers[g.gap.gap])).length;
+  const { gaps, orders } = walkUnits(view);
+  const g = gaps.filter((x) => isFilled(answers[x.gap.gap])).length;
+  const o = orders.filter((x) => orderStatus(answers[x.item.id]) === 'done').length;
+  return g + o;
 }
 
 /** Следующий пустой пропуск после gapId (по кругу); все заполнены — null */
@@ -151,6 +197,7 @@ export function bankGapIds(ex: ViewExercise): string[] {
   if (ex.mode !== 'bank') return [];
   const out: string[] = [];
   for (const it of ex.items) {
+    if (isViewOrder(it)) continue;
     for (const p of it.parts) if (isViewGap(p) && p.kind === 'write') out.push(p.gap);
   }
   return out;
@@ -212,6 +259,89 @@ export function bankGapLabel(number: number, value: string | number | undefined)
     : `Пропуск ${number}, пустой`;
 }
 
+// ─── «Собери предложение» (Tests 35, экраны 7–8) ───
+
+export type OrderStatus = 'empty' | 'draft' | 'done';
+
+/** Пусто / «Собираешь…» / собрано */
+export function orderStatus(v: AnswerValue | undefined): OrderStatus {
+  if (!isOrderAnswer(v) || !v.w.length) return 'empty';
+  return v.done ? 'done' : 'draft';
+}
+
+/** Слова ответа (пусто — []) */
+export const orderWords = (v: AnswerValue | undefined): string[] => (isOrderAnswer(v) ? v.w : []);
+
+/** Плитка сборки: в банке (place null) или на месте place (0…) */
+export interface OrderTile {
+  id: string;
+  text: string;
+  place: number | null;
+}
+
+/**
+ * Плитки предложения и где они стоят. Ответ хранится словами, поэтому одинаковые слова раздаём по
+ * порядку: первое «die» на местах берёт первую плитку «die». Слово без плитки (чужой черновик) —
+ * без плитки, его отбросит `cleanOrderWords`.
+ */
+export function orderTileState(item: ViewOrderItem, words: string[]): OrderTile[] {
+  const tiles: OrderTile[] = item.tiles.map((t) => ({ ...t, place: null }));
+  words.forEach((w, i) => {
+    const free = tiles.find((t) => t.place === null && t.text === w);
+    if (free) free.place = i;
+  });
+  return tiles;
+}
+
+/** Только слова из своих плиток (с повторами) и не больше мест — так примет сервер */
+export function cleanOrderWords(item: ViewOrderItem, words: string[]): string[] {
+  const left = new Map<string, number>();
+  for (const t of item.tiles) left.set(t.text, (left.get(t.text) ?? 0) + 1);
+  const out: string[] = [];
+  for (const w of words) {
+    const n = left.get(w) ?? 0;
+    if (!n || out.length >= item.slots) continue;
+    left.set(w, n - 1);
+    out.push(w);
+  }
+  return out;
+}
+
+/** Плитка из банка — в первое пустое место (места заполняются по порядку). Мест нет — null */
+export function addOrderWord(item: ViewOrderItem, words: string[], text: string): string[] | null {
+  if (words.length >= item.slots) return null;
+  const next = cleanOrderWords(item, [...words, text]);
+  return next.length > words.length ? next : null;
+}
+
+/** Нажали слово на месте at — вернуть в банк, места справа сдвигаются */
+export const removeOrderWord = (words: string[], at: number): string[] =>
+  words.filter((_w, i) => i !== at);
+
+/** Ответ после правки: изменили слова — снова черновик; пусто — ответа нет */
+export function orderAnswer(words: string[], done = false): OrderAnswer | null {
+  return words.length ? { w: words, done } : null;
+}
+
+/** Подпись поля в списке (экран 7) */
+export function orderFieldText(v: AnswerValue | undefined, slots: number): string {
+  const st = orderStatus(v);
+  if (st === 'empty') return 'Нажми, чтобы собрать';
+  const w = orderWords(v);
+  return st === 'done' ? w.join(' ') : `Собираешь… ${w.length} из ${slots}`;
+}
+
+/** Подпись для VoiceOver: «Предложение 4: собрано. Ich habe …» */
+export function orderFieldLabel(number: number, v: AnswerValue | undefined, slots: number): string {
+  const st = orderStatus(v);
+  const w = orderWords(v);
+  if (st === 'empty') return `Предложение ${number}, не собрано. Нажми, чтобы собрать`;
+  if (st === 'draft') {
+    return `Предложение ${number}: собираешь, ${w.length} из ${slots}. ${w.join(' ')}`;
+  }
+  return `Предложение ${number}: собрано. ${w.join(' ')}`;
+}
+
 /** Вставить символ (ä ö ü ß) на место курсора/выделения; → новый текст и позиция курсора */
 export function insertAt(
   text: string,
@@ -254,12 +384,22 @@ export function secondsLeft(
   return Math.max(0, Math.floor((Date.parse(deadlineAt) - (now + offsetMs)) / 1000));
 }
 
-/** Окно «Сдать тест?»: сколько пропусков пустые */
-export function submitConfirm(empty: number): { title: string; message: string } {
+/**
+ * Окно «Сдать тест?»: сколько вопросов без ответа. С «Собери предложение» (orders) считаем
+ * вопросы: несобранное предложение (без «Готово») тоже не заполнено.
+ */
+export function submitConfirm(empty: number, orders = false): { title: string; message: string } {
   if (empty === 0) {
     return {
       title: 'Сдать тест?',
-      message: 'Все пропуски заполнены. Исправить после сдачи не получится.',
+      message: `${orders ? 'Все вопросы заполнены' : 'Все пропуски заполнены'}. Исправить после сдачи не получится.`,
+    };
+  }
+  if (orders) {
+    return {
+      title: `Осталось ${empty} ${pluralize(empty, 'вопрос', 'вопроса', 'вопросов')} без ответа`,
+      message:
+        'Незаполненный пропуск — ноль баллов. Несобранное предложение проверим как есть. Сдать тест сейчас?',
     };
   }
   return {
@@ -282,11 +422,27 @@ export interface ReviewItem {
   hint?: string;
   parts: (string | ReviewGap)[];
 }
+/**
+ * Сборка в разборе (Tests 30, сервер studentReview): слова ученика с отметкой «на месте», верный
+ * порядок, комментарий учителя. Полный экран — Tests 36; пока простая строка.
+ */
+export interface ReviewOrderItem {
+  id: string;
+  kind: 'order';
+  number?: number;
+  prompt?: string;
+  given: { text: string; ok: boolean }[];
+  answer: string[];
+  verdict: 'correct' | 'partial' | 'wrong' | 'none';
+  points: number;
+  comment?: string;
+}
 export interface ReviewExercise {
   id: string;
   title: string;
   instruction: string;
-  items: ReviewItem[];
+  mode?: 'bank' | 'order';
+  items: (ReviewItem | ReviewOrderItem)[];
 }
 
 /** Ответ worksheet-result */
@@ -311,25 +467,30 @@ export interface WorksheetResult {
 }
 
 export const isReviewGap = (p: string | ReviewGap): p is ReviewGap => typeof p !== 'string';
+export const isReviewOrder = (it: ReviewItem | ReviewOrderItem): it is ReviewOrderItem =>
+  (it as ReviewOrderItem).kind === 'order';
 
-/** Разбор: только предложения с ошибками (неверно, полбалла, пусто) */
+/** Разбор: только предложения с ошибками (неверно, полбалла / частично, пусто) */
 export function mistakesOnly(exercises: ReviewExercise[]): ReviewExercise[] {
   return exercises
     .map((ex) => ({
       ...ex,
       items: ex.items.filter((it) =>
-        it.parts.some((p) => isReviewGap(p) && p.verdict !== 'correct')
+        isReviewOrder(it)
+          ? it.verdict !== 'correct'
+          : it.parts.some((p) => isReviewGap(p) && p.verdict !== 'correct')
       ),
     }))
     .filter((ex) => ex.items.length > 0);
 }
 
-/** Счёт разбора: верно / полбалла / неверно / пусто */
+/** Счёт разбора: верно / полбалла (у сборки — частично) / неверно / пусто */
 export function reviewCounts(exercises: ReviewExercise[]) {
   const out = { correct: 0, half: 0, wrong: 0, none: 0 };
   for (const ex of exercises) {
     for (const it of ex.items) {
-      for (const p of it.parts) if (isReviewGap(p)) out[p.verdict]++;
+      if (isReviewOrder(it)) out[it.verdict === 'partial' ? 'half' : it.verdict]++;
+      else for (const p of it.parts) if (isReviewGap(p)) out[p.verdict]++;
     }
   }
   return out;

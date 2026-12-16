@@ -268,6 +268,7 @@ describe('«Собери предложение»: разбор ученика',
     expect(ex.items[0]).toEqual({
       id: 'i1',
       kind: 'order',
+      number: 1,
       prompt: 'Вчера я позвонил своим друзьям.',
       given: given.map((text, i) => ({ text, ok: GESTERN[i] === text })),
       answer: GESTERN,
@@ -275,8 +276,9 @@ describe('«Собери предложение»: разбор ученика',
       points: 0.7,
       comment: 'Глагол всегда на втором месте.',
     });
-    // Пропуски соседнего упражнения — как раньше
-    expect(review.exercises[1].items[0].parts.some((p) => typeof p === 'object')).toBe(true);
+    // Пропуски соседнего упражнения — как раньше, номера сквозные со сборкой
+    const gap = review.exercises[1].items[0].parts.find((p) => typeof p === 'object');
+    expect(gap.number).toBe(2);
   });
 
   it('без ответа — пустой список и основной порядок', () => {

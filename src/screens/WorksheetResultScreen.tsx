@@ -20,11 +20,13 @@ import { writeCache } from '@/services/localCache';
 import { formatDue } from '@/services/homework';
 import {
   isReviewGap,
+  isReviewOrder,
   mistakesOnly,
   pointsText,
   reviewCounts,
   type ReviewGap,
   type ReviewItem,
+  type ReviewOrderItem,
   type WorksheetResult,
 } from '@/services/worksheet';
 import type { RootStackParamList } from '@/types/navigation';
@@ -219,9 +221,13 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
             {exercises.map((ex, e) => (
               <View key={ex.id} style={st.exercise}>
                 {ex.title ? <Text variant="label">{ex.title}</Text> : null}
-                {ex.items.map((item) => (
-                  <ReviewSentence key={item.id} item={item} />
-                ))}
+                {ex.items.map((item) =>
+                  isReviewOrder(item) ? (
+                    <ReviewOrder key={item.id} item={item} />
+                  ) : (
+                    <ReviewSentence key={item.id} item={item} />
+                  )
+                )}
                 {e < exercises.length - 1 ? (
                   <View style={[st.divider, { backgroundColor: colors.border }]} />
                 ) : null}
@@ -278,6 +284,46 @@ function ReviewSentence({ item }: { item: ReviewItem }) {
       {item.hint ? (
         <Text variant="bodyLarge" color="secondary" style={st.word}>
           {` (${item.hint})`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Сборка в разборе — пока простыми строками: что собрал, верный порядок, комментарий.
+ * Слова зелёным/красным и макет — Tests 36.
+ */
+function ReviewOrder({ item }: { item: ReviewOrderItem }) {
+  const colors = useThemeColors();
+  const mine = item.given.map((g) => g.text).join(' ');
+  const verdict =
+    item.verdict === 'correct'
+      ? { text: 'верно', color: colors.successText }
+      : item.verdict === 'partial'
+        ? { text: `частично, ${String(item.points).replace('.', ',')}`, color: colors.warningText }
+        : item.verdict === 'wrong'
+          ? { text: 'неверно', color: colors.errorText }
+          : { text: 'без ответа', color: colors.textSecondary };
+  return (
+    <View style={st.order} accessible>
+      {item.prompt ? (
+        <Text variant="bodySmall" color="secondary">
+          {item.prompt}
+        </Text>
+      ) : null}
+      <Text variant="bodyLarge">{mine || '—'}</Text>
+      <Text variant="caption" style={{ color: verdict.color }}>
+        {verdict.text}
+      </Text>
+      {item.verdict !== 'correct' ? (
+        <Text variant="bodySmall" style={{ color: colors.successText }}>
+          {`Верно: ${item.answer.join(' ')}`}
+        </Text>
+      ) : null}
+      {item.comment ? (
+        <Text variant="caption" color="secondary">
+          {item.comment}
         </Text>
       ) : null}
     </View>
@@ -359,6 +405,7 @@ const st = StyleSheet.create({
   },
   exercise: { gap: spacing.m },
   divider: { height: StyleSheet.hairlineWidth },
+  order: { gap: spacing.xxs },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', rowGap: spacing.xs },
   word: { lineHeight: 32 },
   pill: {

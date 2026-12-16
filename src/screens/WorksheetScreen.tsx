@@ -12,6 +12,10 @@
  * (BankPanel), клавиатура не нужна. Нажатие на пропуск делает его активным (заполненный —
  * возвращает слово), нажатие на занятую плитку возвращает её. Ответ — текст, как у «пишет».
  *
+ * «Собери предложение» (Tests 35, экраны 7–8): в списке — поле «Нажми, чтобы собрать /
+ * Собираешь… / собранное предложение», нажатие открывает лист OrderSheet. Ответ — { w, done },
+ * сохраняется с каждым словом; «Заполнено» считает только собранные (после «Готово»).
+ *
  * Сдача (Tests 18): «Сдать тест» → окно «Осталось N пустых» → worksheet-submit. Время вышло —
  * телефон сдаёт сам; телефон молчит — сервер сдаёт сохранённое при следующем запросе. Контроль
  * выхода — useWorksheetPresence. Сдан — экран результата WorksheetResult (Tests 19).
@@ -31,7 +35,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake } from '@sayem314/react-native-keep-awake';
-import { ShieldAlert, ShieldCheck, X } from 'lucide-react-native';
+import { CheckCircle2, ShieldAlert, ShieldCheck, X } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { useHomeworkStore } from '@/store/homeworkStore';
@@ -56,11 +60,20 @@ import {
   compactAnswers,
   filledCount,
   insertAt,
+  isViewOrder,
   listViewGaps,
+  listViewOrders,
   mergeAnswers,
   nextEmptyGap,
+  orderAnswer,
+  orderFieldLabel,
+  orderFieldText,
+  orderStatus,
+  orderWords,
   placeTile,
   secondsLeft,
+  unitCount,
+  type AnswerValue,
   type BankTile,
   submitConfirm,
   type ViewGap,
@@ -72,6 +85,7 @@ import { log } from '@/utils/logger';
 import { ExamTimer } from './exam/ExamTimer';
 import { WorksheetSentence } from './worksheet/WorksheetSentence';
 import { BankPanel } from './worksheet/BankPanel';
+import { OrderSheet } from './worksheet/OrderSheet';
 import { useWorksheetPresence } from './worksheet/useWorksheetPresence';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Worksheet'>;
@@ -98,6 +112,8 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const [choosing, setChoosing] = useState<ChoiceGap | null>(null);
   /** Пропуск банка, куда встанет следующая плитка; панель банка открыта, пока он есть */
   const [activeBank, setActiveBank] = useState<string | null>(null);
+  /** Предложение-сборка, открытое в листе (Tests 35) */
+  const [ordering, setOrdering] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const [submitting, setSubmitting] = useState(false);
   /** Сдал сам этой кнопкой — на экране результата покажем «+алмазы» */
@@ -182,7 +198,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
   }, [phase, save]);
 
   const setAnswer = useCallback(
-    (gapId: string, value: string | number | null) => {
+    (gapId: string, value: AnswerValue | null) => {
       const next = { ...answersRef.current };
       if (value === null || value === '') delete next[gapId];
       else next[gapId] = value;
@@ -251,7 +267,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
 
   const askSubmit = async () => {
     inputs.current.get(focused ?? '')?.blur();
-    const { title, message } = submitConfirm(gaps.length - filled);
+    const { title, message } = submitConfirm(total - filled, orders.length > 0);
     const ok = await confirmDialog({
       title,
       message,
@@ -284,8 +300,25 @@ export function WorksheetScreen({ navigation, route }: Props) {
   // ─── Пропуски ───
   const view = session?.test.view ?? null;
   const gaps = useMemo(() => (view ? listViewGaps(view) : []), [view]);
-  const numbers = useMemo(() => Object.fromEntries(gaps.map((g) => [g.gap.gap, g.number])), [gaps]);
+  const orders = useMemo(() => (view ? listViewOrders(view) : []), [view]);
+  const numbers = useMemo(
+    () =>
+      Object.fromEntries([
+        ...gaps.map((g) => [g.gap.gap, g.number] as const),
+        ...orders.map((o) => [o.item.id, o.number] as const),
+      ]),
+    [gaps, orders]
+  );
+  const total = view ? unitCount(view) : 0;
   const filled = view ? filledCount(view, answers) : 0;
+  const orderItem = ordering ? (orders.find((o) => o.item.id === ordering)?.item ?? null) : null;
+
+  const openOrder = (itemId: string) => {
+    inputs.current.get(focused ?? '')?.blur();
+    setFocused(null);
+    setActiveBank(null);
+    setOrdering(itemId);
+  };
   const german = session?.test.lang === 'de';
 
   const registerInput = useCallback((gapId: string, ref: TextInput | null) => {
@@ -397,12 +430,13 @@ export function WorksheetScreen({ navigation, route }: Props) {
     if (phase === 'test' && locked && !showRules) {
       // С замком уйти из теста = сдать его (как «Завершить тест» в экзамене)
       inputs.current.get(focused ?? '')?.blur();
-      const left = gaps.length - filled;
+      const left = total - filled;
+      const empty = orders.length
+        ? `Без ответа: ${left} — пустые пропуски засчитаются как неверные. `
+        : `Пустых пропусков: ${left} — они засчитаются как неверные. `;
       const ok = await confirmDialog({
         title: 'Завершить тест?',
-        message: `${
-          left > 0 ? `Пустых пропусков: ${left} — они засчитаются как неверные. ` : ''
-        }Результат сразу уйдёт учителю, вернуться к тесту будет нельзя.`,
+        message: `${left > 0 ? empty : ''}Результат сразу уйдёт учителю, вернуться к тесту будет нельзя.`,
         confirmText: 'Завершить',
         cancelText: 'Продолжить тест',
         destructive: true,
@@ -543,9 +577,9 @@ export function WorksheetScreen({ navigation, route }: Props) {
       {header}
       <View style={[st.progress, { borderBottomColor: colors.border }]}>
         <Text variant="caption" color="secondary">
-          {`Заполнено ${filled} из ${gaps.length}`}
+          {`Заполнено ${filled} из ${total}`}
         </Text>
-        <ProgressBar progress={gaps.length ? (100 * filled) / gaps.length : 0} />
+        <ProgressBar progress={total ? (100 * filled) / total : 0} />
         {locked ? (
           <View style={st.lockRow} accessibilityRole="text">
             <ShieldCheck size={iconSize.xs} color={colors.textSecondary} />
@@ -588,22 +622,32 @@ export function WorksheetScreen({ navigation, route }: Props) {
                   {`${i + 1}.`}
                 </Text>
                 <View style={st.flex}>
-                  <WorksheetSentence
-                    item={item}
-                    numbers={numbers}
-                    answers={answers}
-                    focused={focused}
-                    onChange={onChange}
-                    onFocus={onFocusInput}
-                    onBlur={onBlur}
-                    onSubmit={goNext}
-                    onSelection={onSelection}
-                    onChoose={setChoosing}
-                    registerInput={registerInput}
-                    bank={ex.mode === 'bank'}
-                    activeBank={activeBank}
-                    onBankPress={onBankPress}
-                  />
+                  {isViewOrder(item) ? (
+                    <OrderField
+                      number={numbers[item.id]}
+                      prompt={item.prompt}
+                      value={answers[item.id]}
+                      slots={item.slots}
+                      onPress={() => openOrder(item.id)}
+                    />
+                  ) : (
+                    <WorksheetSentence
+                      item={item}
+                      numbers={numbers}
+                      answers={answers}
+                      focused={focused}
+                      onChange={onChange}
+                      onFocus={onFocusInput}
+                      onBlur={onBlur}
+                      onSubmit={goNext}
+                      onSelection={onSelection}
+                      onChoose={setChoosing}
+                      registerInput={registerInput}
+                      bank={ex.mode === 'bank'}
+                      activeBank={activeBank}
+                      onBankPress={onBankPress}
+                    />
+                  )}
                 </View>
               </View>
             ))}
@@ -668,6 +712,17 @@ export function WorksheetScreen({ navigation, route }: Props) {
         </View>
       ) : null}
 
+      <OrderSheet
+        item={orderItem}
+        number={ordering ? (numbers[ordering] ?? 0) : 0}
+        words={orderWords(ordering ? answers[ordering] : undefined)}
+        done={orderStatus(ordering ? answers[ordering] : undefined) === 'done'}
+        onChange={(w, done) => {
+          if (ordering) setAnswer(ordering, orderAnswer(w, done));
+        }}
+        onClose={() => setOrdering(null)}
+      />
+
       <Sheet
         visible={!!choosing}
         onClose={() => setChoosing(null)}
@@ -729,6 +784,57 @@ export function WorksheetScreen({ navigation, route }: Props) {
   );
 }
 
+/** Поле сборки в списке (экран 7): перевод и «Нажми, чтобы собрать / Собираешь… / собрано» */
+function OrderField({
+  number,
+  prompt,
+  value,
+  slots,
+  onPress,
+}: {
+  number: number;
+  prompt?: string;
+  value: AnswerValue | undefined;
+  slots: number;
+  onPress: () => void;
+}) {
+  const colors = useThemeColors();
+  const status = orderStatus(value);
+  return (
+    <View style={st.orderBox}>
+      {prompt ? <Text variant="bodyLarge">{prompt}</Text> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={orderFieldLabel(number, value, slots)}
+        onPress={onPress}
+        style={({ pressed }) => [
+          st.orderField,
+          {
+            borderColor:
+              status === 'done'
+                ? colors.primary
+                : status === 'draft'
+                  ? alpha(colors.primary, 40)
+                  : colors.border,
+            borderStyle: status === 'empty' ? 'dashed' : 'solid',
+            backgroundColor: status === 'done' ? alpha(colors.primary, 10) : colors.surface,
+          },
+          pressed && { opacity: 0.8 },
+        ]}
+      >
+        <Text
+          variant={status === 'done' ? 'bodyLarge' : 'body'}
+          color={status === 'done' ? undefined : 'secondary'}
+          style={st.flex}
+        >
+          {orderFieldText(value, slots)}
+        </Text>
+        {status === 'done' ? <CheckCircle2 size={iconSize.s} color={colors.primary} /> : null}
+      </Pressable>
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
@@ -765,6 +871,17 @@ const st = StyleSheet.create({
     borderRadius: borderRadius.m,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  orderBox: { gap: spacing.xs },
+  orderField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    minHeight: 48,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.s,
+    borderWidth: 1.5,
+    borderRadius: borderRadius.l,
   },
   options: { gap: spacing.s, paddingHorizontal: spacing.m, paddingBottom: spacing.m },
   rules: { gap: spacing.s, borderWidth: 1 },
