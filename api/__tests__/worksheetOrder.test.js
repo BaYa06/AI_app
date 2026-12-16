@@ -9,13 +9,22 @@ import { checkOrder, scoreAnswers } from '../_worksheet/check.js';
 import {
   copyVariant,
   listOrderItems,
+  listUnits,
+  needsNewApp,
   parseMarkup,
   recommendedMinutes,
   stats,
   studentView,
   validate,
 } from '../_worksheet/model.js';
-import { filledCount, studentReview } from '../_worksheet/results.js';
+import {
+  attemptReview,
+  compareGroups,
+  filledCount,
+  gapStats,
+  planAccept,
+  studentReview,
+} from '../_worksheet/results.js';
 
 const GESTERN = ['Ich', 'habe', 'gestern', 'meine', 'Freunde', 'angerufen.'];
 const ICH = ['Ich', 'habe', 'meine', 'Freunde', 'gestern', 'angerufen.'];
@@ -271,5 +280,132 @@ describe('«Собери предложение»: разбор ученика',
   it('без ответа — пустой список и основной порядок', () => {
     const r = studentReview(orderDoc(), { variant_id: 'A', answers: {} });
     expect(r.exercises[0].items[0]).toMatchObject({ given: [], answer: GESTERN, verdict: 'none' });
+  });
+});
+
+describe('единицы проверки и итоги учителя (Tests 31)', () => {
+  const HALF = ['Ich', 'habe', 'gestern', 'Freunde', 'meine', 'angerufen.'];
+  // Ни одно слово не на месте ни в одном верном порядке
+  const WRONG = ['habe', 'Ich', 'Freunde', 'gestern', 'angerufen.', 'meine'];
+  const doc = () => orderDoc([orderItem(), orderItem({ id: 'i2', prompt: 'Второе.' })]);
+  const gapId = (c) => c.variants[0].exercises[1].items[0].parts.find((p) => p.gap).gap;
+  const att = (id, answers, extra = {}) => ({
+    id,
+    user_id: `u${id}`,
+    variant_id: 'A',
+    answers,
+    submitted_at: '2026-12-16T10:00:00Z',
+    ...extra,
+  });
+
+  it('listUnits: сборка и пропуски — сквозные номера в порядке документа', () => {
+    const units = listUnits(doc().variants[0]);
+    expect(units.map((u) => [u.kind, u.number, u.exercise, u.item])).toEqual([
+      ['order', 1, 1, 1],
+      ['order', 2, 1, 2],
+      ['write', 3, 2, 1],
+      ['write', 4, 2, 1],
+    ]);
+    expect(units[0].id).toBe('i1');
+  });
+
+  it('needsNewApp: банк или сборка — нужно новое приложение', () => {
+    expect(needsNewApp(doc())).toBe(true);
+    const old = doc();
+    old.variants[0].exercises.shift();
+    expect(needsNewApp(old)).toBe(false);
+    old.variants[0].exercises[0].mode = 'bank';
+    expect(needsNewApp(old)).toBe(true);
+    expect(needsNewApp(null)).toBe(false);
+  });
+
+  it('«где ошибаются»: у сборки частично = half, частая неверная последовательность', () => {
+    const c = doc();
+    const rows = gapStats(c, [
+      att('1', { i1: answer(GESTERN) }),
+      att('2', { i1: answer(HALF) }),
+      att('3', { i1: answer(WRONG) }),
+      att('4', { i1: answer(WRONG) }),
+      att('5', {}, { submitted_at: null }),
+    ]);
+    const row = rows.find((g) => g.gapId === 'i1');
+    expect(row).toMatchObject({
+      kind: 'order',
+      number: 1,
+      answer: GESTERN.join(' '),
+      sentence: 'Вчера я позвонил своим друзьям.',
+      accepted: [ICH.join(' ')],
+      total: 4,
+      correct: 1,
+      half: 1,
+      wrong: 2,
+      none: 0,
+      errorPct: 75,
+      topWrong: { text: WRONG.join(' '), count: 2, value: WRONG },
+    });
+    // Пропуски — как раньше, но номера после сборок
+    expect(rows.find((g) => g.gapId === gapId(c))).toMatchObject({ kind: 'write', number: 3 });
+  });
+
+  it('перевод скрыт — строка учителя — верный порядок', () => {
+    const c = orderDoc([orderItem({ prompt: '' })], { hideTranslation: true });
+    expect(gapStats(c, [])[0].sentence).toBe(GESTERN.join(' '));
+  });
+
+  it('«засчитать всем» для сборки: только те же слова, балл пересчитан, повтор — already', () => {
+    const c = doc();
+    const odd = ['habe', 'Ich', 'gestern', 'meine', 'Freunde', 'angerufen.'];
+    const attempts = [att('1', { i1: answer(odd) }), att('2', { i1: answer(GESTERN) })];
+    expect(planAccept(c, 'i1', ['Ich', 'habe'], attempts)).toEqual({ error: 'answer' });
+    expect(planAccept(c, 'i1', [...GESTERN.slice(0, 5), 'habt'], attempts)).toEqual({
+      error: 'answer',
+    });
+    expect(planAccept(c, 'i1', 'Ich habe', attempts)).toEqual({ error: 'answer' });
+    expect(planAccept(c, 'i1', ICH, attempts)).toEqual({ error: 'already' });
+    expect(planAccept(c, 'nope', odd, attempts)).toEqual({ error: 'gap' });
+
+    const plan = planAccept(c, 'i1', odd, attempts);
+    expect(plan.snapshot.variants[0].exercises[0].items[0].accepted).toEqual([odd]);
+    expect(c.variants[0].exercises[0].items[0].accepted).toBeUndefined(); // исходный не тронут
+    expect(plan.changes).toEqual([
+      // было «частично» 0,7 из 4 → 18 %
+      { attemptId: '1', userId: 'u1', oldScore: 18, score: 25, points: 1, maxPoints: 4 },
+    ]);
+    // В итогах засчитанный порядок — среди принятых
+    expect(gapStats(plan.snapshot, [])[0].accepted).toContain(odd.join(' '));
+  });
+
+  it('пропуски «засчитать всем» — как раньше', () => {
+    const c = doc();
+    const plan = planAccept(c, gapId(c), 'habe', [att('1', { [gapId(c)]: 'habe' })]);
+    expect(plan.changes).toHaveLength(1);
+  });
+
+  it('карточка ученика у учителя: сборка строкой, вердикт «частично»', () => {
+    const review = attemptReview(doc(), att('1', { i1: answer(HALF) }));
+    expect(review.maxPoints).toBe(4);
+    expect(review.gaps[0]).toMatchObject({
+      gapId: 'i1',
+      number: 1,
+      kind: 'order',
+      sentence: 'Вчера я позвонил своим друзьям.',
+      answer: GESTERN.join(' '),
+      given: HALF.join(' '),
+      verdict: 'partial',
+      points: 0.7,
+    });
+    expect(review.gaps[1]).toMatchObject({ gapId: 'i2', given: null, verdict: 'none' });
+    expect(review.gaps.map((g) => g.number)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('«Сравнить группы» понимает сборку по id предложения', () => {
+    const c = doc();
+    const bad = Array.from({ length: 3 }, (_, i) => att(String(i), { i1: answer(WRONG) }));
+    const good = Array.from({ length: 3 }, (_, i) => att(String(i), { i1: answer(GESTERN) }));
+    const res = compareGroups([
+      { homeworkId: 'h1', totals: {}, gaps: gapStats(c, bad) },
+      { homeworkId: 'h2', totals: {}, gaps: gapStats(c, good) },
+    ]);
+    expect(res.gaps.find((g) => g.gapId === 'i1')).toMatchObject({ kind: 'one', hardIn: 'h1' });
   });
 });

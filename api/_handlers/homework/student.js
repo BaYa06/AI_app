@@ -6,6 +6,8 @@
  *                          ?worksheets=1 — приложение умеет тесты с пропусками (plan/new/test_builder.md,
  *                          Tests 15): тогда и они, тест «на уроке» — первым. Старое приложение параметр
  *                          не шлёт и тестов не видит (оно открыло бы «Изучить» с пустым списком слов).
+ *                          ?worksheets=2 — умеет и банк слов, и «Собери предложение» (Tests 31); с 1
+ *                          такие тесты не отдаём (старый экран теста их не покажет).
  * POST session-complete  { cards: [{ cardId, firstTry }] } — после ЗАКОНЧЕННОЙ сессии
  *                          «Изучить» / «Повторить» (вариант Б). Засчитывает слова заданий ученика,
  *                          сданное задание фиксирует снимком (+20 алмазов, если в срок).
@@ -20,11 +22,24 @@ import { finalizeMine } from '../../_worksheet/store.js';
 const RECENT_SUBMITTED_DAYS = 3;
 const OVERDUE_VISIBLE_DAYS = 30;
 
+/** Тест с банком слов или сборкой (как needsNewApp в model.js) — только для worksheets=2 */
+const NEW_MODES_PATH = '$.variants[*].exercises[*] ? (@.mode == "bank" || @.mode == "order")';
+
+/**
+ * Уровень тестов, который понимает приложение (?worksheets=): 0 — никаких, 1 — пропуски «пишет»
+ * и «выбор» (Tests 15), 2 — ещё банк слов и «Собери предложение» (Tests 31).
+ */
+export function worksheetLevel(value) {
+  const n = Number(value);
+  return n >= 2 ? 2 : n === 1 ? 1 : 0;
+}
+
 /**
  * Задания, выданные ученику me (по курсам, где он ученик), без отменённых.
- * worksheets — вместе с тестами с пропусками (только для приложения, которое их открывает).
+ * worksheets — вместе с тестами: true или 2 — все, 1 — без банка и сборки, false/0 — без тестов.
  */
 export function myHomeworkSql(sql, me, { worksheets = false } = {}) {
+  const level = worksheets === true ? 2 : worksheetLevel(worksheets);
   return sql`
     SELECT h.id FROM homework h
     JOIN course_members cm ON cm.course_id = h.course_id
@@ -32,7 +47,9 @@ export function myHomeworkSql(sql, me, { worksheets = false } = {}) {
     WHERE h.canceled_at IS NULL
       -- Тест с пропусками (plan/new/test_builder.md, Tests 6 и 15): старое приложение показало бы
       -- «Изучить» с пустым списком слов, поэтому тест видит только то, что прислало worksheets=1
-      AND (${worksheets} OR h.kind <> 'worksheet')
+      -- Tests 31: банк слов и сборку старый экран теста не покажет — такие тесты только для 2
+      AND (h.kind <> 'worksheet' OR ${level >= 2}
+        OR (${level >= 1} AND NOT (h.worksheet_snapshot @? ${NEW_MODES_PATH}::jsonpath)))
       AND (h.assign_all OR EXISTS (
         SELECT 1 FROM homework_assignees ha WHERE ha.homework_id = h.id AND ha.user_id = ${me}::uuid
       ))
@@ -41,8 +58,10 @@ export function myHomeworkSql(sql, me, { worksheets = false } = {}) {
 
 /** Пропусков в варианте A снимка (у вариантов поровну — в вебе это предупреждение, не ошибка) */
 const GAPS_PATH = '$.variants[0].exercises[*].items[*].parts[*] ? (exists(@.gap))';
+/** Предложений-сборок в варианте A — тоже по вопросу на каждое (Tests 31) */
+const ORDER_PATH = '$.variants[0].exercises[*].items[*] ? (@.kind == "order")';
 
-export async function myHomework(sql, me, { worksheets = false } = {}) {
+export async function myHomework(sql, me, { worksheets = 0 } = {}) {
   if (worksheets) {
     // Время вышло, а телефон молчал — сдаём сохранённое до того, как показать список
     await finalizeMine(sql, me);
@@ -54,6 +73,7 @@ export async function myHomework(sql, me, { worksheets = false } = {}) {
       CASE WHEN h.kind = 'worksheet' THEN h.worksheet_snapshot->>'lang' END AS ws_lang,
       CASE WHEN h.kind = 'worksheet'
         THEN jsonb_array_length(jsonb_path_query_array(h.worksheet_snapshot, ${GAPS_PATH}::jsonpath))
+          + jsonb_array_length(jsonb_path_query_array(h.worksheet_snapshot, ${ORDER_PATH}::jsonpath))
       END AS ws_gaps,
       wa.started_at AS ws_started_at, wa.deadline_at AS ws_deadline_at,
       (SELECT COUNT(*)::int FROM cards WHERE id = ANY(h.card_ids)) AS words,

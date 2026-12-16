@@ -193,13 +193,18 @@ export type ResultStudent = {
   exitEnded?: boolean;
 };
 
+/** Ответ для «засчитать всем»: текст, номер варианта или слова сборки по порядку */
+export type AcceptValue = string | number | string[];
+
 export type ResultGap = {
   gapId: string;
   variant: string;
   number: number;
   exercise: number;
   item: number;
-  kind: 'write' | 'choice';
+  /** 'order' — предложение-сборка (Tests 31): gapId — id предложения, answer — порядок строкой,
+   *  sentence — перевод, half — «частично» */
+  kind: 'write' | 'choice' | 'order';
   answer: string;
   sentence: string;
   accepted: string[];
@@ -209,8 +214,8 @@ export type ResultGap = {
   wrong: number;
   none: number;
   errorPct: number;
-  /** value — что передать в accept: текст («пишет») или номер варианта («выбор») */
-  topWrong: { text: string; count: number; value: string | number } | null;
+  /** value — что передать в accept: текст («пишет»), номер варианта («выбор») или слова («сборка») */
+  topWrong: { text: string; count: number; value: AcceptValue } | null;
 };
 
 export type WorksheetResults = {
@@ -243,11 +248,12 @@ export type AttemptGap = {
   number: number;
   exercise: number;
   item: number;
-  kind: 'write' | 'choice';
+  kind: 'write' | 'choice' | 'order';
   sentence: string;
   answer: string;
   given: string | null;
-  verdict: 'correct' | 'half' | 'wrong' | 'none';
+  /** 'partial' — сборка, часть слов на местах (Tests 31) */
+  verdict: 'correct' | 'half' | 'partial' | 'wrong' | 'none';
   accepted: boolean;
   points: number;
 };
@@ -413,7 +419,7 @@ export const WorksheetData = {
   accept(
     homeworkId: string,
     gapId: string,
-    answer: string | number,
+    answer: AcceptValue,
     apply: boolean
   ): Promise<AcceptPlan> {
     const fake = preview();

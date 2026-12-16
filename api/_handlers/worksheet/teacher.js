@@ -9,7 +9,7 @@ import {
   LANGS,
   copyVariant,
   emptyContent,
-  listGaps,
+  listUnits,
   makeIdFactory,
   parseMarkup,
   summarize,
@@ -615,7 +615,7 @@ async function issueToCourse(sql, userId, w, plan, courses) {
     mode: parsed.settings.mode,
     teacher: course?.teacher ?? null,
     title: w.title,
-    count: listGaps(w.content.variants[0]).length,
+    count: listUnits(w.content.variants[0]).length,
     minutes: parsed.settings.timeLimitMin,
     dueText: live ? null : formatInZone(created[0].due_at, course?.timezone || DEFAULT_TIMEZONE),
     homeworkId,
@@ -677,7 +677,7 @@ async function loadResults(sql, hw) {
   `;
   const snapshot = hw.worksheet_snapshot;
   const gapsIn = Object.fromEntries(
-    (snapshot?.variants || []).map((v) => [v.id, listGaps(v).length])
+    (snapshot?.variants || []).map((v) => [v.id, listUnits(v).length])
   );
   const students = rows.map((r) => {
     const status = attemptStatus(r);

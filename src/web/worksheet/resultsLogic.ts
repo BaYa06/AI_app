@@ -108,6 +108,10 @@ export function verdictLabel(g: AttemptGap): {
     return { label: g.accepted ? 'засчитано' : 'верно', tone: 'success' };
   }
   if (g.verdict === 'half') return { label: 'опечатка, ½', tone: 'warning' };
+  // Сборка (Tests 31): часть слов на местах — доля балла
+  if (g.verdict === 'partial') {
+    return { label: `частично, ${String(g.points).replace('.', ',')}`, tone: 'warning' };
+  }
   if (g.verdict === 'wrong') return { label: 'неверно', tone: 'error' };
   return { label: 'без ответа', tone: 'neutral' };
 }

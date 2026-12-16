@@ -7,7 +7,7 @@
  */
 
 import { checkGap, checkOrder, clean, orderWordsOf, scoreAnswers } from './check.js';
-import { findGap, findVariant, isGap, isOrder, isOrderItem, listGaps, LIMITS } from './model.js';
+import { findVariant, isGap, isOrder, isOrderItem, listUnits, LIMITS } from './model.js';
 import { AWAY_GRACE_MS } from './attempt.js';
 import { exitLocked } from './settings.js';
 
@@ -103,10 +103,59 @@ function wrongLabel(gap, response) {
   return clean(response);
 }
 
+/** Проверка одной единицы (пропуск или сборка) — как в scoreAnswers */
+function checkUnit(unit, response, lang) {
+  return unit.kind === 'order'
+    ? checkOrder(unit.order, response, { strict: !!unit.ex.strict })
+    : checkGap(unit.gap, response, lang, { bank: unit.bank });
+}
+
+/** Слова сборки строкой: «Ich habe gestern …» */
+const joinWords = (words) => (words || []).join(' ');
+
+/** Верный ответ единицы для показа: сборка — основной порядок строкой */
+function unitAnswer(unit) {
+  return unit.kind === 'order' ? joinWords(unit.order.words) : shownAnswer(unit.gap);
+}
+
+/** Строка единицы для учителя: пропуск — предложение с [ответом], сборка — перевод (или ответ) */
+function unitSentence(variant, unit) {
+  if (unit.kind === 'order') {
+    return String(unit.order.prompt || '') || joinWords(unit.order.words);
+  }
+  return sentenceText(variant.exercises[unit.exercise - 1].items[unit.item - 1], unit.gap.gap);
+}
+
+/** Что ещё засчитывается: у выбора — тексты вариантов; у сборки — допустимые порядки строками */
+function unitAccepted(unit) {
+  if (unit.kind === 'order') {
+    return [...(unit.order.acceptOrders || []), ...(unit.order.accepted || [])].map(joinWords);
+  }
+  const { gap } = unit;
+  return gap.kind === 'choice'
+    ? (gap.accepted || []).map((i) => gap.options[i])
+    : [...(gap.accepted || [])];
+}
+
+/** Неверный ответ для «частый неверный»: { label, value } — value уходит в planAccept */
+function wrongOf(unit, response) {
+  if (unit.kind === 'order') {
+    const words = orderWordsOf(response);
+    return words?.length ? { label: joinWords(words), value: words } : null;
+  }
+  const label = wrongLabel(unit.gap, response);
+  if (!label) {
+    return null;
+  }
+  return { label, value: unit.gap.kind === 'choice' ? Number(response) : label };
+}
+
 /**
- * «Где ошибаются чаще всего» по сданным попыткам: для каждого пропуска — сколько верно,
- * полбалла, неверно, без ответа; частый неверный ответ; доля ошибок (всё, кроме «верно»).
- * topWrong.value — что передать в planAccept: текст («пишет») или номер варианта («выбор»).
+ * «Где ошибаются чаще всего» по сданным попыткам: для каждой единицы проверки (пропуск или
+ * сборка, Tests 31) — сколько верно, полбалла (у сборки — частично), неверно, без ответа; частый
+ * неверный ответ (у сборки — последовательность слов); доля ошибок (всё, кроме «верно»).
+ * gapId — id пропуска или предложения-сборки. topWrong.value — что передать в planAccept: текст
+ * («пишет»), номер варианта («выбор») или список слов («сборка»).
  * Сортировка: больше ошибок — выше, при равенстве — по номеру.
  */
 export function gapStats(snapshot, attempts) {
@@ -114,20 +163,18 @@ export function gapStats(snapshot, attempts) {
   const out = [];
   for (const variant of snapshot?.variants || []) {
     const mine = done.filter((a) => a.variant_id === variant.id);
-    const gaps = listGaps(variant);
-    for (const { gap, number, exercise, item, bank } of gaps) {
+    for (const unit of listUnits(variant)) {
       const counts = { correct: 0, half: 0, wrong: 0, none: 0 };
       const wrongs = new Map(); // текст → { count, value } (value для «Засчитать всем»)
       for (const a of mine) {
-        const response = a.answers?.[gap.gap];
-        const { verdict } = checkGap(gap, response, snapshot.lang, { bank });
-        counts[verdict]++;
-        if (verdict === 'wrong' || verdict === 'half') {
-          const label = wrongLabel(gap, response);
-          if (label) {
-            const seen = wrongs.get(label);
-            const value = gap.kind === 'choice' ? Number(response) : label;
-            wrongs.set(label, { count: (seen?.count || 0) + 1, value: seen?.value ?? value });
+        const response = a.answers?.[unit.id];
+        const { verdict } = checkUnit(unit, response, snapshot.lang);
+        counts[verdict === 'partial' ? 'half' : verdict]++;
+        if (verdict === 'wrong' || verdict === 'half' || verdict === 'partial') {
+          const w = wrongOf(unit, response);
+          if (w) {
+            const seen = wrongs.get(w.label);
+            wrongs.set(w.label, { count: (seen?.count || 0) + 1, value: seen?.value ?? w.value });
           }
         }
       }
@@ -135,20 +182,16 @@ export function gapStats(snapshot, attempts) {
         (x, y) => y[1].count - x[1].count || x[0].localeCompare(y[0])
       )[0];
       const total = mine.length;
-      const itemObj = variant.exercises[exercise - 1].items[item - 1];
       out.push({
-        gapId: gap.gap,
+        gapId: unit.id,
         variant: variant.id,
-        number,
-        exercise,
-        item,
-        kind: gap.kind,
-        answer: gap.kind === 'choice' ? gap.options[gap.correct] : gap.answers[0],
-        sentence: sentenceText(itemObj, gap.gap),
-        accepted:
-          gap.kind === 'choice'
-            ? (gap.accepted || []).map((i) => gap.options[i])
-            : [...(gap.accepted || [])],
+        number: unit.number,
+        exercise: unit.exercise,
+        item: unit.item,
+        kind: unit.kind,
+        answer: unitAnswer(unit),
+        sentence: unitSentence(variant, unit),
+        accepted: unitAccepted(unit),
         total,
         ...counts,
         errorPct: total ? Math.round((100 * (total - counts.correct)) / total) : 0,
@@ -159,23 +202,48 @@ export function gapStats(snapshot, attempts) {
   return out.sort((a, b) => b.errorPct - a.errorPct || a.number - b.number);
 }
 
+/** Единица проверки по id во всех вариантах: { unit, variant } или null */
+function findUnit(snapshot, id) {
+  for (const variant of snapshot?.variants || []) {
+    const unit = listUnits(variant).find((u) => u.id === id);
+    if (unit) {
+      return { unit, variant };
+    }
+  }
+  return null;
+}
+
+/** Те же слова, что в предложении (с повторами), без лишних плиток */
+function sameWords(a, b) {
+  const sort = (x) => [...x].sort().join('\u0000');
+  return a.length === b.length && sort(a) === sort(b);
+}
+
 /**
- * «Засчитать всем» (Tests 7): новый снимок с ответом в accepted пропуска и пересчёт сданных попыток.
- * @param answer — текст («пишет») или исходный номер варианта («выбор»)
+ * «Засчитать всем» (Tests 7; сборка — Tests 31): новый снимок с ответом в accepted единицы
+ * и пересчёт сданных попыток.
+ * @param answer — текст («пишет»), исходный номер варианта («выбор») или список слов («сборка»:
+ *   те же слова, что в предложении, в другом порядке)
  * @returns { error } или { snapshot, changes: [{ attemptId, userId, oldScore, score, points, maxPoints }] }
- *   error: gap — нет пропуска; answer — пусто/длинно/нет такого варианта; already — уже засчитывается.
+ *   error: gap — нет такой единицы; answer — пусто/длинно/нет такого варианта/не те слова;
+ *   already — уже засчитывается.
  */
 export function planAccept(snapshot, gapId, answer, attempts) {
   const next = JSON.parse(JSON.stringify(snapshot));
-  const found = findGap(next, gapId);
+  const found = findUnit(next, gapId);
   if (!found) {
     return { error: 'gap' };
   }
-  const { gap, variant, bank } = found;
+  const { unit, variant } = found;
   let value;
-  if (gap.kind === 'choice') {
+  if (unit.kind === 'order') {
+    value = Array.isArray(answer) ? answer.map((w) => (typeof w === 'string' ? w : '')) : null;
+    if (!value || value.some((w) => !w) || !sameWords(value, unit.order.words || [])) {
+      return { error: 'answer' };
+    }
+  } else if (unit.kind === 'choice') {
     value = Number(answer);
-    if (!Number.isInteger(value) || value < 0 || value >= gap.options.length) {
+    if (!Number.isInteger(value) || value < 0 || value >= unit.gap.options.length) {
       return { error: 'answer' };
     }
   } else {
@@ -184,10 +252,12 @@ export function planAccept(snapshot, gapId, answer, attempts) {
       return { error: 'answer' };
     }
   }
-  if (checkGap(gap, value, next.lang, { bank }).verdict === 'correct') {
+  const asResponse = unit.kind === 'order' ? { w: value, done: true } : value;
+  if (checkUnit(unit, asResponse, next.lang).verdict === 'correct') {
     return { error: 'already' };
   }
-  gap.accepted = [...(gap.accepted || []), value];
+  const target = unit.kind === 'order' ? unit.order : unit.gap;
+  target.accepted = [...(target.accepted || []), value];
 
   const changes = [];
   for (const a of attempts || []) {
@@ -223,23 +293,32 @@ export const shownAnswer = (gap) =>
   gap.kind === 'choice' ? gap.options[gap.correct] : gap.answers[0];
 
 /**
- * Разбор попытки по пропускам (карточка ученика у учителя, Tests 7/14): предложение с ответом
+ * Разбор попытки по единицам проверки (карточка ученика у учителя, Tests 7/14; сборка — Tests 31): предложение с ответом
  * в скобках, верный ответ, ответ ученика текстом, вердикт и баллы.
  */
 export function attemptReview(snapshot, attempt) {
   const variant = findVariant(snapshot, attempt.variant_id) || { exercises: [] };
   const scored = scoreAttempt(snapshot, attempt);
-  const gaps = listGaps(variant).map(({ gap, number, exercise, item }) => ({
-    gapId: gap.gap,
-    number,
-    exercise,
-    item,
-    kind: gap.kind,
-    sentence: sentenceText(variant.exercises[exercise - 1].items[item - 1], gap.gap),
-    answer: shownAnswer(gap),
-    given: givenText(gap, attempt.answers?.[gap.gap]),
-    ...scored.gaps[gap.gap],
-  }));
+  const gaps = listUnits(variant).map((unit) => {
+    const raw = attempt.answers?.[unit.id];
+    const words = unit.kind === 'order' ? orderWordsOf(raw) : null;
+    return {
+      gapId: unit.id,
+      number: unit.number,
+      exercise: unit.exercise,
+      item: unit.item,
+      kind: unit.kind,
+      sentence: unitSentence(variant, unit),
+      answer: unitAnswer(unit),
+      given:
+        unit.kind === 'order'
+          ? words?.length
+            ? joinWords(words)
+            : null
+          : givenText(unit.gap, raw),
+      ...scored.gaps[unit.id],
+    };
+  });
   return { points: scored.points, maxPoints: scored.maxPoints, gaps };
 }
 

@@ -20,6 +20,7 @@ import {
 } from '../worksheet/model';
 import type {
   AcceptPlan,
+  AcceptValue,
   AssignInput,
   Attempt,
   CompareGap,
@@ -669,7 +670,7 @@ export const PreviewWorksheets = {
     });
   },
 
-  accept(homeworkId: string, gapId: string, answer: string | number, apply: boolean) {
+  accept(homeworkId: string, gapId: string, answer: AcceptValue, apply: boolean) {
     const i = findIssue(homeworkId);
     const plan = R.planAccept(i.snapshot, gapId, answer, i.attempts) as {
       error?: string;

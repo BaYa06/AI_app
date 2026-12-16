@@ -95,6 +95,50 @@ export function listOrderItems(variant) {
   return out;
 }
 
+/**
+ * Единицы проверки варианта (Tests 31) в порядке документа: пропуск или предложение-сборка.
+ * Номера сквозные по обоим видам. { id, kind: 'write'|'choice'|'order', number, exercise, item,
+ * gap? (пропуск), bank? (пропуск в банке), order? (предложение), ex }
+ */
+export function listUnits(variant) {
+  const out = [];
+  (variant?.exercises || []).forEach((ex, ei) => {
+    (ex.items || []).forEach((item, ii) => {
+      const at = { exercise: ei + 1, item: ii + 1, ex };
+      if (isOrderItem(item)) {
+        if (isOrder(ex)) {
+          out.push({ id: item.id, kind: 'order', number: out.length + 1, order: item, ...at });
+        }
+        return;
+      }
+      for (const part of item.parts || []) {
+        if (isGap(part)) {
+          const bank = isBank(ex) && part.kind === 'write';
+          out.push({
+            id: part.gap,
+            kind: part.kind,
+            number: out.length + 1,
+            gap: part,
+            bank,
+            ...at,
+          });
+        }
+      }
+    });
+  });
+  return out;
+}
+
+/**
+ * Тесту нужно приложение с банком и сборкой (Tests 31): есть упражнение mode 'bank' или 'order'.
+ * Такой тест ученику отдаём только по worksheets=2.
+ */
+export function needsNewApp(content) {
+  return (content?.variants || []).some((v) =>
+    (v.exercises || []).some((ex) => ex.mode === 'bank' || ex.mode === 'order')
+  );
+}
+
 /** Упражнение «банк слов» (Tests 29) */
 export function isBank(exercise) {
   return exercise?.mode === 'bank';

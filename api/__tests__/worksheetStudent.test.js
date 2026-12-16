@@ -498,3 +498,82 @@ describe('результат и разбор (Tests 19)', () => {
     expect((await call('GET', 'worksheet-result', {}, { homeworkId: HW })).statusCode).toBe(409);
   });
 });
+
+describe('совместимость: банк и сборка только новому приложению (Tests 31)', () => {
+  const ORDER_EX = {
+    id: 'e9',
+    title: 'Собери',
+    mode: 'order',
+    items: [{ id: 'i9', kind: 'order', prompt: 'Я дома.', words: ['Ich', 'bin', 'zu', 'Hause.'] }],
+  };
+  const v2 = () => {
+    const snap = snapshot(['A']);
+    snap.variants[0].exercises.push(JSON.parse(JSON.stringify(ORDER_EX)));
+    return snap;
+  };
+  const mine = (hw) => mockRules.push([/^SELECT h\.id, h\.title, h\.due_at/, () => [hw]]);
+
+  it('старое приложение (без v: 2) — 426 update на start и result', async () => {
+    mine(issue({ worksheet_snapshot: v2() }));
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW });
+    expect(res.statusCode).toBe(426);
+    expect(res.body.error).toBe('update');
+    const r = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
+    expect(r.statusCode).toBe(426);
+    expect(mockQueries.some((q) => /INSERT INTO worksheet_attempts/.test(q.text))).toBe(false);
+  });
+
+  it('v: 2 — тест открывается; вопросов = пропуски + предложения', async () => {
+    mine(issue({ worksheet_snapshot: v2() }));
+    mockRules.push([
+      /^SELECT id, user_id, variant_id, option_seed/,
+      () => [
+        {
+          id: 'a1',
+          user_id: ME,
+          variant_id: 'A',
+          option_seed: 5,
+          answers: {},
+          started_at: iso(Date.now()),
+          deadline_at: null,
+          submitted_at: null,
+          away_count: 0,
+        },
+      ],
+    ]);
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW, v: 2 });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.test.gaps).toBe(5);
+    expect(res.body.test.view.exercises[1]).toMatchObject({ mode: 'order' });
+  });
+
+  it('тест без банка и сборки старому приложению открывается как раньше', async () => {
+    mine(issue());
+    mockRules.push([/^SELECT id, user_id, variant_id, option_seed/, () => []]);
+    mockRules.push([/GROUP BY variant_id/, () => []]);
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW });
+    expect(res.statusCode).not.toBe(426);
+  });
+
+  it('my-homework: 1 — без новых способов, 2 — все, без флага — без тестов', async () => {
+    const levelOf = async (query) => {
+      mockQueries = [];
+      await call('GET', 'my-homework', {}, query);
+      const q = mockQueries.find((x) => /kind <> 'worksheet'/.test(x.text));
+      // значения: me, level >= 2, level >= 1, путь jsonpath
+      const i = q.values.findIndex((v) => typeof v === 'boolean');
+      return [q.values[i], q.values[i + 1], q.values[i + 2]];
+    };
+    expect(await levelOf({ worksheets: '2' })).toEqual([
+      true,
+      true,
+      expect.stringContaining('order'),
+    ]);
+    expect(await levelOf({ worksheets: '1' })).toEqual([
+      false,
+      true,
+      expect.stringContaining('bank'),
+    ]);
+    expect(await levelOf({})).toEqual([false, false, expect.any(String)]);
+  });
+});

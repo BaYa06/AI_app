@@ -113,6 +113,10 @@ describe('итоги теста', () => {
     expect(acceptErrorText(new Error('x'))).toBeNull();
     expect(verdictLabel({ verdict: 'correct', accepted: true } as never).label).toBe('засчитано');
     expect(verdictLabel({ verdict: 'none', accepted: false } as never).tone).toBe('neutral');
+    expect(verdictLabel({ verdict: 'partial', accepted: false, points: 0.7 } as never)).toEqual({
+      label: 'частично, 0,7',
+      tone: 'warning',
+    });
   });
 
   it('значок без балла и подсветка пропуска в предложении', () => {

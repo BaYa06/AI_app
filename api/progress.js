@@ -4,7 +4,7 @@ import { ensureDatabaseInitialized } from './_db-init.js';
 import { HttpError, UUID_RE, uuid, assertReadableSet } from './_access.js';
 import { courseSetIdsSql } from './_course.js';
 import { log } from './_log.js';
-import { myHomework, sessionComplete } from './_handlers/homework/student.js';
+import { myHomework, sessionComplete, worksheetLevel } from './_handlers/homework/student.js';
 import {
   worksheetAway,
   worksheetBack,
@@ -37,8 +37,10 @@ import { platformFromRequest } from './_platform.js';
  * POST /api/progress?action=rating-enabled  { courseId, enabled }  — учитель включает/выключает рейтинг
  * POST /api/progress?action=hide-me         { courseId, hidden }   — только вернуться в рейтинг (скрываться нельзя)
  * GET  /api/progress?action=my-homework       — задания ученика (plan/done/teacher_cabinet.md, Teacher 16);
- *                                               ?worksheets=1 — и тесты с пропусками (test_builder.md, Tests 15)
- * POST /api/progress?action=worksheet-start   { homeworkId } — начать тест / вернуться в начатый (Tests 16)
+ *                                               ?worksheets=1 — и тесты с пропусками (test_builder.md, Tests 15);
+ *                                               ?worksheets=2 — и с банком слов / сборкой (Tests 31)
+ * POST /api/progress?action=worksheet-start   { homeworkId, v? } — начать тест / вернуться в начатый (Tests 16);
+ *                                              v: 2 — приложение умеет банк и сборку, иначе такой тест — 426
  * POST /api/progress?action=worksheet-save    { homeworkId, answers } — сохранить ответы (Tests 17)
  * POST /api/progress?action=worksheet-submit  { homeworkId, answers } — сдать тест (Tests 18)
  * POST /api/progress?action=worksheet-away / worksheet-back { homeworkId } — контроль выхода (Tests 18)
@@ -657,7 +659,7 @@ export default async function handler(req, res) {
     'hide-me': { method: 'POST', run: (me) => hideMe(sql, me, req.body || {}) },
     'my-homework': {
       method: 'GET',
-      run: (me) => myHomework(sql, me, { worksheets: req.query.worksheets === '1' }),
+      run: (me) => myHomework(sql, me, { worksheets: worksheetLevel(req.query.worksheets) }),
     },
     'session-complete': { method: 'POST', run: (me) => sessionComplete(sql, me, req.body || {}) },
     'worksheet-start': { method: 'POST', run: (me) => worksheetStart(sql, me, req.body || {}) },

@@ -3,16 +3,18 @@
  * Права: тест выдан ученику (курс, «всем / выбранным», не отменён) — myHomeworkSql.
  * Правила — api/_worksheet/* (attempt.js, results.js), здесь только SQL.
  *
- * POST worksheet-start { homeworkId } — начать или продолжить (Tests 16).
+ * POST worksheet-start { homeworkId, v? } — начать или продолжить (Tests 16). Тест с банком слов
+ *   или сборкой — только приложению, приславшему v: 2 (Tests 31), иначе 426 update.
  * POST worksheet-save  { homeworkId, answers } — сохранить ответы целиком (Tests 17).
  * POST worksheet-submit { homeworkId, answers } — сдать (Tests 18).
  * POST worksheet-away / worksheet-back { homeworkId } — вышел из приложения / вернулся (Tests 18).
  * POST worksheet-retake { homeworkId } — пройти ещё раз, если учитель разрешил (Tests 18).
- * GET  worksheet-result ?homeworkId= — результат и разбор по настройке учителя (Tests 19).
+ * GET  worksheet-result ?homeworkId=&v= — результат и разбор по настройке учителя (Tests 19); 426
+ *   update — как у start.
  */
 import { HttpError, UUID_RE } from '../../_access.js';
 import { myHomeworkSql } from '../homework/student.js';
-import { findVariant, listGaps, studentView } from '../../_worksheet/model.js';
+import { findVariant, listUnits, needsNewApp, studentView } from '../../_worksheet/model.js';
 import {
   AWAY_GRACE_MS,
   attemptDeadline,
@@ -42,6 +44,16 @@ async function myIssue(sql, me, homeworkId) {
     throw new HttpError(404, 'Not found');
   }
   return rows[0];
+}
+
+/**
+ * Тест с банком слов или сборкой, а приложение их не умеет (не прислало v: 2) — 426 update:
+ * старый экран теста упал бы на сборке. Список заданий такие тесты старым и не отдаёт (Tests 31).
+ */
+function requireApp(hw, v) {
+  if (needsNewApp(hw.worksheet_snapshot) && !(Number(v) >= 2)) {
+    throw new HttpError(426, 'update');
+  }
 }
 
 async function myAttempt(sql, me, homeworkId) {
@@ -88,7 +100,8 @@ function attemptPayload(hw, attempt) {
       reveal: s.reveal ?? 'full',
       exitControl: !!s.exitControl,
       exitLock: exitLocked(hw),
-      gaps: variant ? listGaps(variant).length : 0,
+      // Вопросов: пропуски и предложения-сборки (Tests 31)
+      gaps: variant ? listUnits(variant).length : 0,
       // Сданному тесту вариант не нужен: результат и разбор — worksheet-result (Tests 19)
       view: submitted || !variant ? null : studentView(variant, attempt.option_seed),
     },
@@ -104,6 +117,7 @@ function attemptPayload(hw, attempt) {
  */
 export async function worksheetStart(sql, me, body) {
   const hw = await myIssue(sql, me, body?.homeworkId);
+  requireApp(hw, body?.v);
   let attempt = await settleIfExpired(sql, hw, await myAttempt(sql, me, hw.id));
   if (!attempt) {
     const why = cannotStart(hw);
@@ -296,6 +310,7 @@ export async function worksheetRetake(sql, me, body) {
  */
 export async function worksheetResult(sql, me, query) {
   const hw = await myIssue(sql, me, query?.homeworkId);
+  requireApp(hw, query?.v);
   const attempt = await settleIfExpired(sql, hw, await myAttempt(sql, me, hw.id));
   if (!attempt?.submitted_at) {
     throw new HttpError(409, 'not_submitted');
