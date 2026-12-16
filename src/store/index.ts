@@ -16,3 +16,4 @@ export { useContextFillStore } from './contextFillStore';
 export { useLessonStore } from './lessonStore';
 export { useStartTasksStore } from './startTasksStore';
 export { useHomeworkStore } from './homeworkStore';
+export { useSessionMotivationStore } from './sessionMotivationStore';
