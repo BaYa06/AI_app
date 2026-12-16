@@ -76,4 +76,19 @@ export const contentEvents = {
 
   /** Загрузка не удалась и снята из очереди (повтор не поможет) */
   photoUploadFailed: (reason: string) => log('photo_upload_failed', { reason }),
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // СВОЯ АВАТАРКА (plan/new/avatar.md, Avatar 6)
+  // Зачем: доля активных пользователей с аватаркой и где загрузка ломается.
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /** Аватарка поставлена (загружена и сохранена на сервере) */
+  avatarSet: (p: { source: 'camera' | 'gallery'; replaced: boolean }) =>
+    log('avatar_set', { source: p.source, replaced: p.replaced }),
+
+  /** Аватарка убрана — снова буква */
+  avatarRemoved: () => log('avatar_removed', {}),
+
+  /** Не удалось поставить аватарку */
+  avatarUploadFailed: (reason: string) => log('avatar_upload_failed', { reason }),
 };

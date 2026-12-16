@@ -58,6 +58,13 @@ export const TEACH_APPLE_SIGNIN = false;
 export const CARD_PHOTOS_ENABLED = true;
 
 /**
+ * Своя аватарка (plan/new/avatar.md). true — в «Личных данных» можно поставить/убрать фото.
+ * Только TestFlight/staging, пока сервер (миграция 063, avatarUploadUrl/setAvatar) не на проде.
+ * false — аватарку не поставить; уже поставленные всё равно показываются.
+ */
+export const AVATAR_ENABLED = true;
+
+/**
  * Тесты с пропусками у ученика (plan/new/test_builder.md, этап 4): список заданий просит их у сервера
  * (my-homework?worksheets=1), карточка «Тест», экран теста. true — для проверки на TestFlight/staging:
  * в прод-сборку с true не выпускать, пока сервер тестов не выкатан на прод.

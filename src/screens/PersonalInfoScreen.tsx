@@ -3,7 +3,15 @@
  * @description Экран редактирования личных данных пользователя
  */
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, TextInput, Platform } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  TextInput,
+  Platform,
+  ActivityIndicator,
+} from 'react-native';
 import { Text, Container } from '@/components/common';
 import { useThemeColors } from '@/store';
 import { NeonService } from '@/services';
@@ -17,8 +25,28 @@ import {
   getLanguageFlag,
   alpha,
 } from '@/constants';
-import { Button, ScreenHeader, toast, useScreenBottomInset } from '@/components/ui';
-import { ChevronDown, X, Plus, CheckCircle } from 'lucide-react-native';
+import {
+  Button,
+  ListGroup,
+  ListRow,
+  ScreenHeader,
+  Sheet,
+  UserAvatar,
+  toast,
+  useScreenBottomInset,
+} from '@/components/ui';
+import { AVATAR_ENABLED } from '@/config/features';
+import { useMyAvatar } from '@/services/avatar';
+import { useAvatarEditor } from '@/hooks/useAvatarEditor';
+import {
+  ChevronDown,
+  X,
+  Plus,
+  CheckCircle,
+  Camera,
+  Image as ImageIcon,
+  Trash2,
+} from 'lucide-react-native';
 import type { RootStackScreenProps } from '@/types/navigation';
 
 type Props = RootStackScreenProps<'PersonalInfo'>;
@@ -34,6 +62,10 @@ export function PersonalInfoScreen({ navigation }: Props) {
   const [learningLangs, setLearningLangs] = useState<string[]>([]);
   const [showNativeLangPicker, setShowNativeLangPicker] = useState(false);
   const [showLearningLangPicker, setShowLearningLangPicker] = useState(false);
+  // Своя аватарка (plan/new/avatar.md, Avatar 6)
+  const myAvatar = useMyAvatar();
+  const hasAvatar = myAvatar.key !== null || myAvatar.localUri !== null;
+  const avatarEditor = useAvatarEditor(hasAvatar);
 
   // Загрузить user_name, display_name и языковые предпочтения из БД
   useEffect(() => {
@@ -92,14 +124,49 @@ export function PersonalInfoScreen({ navigation }: Props) {
       >
         {/* Avatar Section */}
         <View style={s.avatarSection}>
-          <View style={s.avatarWrap}>
-            <View style={[s.avatar, { backgroundColor: colors.primaryFill }]}>
+          <Pressable
+            style={s.avatarWrap}
+            onPress={AVATAR_ENABLED ? avatarEditor.openMenu : undefined}
+            disabled={!AVATAR_ENABLED || avatarEditor.busy}
+            accessibilityRole={AVATAR_ENABLED ? 'button' : undefined}
+            accessibilityLabel={AVATAR_ENABLED ? 'Фото профиля' : undefined}
+            accessibilityHint={AVATAR_ENABLED ? 'Выбрать, снять или удалить фото' : undefined}
+          >
+            <UserAvatar isMe style={[s.avatar, { backgroundColor: colors.primaryFill }]}>
               <Text variant="display" style={{ color: colors.onPrimary }}>
                 {(firstName?.[0] || '').toUpperCase()}
                 {(lastName?.[0] || '').toUpperCase()}
               </Text>
-            </View>
-          </View>
+            </UserAvatar>
+            {avatarEditor.busy ? (
+              <View style={[s.avatarBusy, { backgroundColor: alpha(colors.background, 40) }]}>
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : null}
+            {AVATAR_ENABLED ? (
+              <View
+                style={[
+                  s.avatarBadge,
+                  { backgroundColor: colors.primaryFill, borderColor: colors.background },
+                ]}
+              >
+                <Camera size={18} color={colors.onPrimary} />
+              </View>
+            ) : null}
+          </Pressable>
+          {AVATAR_ENABLED ? (
+            <Pressable
+              onPress={avatarEditor.openMenu}
+              disabled={avatarEditor.busy}
+              hitSlop={8}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Text variant="label" style={{ color: colors.primary }}>
+                {hasAvatar ? 'Изменить фото' : 'Добавить фото'}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Form */}
@@ -342,6 +409,39 @@ export function PersonalInfoScreen({ navigation }: Props) {
           }}
         />
       </View>
+      {/* Android и веб: меню фото профиля (на iOS — системный лист действий) */}
+      <Sheet
+        visible={avatarEditor.menuVisible}
+        onClose={avatarEditor.closeMenu}
+        title="Фото профиля"
+        scroll={false}
+      >
+        <ListGroup>
+          <ListRow
+            title="Выбрать фото"
+            icon={ImageIcon}
+            chevron={false}
+            onPress={() => avatarEditor.choose('gallery')}
+          />
+          {Platform.OS !== 'web' ? (
+            <ListRow
+              title="Снять фото"
+              icon={Camera}
+              chevron={false}
+              onPress={() => avatarEditor.choose('camera')}
+            />
+          ) : null}
+          {hasAvatar ? (
+            <ListRow
+              title="Удалить фото"
+              icon={Trash2}
+              destructive
+              chevron={false}
+              onPress={avatarEditor.remove}
+            />
+          ) : null}
+        </ListGroup>
+      </Sheet>
     </Container>
   );
 }
@@ -359,6 +459,23 @@ const s = StyleSheet.create({
   },
   avatarWrap: {
     position: 'relative',
+  },
+  avatarBusy: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: borderRadius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarBadge: {
+    position: 'absolute',
+    right: spacing.xxs,
+    bottom: spacing.xxs,
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.full,
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatar: {
     width: 128,

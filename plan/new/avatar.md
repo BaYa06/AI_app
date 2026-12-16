@@ -68,7 +68,7 @@
 
 - [x] **Avatar 5.** ✅ 16.12.2026 (контейнер вместо View с буквой: стиль круга + буква детьми, фото поверх; сервис src/services/avatar.ts — ключ в MMKV, bootstrap/getProfile, сброс при выходе; uploadToR2 общий с фото карточек; веб Avatar в kit.tsx) Компонент `UserAvatar { name, avatarKey, size, isMe }` в `src/components/ui/`
   (фото в круге + буква под ним) и такой же в [kit.tsx](../../src/web/ui/kit.tsx) для веба.
-- [ ] **Avatar 6.** «Личные данные»: нажатие на аватар → меню «Выбрать фото / Снять фото /
+- [x] **Avatar 6.** ✅ 16.12.2026 (useAvatarEditor: iOS — ActionSheet, Android/веб — Sheet; снимок 400 px JPEG 0.7 (pickAvatarPhoto); сразу виден, ошибка — тост и прежняя; флаг AVATAR_ENABLED; события avatar_set / avatar_removed / avatar_upload_failed) «Личные данные»: нажатие на аватар → меню «Выбрать фото / Снять фото /
   Удалить фото» (iOS — ActionSheet, Android — меню). Сжатие → загрузка → `setAvatar`.
   Пока грузится — фото с телефона и индикатор. Ошибка → тост, остаётся старое.
   События PostHog `avatar_set` / `avatar_removed`.

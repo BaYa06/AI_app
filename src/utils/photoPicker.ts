@@ -50,12 +50,35 @@ async function photoDir() {
   return { RNFS, dir };
 }
 
+/** Аватарка (plan/new/avatar.md): маленький круг — 400 px, JPEG 0.7 (~20–40 КБ) */
+export const AVATAR_MAX_SIDE = 400;
+export const AVATAR_QUALITY = 0.7;
+
+const AVATAR_OPTIONS: ImageLibraryOptions = {
+  ...OPTIONS,
+  maxWidth: AVATAR_MAX_SIDE,
+  maxHeight: AVATAR_MAX_SIDE,
+  quality: AVATAR_QUALITY,
+};
+
 /** null — пользователь закрыл выбор */
-export async function pickCardPhoto(source: PhotoSource): Promise<PickedPhoto | null> {
+export function pickCardPhoto(source: PhotoSource): Promise<PickedPhoto | null> {
+  return pickPhoto(source, OPTIONS);
+}
+
+/** Снимок для аватарки; null — пользователь закрыл выбор */
+export function pickAvatarPhoto(source: PhotoSource): Promise<PickedPhoto | null> {
+  return pickPhoto(source, AVATAR_OPTIONS);
+}
+
+async function pickPhoto(
+  source: PhotoSource,
+  options: ImageLibraryOptions
+): Promise<PickedPhoto | null> {
   const result =
     source === 'camera'
-      ? await launchCamera({ ...OPTIONS, saveToPhotos: false })
-      : await launchImageLibrary(OPTIONS);
+      ? await launchCamera({ ...options, saveToPhotos: false })
+      : await launchImageLibrary(options);
   if (result.didCancel) return null;
   if (result.errorCode === 'permission') throw new PhotoPickError('permission');
   if (result.errorCode) {
