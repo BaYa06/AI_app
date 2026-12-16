@@ -9,8 +9,13 @@
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../../_access.js';
 import { log } from '../../_log.js';
-import { r2Config, presignPut, deleteObject } from '../../_r2.js';
-import { validatePhotoRequest, PHOTO_URL_TTL_SEC } from './photos.js';
+import { r2Config, presignPut, deleteObject, listObjects } from '../../_r2.js';
+import {
+  validatePhotoRequest,
+  PHOTO_URL_TTL_SEC,
+  PHOTO_GC_MIN_AGE_MS,
+  PHOTO_GC_MAX_DELETES,
+} from './photos.js';
 
 export const AVATAR_KEY_RE =
   /^a\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
@@ -79,6 +84,11 @@ export async function setAvatar(sql, me, p, _user, env = process.env, r2) {
   return { avatarKey: key, avatarUrl: publicUrl(cfg, key) };
 }
 
+/** Удалить файл аватарки (удаление аккаунта). Ошибки не пробрасывает. */
+export async function deleteAvatarFile(key, env = process.env, r2) {
+  await dropFile(r2Config(env), key, r2);
+}
+
 export async function removeAvatar(sql, me, _p, _user, env = process.env, r2) {
   const prev = await sql`SELECT avatar_key FROM users WHERE id = ${me}::uuid`;
   const old = prev[0]?.avatar_key ?? null;
@@ -87,4 +97,56 @@ export async function removeAvatar(sql, me, _p, _user, env = process.env, r2) {
     await dropFile(r2Config(env), old, r2);
   }
   return { avatarKey: null, avatarUrl: null };
+}
+
+// ─── Уборщик (Avatar 3) ────────────────────────────────────────────────────
+
+const LIST_PAGES_MAX = 50;
+
+/**
+ * Удаляет из R2 файлы a/…, на которые не ссылается ни один users.avatar_key: загрузили, но не
+ * поставили; не удалилась старая аватарка; удалённый аккаунт. Файлы моложе 48 ч не трогаем —
+ * setAvatar мог ещё не дойти. Сухой прогон / удаление — тот же PHOTO_GC_DELETE, что у фото карточек.
+ */
+export async function avatarGc(sql, { env = process.env, now = Date.now(), r2 } = {}) {
+  const cfg = r2Config(env);
+  if (!cfg) throw new HttpError(503, 'photos_unavailable');
+  const ops = r2 || { listObjects, deleteObject };
+  const dryRun = env.PHOTO_GC_DELETE !== '1';
+
+  const old = [];
+  let listed = 0;
+  let token = null;
+  for (let page = 0; page < LIST_PAGES_MAX; page += 1) {
+    const { items, nextToken } = await ops.listObjects(cfg, {
+      prefix: 'a/',
+      continuationToken: token,
+    });
+    listed += items.length;
+    for (const it of items) {
+      const isOld =
+        Number.isFinite(it.lastModified) && now - it.lastModified >= PHOTO_GC_MIN_AGE_MS;
+      if (isAvatarKey(it.key) && isOld) old.push(it.key);
+    }
+    token = nextToken;
+    if (!token) break;
+  }
+
+  const used = new Set();
+  for (let i = 0; i < old.length; i += 1000) {
+    const chunk = old.slice(i, i + 1000);
+    const rows = await sql`
+      SELECT avatar_key FROM users WHERE avatar_key = ANY(${chunk}::text[])
+    `;
+    for (const r of rows) used.add(r.avatar_key);
+  }
+  const orphans = old.filter((k) => !used.has(k));
+  let deleted = 0;
+  if (!dryRun) {
+    for (const key of orphans.slice(0, PHOTO_GC_MAX_DELETES)) {
+      await ops.deleteObject(cfg, key);
+      deleted += 1;
+    }
+  }
+  return { dryRun, listed, old: old.length, orphans: orphans.length, deleted };
 }

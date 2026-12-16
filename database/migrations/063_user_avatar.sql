@@ -4,3 +4,5 @@
 -- Видят: сам пользователь и его учитель; другим ученикам сервер ключ не отдаёт.
 -- Только новая nullable-колонка — старые версии приложения её не замечают.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_key TEXT;
+-- Уборщик ищет, на какие файлы a/… ещё есть ссылка (avatarGc, Avatar 3).
+CREATE INDEX IF NOT EXISTS idx_users_avatar_key ON users (avatar_key) WHERE avatar_key IS NOT NULL;

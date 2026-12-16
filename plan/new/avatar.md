@@ -59,7 +59,7 @@
 - [x] **Avatar 2.** ✅ 16.12.2026 (`api/_handlers/data/avatar.js`, лениво в `api/data.js`; старый файл удаляется сразу, ошибка удаления не мешает — подберёт уборщик) `avatarUploadUrl` (ключ `a/<uuid>.jpg`, лимит из правила 4),
   `setAvatar { key }` (только ключ `a/…`, который этот пользователь получил в `photo_uploads`),
   `removeAvatar`. Старый файл удаляется. Тесты в `api/__tests__/avatar.test.js`.
-- [ ] **Avatar 3.** `avatar_key` в профиле / bootstrap. Удаление аккаунта удаляет файл.
+- [x] **Avatar 3.** ✅ 16.12.2026 (`getProfile.avatar_key`, `bootstrap.avatarKey`; `deleteAccount` → `deleteAvatarFile`; `avatarGc` в том же кроне `photo-gc`, тот же `PHOTO_GC_DELETE`; в 063 добавлен индекс `idx_users_avatar_key`) `avatar_key` в профиле / bootstrap. Удаление аккаунта удаляет файл.
   Уборщик: проход по префиксу `a/`.
 - [ ] **Avatar 4.** `avatar_key` в ответах для учителя (правило 5): `api/teacher.js`, живой экзамен,
   тесты, домашние, веб-кабинет. Проверить, что в ответах для учеников поля нет (тест).

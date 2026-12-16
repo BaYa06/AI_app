@@ -223,6 +223,14 @@ export default async function handler(req, res) {
       await ensureDatabaseInitialized(sql);
       const { photoGc } = await import('./_handlers/data/photos.js');
       const data = await photoGc(sql);
+      // Аватарки (plan/new/avatar.md, Avatar 3) — свой префикс a/; сбой не мешает фото карточек
+      try {
+        const { avatarGc } = await import('./_handlers/data/avatar.js');
+        data.avatars = await avatarGc(sql);
+      } catch (e) {
+        log.error('data', 'avatar-gc failed', e);
+        data.avatars = { error: true };
+      }
       log.info('data', `photo-gc ${JSON.stringify(data)}`);
       return res.status(200).json({ data });
     } catch (error) {

@@ -8,6 +8,8 @@ import {
   removeAvatar,
   isAvatarKey,
   AVATAR_DAILY_LIMIT,
+  avatarGc,
+  deleteAvatarFile,
 } from '../_handlers/data/avatar.js';
 import { isPhotoKey } from '../_r2.js';
 
@@ -160,5 +162,73 @@ describe('removeAvatar', () => {
     await removeAvatar(sql, ME, {}, null, ENV, r2);
     expect(calls.some((c) => /UPDATE/.test(c.text))).toBe(false);
     expect(r2.deleted).toEqual([]);
+  });
+});
+
+describe('deleteAvatarFile', () => {
+  it('удаляет только ключ a/…, ошибки не пробрасывает', async () => {
+    const r2 = fakeR2();
+    await deleteAvatarFile(OLD, ENV, r2);
+    await deleteAvatarFile('p/22222222-2222-4222-8222-222222222222.jpg', ENV, r2);
+    expect(r2.deleted).toEqual([OLD]);
+    const broken = {
+      deleteObject: async () => {
+        throw new Error('R2 down');
+      },
+    };
+    await expect(deleteAvatarFile(OLD, ENV, broken)).resolves.toBeUndefined();
+  });
+});
+
+describe('avatarGc', () => {
+  const NOW = Date.parse('2026-12-16T12:00:00Z');
+  const DAY = 24 * 60 * 60 * 1000;
+  const USED = KEY;
+  const ORPHAN = OLD;
+  const FRESH = 'a/44444444-4444-4444-8444-444444444444.jpg';
+
+  function gcSetup() {
+    const listed = [];
+    const deleted = [];
+    const r2 = {
+      listObjects: async (_cfg, opts) => {
+        listed.push(opts.prefix);
+        return {
+          items: [
+            { key: USED, lastModified: NOW - 3 * DAY },
+            { key: ORPHAN, lastModified: NOW - 3 * DAY },
+            { key: FRESH, lastModified: NOW - DAY },
+            { key: 'a/readme.txt', lastModified: NOW - 9 * DAY },
+          ],
+          nextToken: null,
+        };
+      },
+      deleteObject: async (_cfg, key) => {
+        deleted.push(key);
+      },
+    };
+    const sql = (strings, ...values) => {
+      const text = strings.join('?');
+      if (/FROM users WHERE avatar_key = ANY/.test(text)) {
+        return Promise.resolve(values[0].filter((k) => k === USED).map((k) => ({ avatar_key: k })));
+      }
+      return Promise.resolve([]);
+    };
+    return { sql, r2, listed, deleted };
+  }
+
+  it('сухой прогон: считает сирот по префиксу a/, ничего не удаляет', async () => {
+    const { sql, r2, listed, deleted } = gcSetup();
+    const r = await avatarGc(sql, { env: ENV, now: NOW, r2 });
+    expect(listed).toEqual(['a/']);
+    expect(r).toEqual({ dryRun: true, listed: 4, old: 2, orphans: 1, deleted: 0 });
+    expect(deleted).toEqual([]);
+  });
+
+  it('PHOTO_GC_DELETE=1: удаляет только старый файл без ссылки', async () => {
+    const { sql, r2, deleted } = gcSetup();
+    const r = await avatarGc(sql, { env: { ...ENV, PHOTO_GC_DELETE: '1' }, now: NOW, r2 });
+    expect(r.deleted).toBe(1);
+    expect(deleted).toEqual([ORPHAN]);
   });
 });

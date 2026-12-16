@@ -24,7 +24,8 @@ export async function ensureUserExists(sql, me, p, user) {
 
 export async function getProfile(sql, me) {
   const rows = await sql`
-    SELECT teacher, user_name, display_name, native_language, target_languages, onboarding_completed
+    SELECT teacher, user_name, display_name, native_language, target_languages, onboarding_completed,
+      avatar_key
     FROM users WHERE id = ${me}::uuid
   `;
   return rows[0] ?? null;
@@ -165,12 +166,13 @@ export async function saveOnboardingData(sql, me, p) {
  * и их наборы, статистика серии.
  */
 export async function bootstrap(sql, me) {
-  const [sets, cards, courses, studentCourses, stats] = await Promise.all([
+  const [sets, cards, courses, studentCourses, stats, me_] = await Promise.all([
     loadSets(sql, me),
     loadAllCards(sql, me),
     loadCourses(sql, me),
     loadStudentCourses(sql, me),
     getUserStats(sql, me),
+    sql`SELECT avatar_key FROM users WHERE id = ${me}::uuid`,
   ]);
   const courseSets = {};
   await Promise.all(
@@ -188,6 +190,8 @@ export async function bootstrap(sql, me) {
     serverTime: Date.now(),
     // Публичный адрес фото карточек (R2): клиент собирает адрес как base + "/" + ключ (card_photos, Photo 6)
     photoBaseUrl: (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null,
+    // Своя аватарка (plan/new/avatar.md, Avatar 3): ключ a/<uuid>.jpg или null — буква
+    avatarKey: me_[0]?.avatar_key ?? null,
   };
 }
 

@@ -37,6 +37,10 @@ export async function deleteAccount(sql, me, p, user) {
     }
   }
 
+  // Файл аватарки (plan/new/avatar.md, Avatar 3) — ключ берём до удаления строки users
+  const avatarRows = await sql`SELECT avatar_key FROM users WHERE id = ${me}::uuid`;
+  const avatarKey = avatarRows[0]?.avatar_key ?? null;
+
   await sql.transaction([
     sql`
       UPDATE library_sets ls SET likes_count = GREATEST(ls.likes_count - 1, 0)
@@ -57,6 +61,12 @@ export async function deleteAccount(sql, me, p, user) {
     sql`DELETE FROM api_rate_limits WHERE user_id = ${me}::uuid`,
     sql`DELETE FROM users WHERE id = ${me}::uuid`,
   ]);
+
+  if (avatarKey) {
+    // Модуль с aws4fetch — только когда аватарка есть. Не вышло — файл без ссылки удалит уборщик.
+    const { deleteAvatarFile } = await import('./avatar.js');
+    await deleteAvatarFile(avatarKey);
+  }
 
   const supabaseUrl = process.env.SUPABASE_URL || 'https://yiwsmjbeirgomkrckoju.supabase.co';
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
