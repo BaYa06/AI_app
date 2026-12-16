@@ -22,6 +22,8 @@ export type GateOwner =
   | 'teacherInvite'
   | 'shareLink'
   | 'appUpdate'
+  /** Праздник серии, который не показался на итогах занятия (services/streakCelebration.ts) */
+  | 'streakCelebration'
   | 'freezeNotice'
   | 'whatsNew';
 
@@ -33,6 +35,8 @@ const PRIORITY: Record<GateOwner, number> = {
   teacherInvite: 0,
   shareLink: 1,
   appUpdate: 2,
+  // Награда за занятие важнее заморозки и «Что нового»; сам никого не вытесняет
+  streakCelebration: 2.5,
   // «Заморозка спасла серию» (plan/new/streak_freeze_display.md, Freeze 4): «Что нового» ждёт его,
   // а само оно никого не вытесняет — ждёт, пока очередь свободна (isGateBusy)
   freezeNotice: 3,

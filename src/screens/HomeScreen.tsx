@@ -31,7 +31,9 @@ import {
 } from '@/store';
 import type { ChallengeId } from '@/store';
 import { selectSetStats } from '@/store/cardsStore';
-import { Text, DiamondReward } from '@/components/common';
+import { Text, DiamondReward, StreakCelebration } from '@/components/common';
+import { Portal } from '@/components/common/Portal';
+import { useStreakCelebrationOnHome } from './home/useStreakCelebrationOnHome';
 import type { DiamondRewardRef } from '@/components/common';
 import {
   StudyModeSheet,
@@ -1071,6 +1073,8 @@ export function HomeScreen({ navigation, route }: any) {
   // «Вышла новая версия» (plan/done/app_update_prompt.md, Update 4) — до «Что нового»: его эффект
   // занимает очередь первым, и «Что нового» не откроется раньше
   useAppUpdateOnHome({ ready: isTeacher !== null, blocked: homeOverlayOpen });
+  // Праздник серии, который не показался на итогах занятия (services/streakCelebration.ts)
+  const streakCelebration = useStreakCelebrationOnHome({ blocked: homeOverlayOpen });
   const freezeNotice = useFreezeNoticeOnHome({
     candidate: isTeacher !== null ? freezeCandidate : null,
     blocked: homeOverlayOpen,
@@ -2640,6 +2644,11 @@ export function HomeScreen({ navigation, route }: any) {
           targetPosition={diamondTargetPos}
           onComplete={handleDiamondRewardComplete}
         />
+        {streakCelebration.visible && (
+          <Portal>
+            <StreakCelebration {...streakCelebration} />
+          </Portal>
+        )}
       </View>
     </GestureDetector>
   );

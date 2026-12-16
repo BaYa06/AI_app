@@ -3,6 +3,7 @@
  */
 import { Appearance } from 'react-native';
 import { readCache, writeCache } from '@/services/localCache';
+import { isStreakCelebrated, streakToCelebrate } from '@/services/streakCelebration';
 import { StorageService, STORAGE_KEYS } from '@/services/StorageService';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
@@ -210,7 +211,22 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
       // конец сессии) снова прибавлял все карточки дня (plan/done/card_rating.md, Cards 6)
       const { cardsStudied, cardsSynced } = get().todayStats;
       const cardsDelta = cardsStudied - cardsSynced;
-      if (cardsDelta <= 0) return { streakIncreased: false, newStreakCount: 0 };
+      const today = getTodayDate();
+      // Праздник — пока его не показали сегодня, а не «серия выросла именно в этом вызове»:
+      // день мог засчитаться раньше (по ответам, при уходе «назад» или в фон) — см. services/streakCelebration.ts
+      const celebrate = () => {
+        const { lastActiveDate, currentStreak } = get().streakCache;
+        const count = streakToCelebrate({
+          today,
+          lastActiveDate,
+          currentStreak,
+          celebrated: isStreakCelebrated(today),
+        });
+        return count
+          ? { streakIncreased: true, newStreakCount: count }
+          : { streakIncreased: false, newStreakCount: 0 };
+      };
+      if (cardsDelta <= 0) return celebrate();
 
       // Отмечаем до await: «назад» и уход в фон вызывают это почти одновременно
       set((state) => {
@@ -223,7 +239,6 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
         });
 
       const lastActiveDate = get().streakCache.lastActiveDate;
-      const today = getTodayDate();
       const wasAlreadyActiveToday = lastActiveDate === today;
 
       try {
@@ -256,11 +271,12 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
             if (userId) NeonService.logStreakEvent(userId, newCount).catch(() => {});
           });
 
-          return { streakIncreased: true, newStreakCount: newCount };
+          return celebrate();
         } else if (success) {
           set((state) => {
             state.streakCache.lastActiveDate = today;
           });
+          return celebrate();
         }
       } catch (e) {
         log.warn('Settings', 'Streak sync error', e);

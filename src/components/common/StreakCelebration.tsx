@@ -25,6 +25,8 @@ import { spacing } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import { pluralize } from '@/utils';
 import { triggerHaptic } from '@/utils/haptic';
+import { markStreakCelebrated } from '@/services/streakCelebration';
+import { getLocalDateKey } from '@/services/StreakService';
 import { Text } from './Text';
 import { styles } from './streakCelebration/styles';
 import {
@@ -298,6 +300,10 @@ interface Props {
  */
 export function StreakCelebration({ visible, streakCount, onClose }: Props) {
   const [enabled, setEnabled] = useState(false);
+  // Показали — сегодня больше не празднуем (запасной показ на главной не повторит)
+  useEffect(() => {
+    if (visible) markStreakCelebrated(getLocalDateKey());
+  }, [visible]);
   useEffect(() => {
     if (!visible) return;
     const timer = setTimeout(() => setEnabled(true), TIMING.button.enableAt);
