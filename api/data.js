@@ -69,6 +69,12 @@ const lazyPhotos =
   async (...args) =>
     (await import('./_handlers/data/photos.js'))[name](...args);
 
+/** Своя аватарка (plan/new/avatar.md) — тоже R2, тоже лениво. */
+const lazyAvatar =
+  (name) =>
+  async (...args) =>
+    (await import('./_handlers/data/avatar.js'))[name](...args);
+
 /**
  * API данных пользователя: профиль, наборы, карточки, курсы, прогресс, серия.
  *
@@ -91,6 +97,9 @@ const ACTIONS = {
   photoUploadUrl: lazyPhotos('photoUploadUrl'),
   reportPhoto: lazyPhotos('reportPhoto'),
   adminRemovePhoto: lazyPhotos('adminRemovePhoto'),
+  avatarUploadUrl: lazyAvatar('avatarUploadUrl'),
+  setAvatar: lazyAvatar('setAvatar'),
+  removeAvatar: lazyAvatar('removeAvatar'),
   ensureUserExists,
   getProfile,
   updateDisplayName,

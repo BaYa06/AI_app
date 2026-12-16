@@ -56,7 +56,7 @@
 
 - [x] **Avatar 1.** ✅ 16.12.2026 Миграция 063: `users.avatar_key TEXT` (`database/migrations/063_user_avatar.sql`
   + `_db-init.js`, `schema_063`). На staging выполнится сама при первом запросе после деплоя `dev`.
-- [ ] **Avatar 2.** `avatarUploadUrl` (ключ `a/<uuid>.jpg`, лимит из правила 4),
+- [x] **Avatar 2.** ✅ 16.12.2026 (`api/_handlers/data/avatar.js`, лениво в `api/data.js`; старый файл удаляется сразу, ошибка удаления не мешает — подберёт уборщик) `avatarUploadUrl` (ключ `a/<uuid>.jpg`, лимит из правила 4),
   `setAvatar { key }` (только ключ `a/…`, который этот пользователь получил в `photo_uploads`),
   `removeAvatar`. Старый файл удаляется. Тесты в `api/__tests__/avatar.test.js`.
 - [ ] **Avatar 3.** `avatar_key` в профиле / bootstrap. Удаление аккаунта удаляет файл.
