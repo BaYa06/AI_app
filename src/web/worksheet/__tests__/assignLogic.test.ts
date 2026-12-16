@@ -23,6 +23,7 @@ const form = (over: Partial<AssignForm> = {}): AssignForm => ({
   reveal: 'full',
   retake: false,
   exitControl: true,
+  exitLock: true,
   ...over,
 });
 const ctx = { students: 24, errors: 0, now };
@@ -64,8 +65,12 @@ describe('assign logic (Tests 12)', () => {
       reveal: 'full',
       retake: false,
       exitControl: true,
+      exitLock: true,
       userIds: null,
     });
+    // Замок — только на уроке и вместе с контролем выхода (Tests 28)
+    expect(toAssignInput('w1', form({ mode: 'homework' })).exitLock).toBe(false);
+    expect(toAssignInput('w1', form({ exitControl: false })).exitLock).toBe(false);
     const hw = toAssignInput('w1', form({ mode: 'homework', pickAll: false, picked: ['s1'] }));
     expect(hw.timeLimitMin).toBeNull();
     expect(hw.dueAt).toBe(new Date(2026, 11, 18, 20, 0).toISOString());
@@ -79,6 +84,7 @@ describe('assign logic (Tests 12)', () => {
     expect(assignSummary(form(), { now, variantIds: ['A', 'B'] })).toEqual([
       'На уроке, все начинают сейчас',
       '20 мин · общий конец в 14:35',
+      'Вышел из приложения дольше 3 секунд — тест для него закончится',
       'Варианты A, B — поровну',
     ]);
     expect(

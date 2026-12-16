@@ -5,7 +5,8 @@
  * homework.settings для kind = 'worksheet':
  *   { mode: 'homework' | 'live', timeLimitMin: number | null, variants: 'random' | 'A'…,
  *     reveal: 'full' | 'score' | 'none', retake: boolean, exitControl: boolean,
- *     closedAt: ISO | null }
+ *     exitLock: boolean, closedAt: ISO | null }
+ * exitLock (Tests 28) — «выход завершает тест», только на уроке и вместе с exitControl.
  * «Задание со сроком» (homework): срок — homework.due_at, время на тест по желанию.
  * «На уроке» (live): время обязательно, общий конец — homework.due_at = выдача + время.
  */
@@ -32,6 +33,15 @@ export function issueStatus(hw, now = Date.now()) {
   return dueOver ? 'overdue' : 'running';
 }
 
+/**
+ * «Выход завершает тест» (Tests 28): на уроке, контроль выхода включён и учитель включил замок.
+ * Ушёл из приложения дольше AWAY_GRACE_MS — попытка сдаётся с сохранёнными ответами (forcedEnd).
+ */
+export function exitLocked(hw) {
+  const s = hw?.settings || {};
+  return s.mode === 'live' && !!s.exitControl && !!s.exitLock;
+}
+
 /** Кнопки времени в вебе (Tests 12); своё число — от MIN до MAX минут */
 export const TIME_PRESETS = [5, 10, 15, 20, 30, 45, 60];
 export const TIME_LIMIT_MIN = 1;
@@ -44,7 +54,7 @@ const REVEALS = ['full', 'score', 'none'];
 
 /**
  * Настройки выдачи из запроса учителя.
- * @param body — { mode, dueAt?, timeLimitMin?, variants?, reveal?, retake?, exitControl? }
+ * @param body — { mode, dueAt?, timeLimitMin?, variants?, reveal?, retake?, exitControl?, exitLock? }
  * @param variantIds — буквы вариантов теста (['A', 'B'])
  * @returns { error: поле } или { settings, dueAt: Date }
  *   live: dueAt = now + время (общий конец урока); homework: dueAt из запроса.
@@ -89,7 +99,7 @@ export function parseAssign(body, variantIds, now = Date.now()) {
   if (!REVEALS.includes(reveal)) {
     return { error: 'reveal' };
   }
-  for (const key of ['retake', 'exitControl']) {
+  for (const key of ['retake', 'exitControl', 'exitLock']) {
     if (b[key] !== undefined && typeof b[key] !== 'boolean') {
       return { error: key };
     }
@@ -104,6 +114,8 @@ export function parseAssign(body, variantIds, now = Date.now()) {
       reveal,
       retake: b.retake ?? false,
       exitControl: b.exitControl ?? true,
+      // Без контроля выхода замка нет; у задания со сроком — тоже (ученик дома, не на уроке)
+      exitLock: mode === 'live' && (b.exitControl ?? true) && (b.exitLock ?? false),
       closedAt: null,
     },
   };

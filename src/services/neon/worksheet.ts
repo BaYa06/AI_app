@@ -55,12 +55,19 @@ export const worksheetApi = {
   },
 
   /** Контроль выхода (Tests 18): ушёл из приложения / вернулся. false — не дошло */
-  async worksheetPresence(homeworkId: string, state: 'away' | 'back'): Promise<boolean> {
-    const res = await callProgressApiResult(`worksheet-${state}`, {
+  /**
+   * Вышел / вернулся. ended — сервер сдал тест, потому что ученик не был в приложении дольше 3 с
+   * при «выход завершает тест» (Tests 28). Ошибка сети — { ok: false, ended: false }.
+   */
+  async worksheetPresence(
+    homeworkId: string,
+    state: 'away' | 'back'
+  ): Promise<{ ok: boolean; ended: boolean }> {
+    const res = await callProgressApiResult<{ ended?: boolean }>(`worksheet-${state}`, {
       method: 'POST',
       body: { homeworkId },
     });
-    return res.ok;
+    return { ok: res.ok, ended: res.ok && !!res.data?.ended };
   },
 
   /** Пройти ещё раз (Tests 18): попытка открывается заново */

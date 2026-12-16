@@ -346,6 +346,56 @@ describe('сдача, выходы, пересдача (Tests 18)', () => {
     expect(q.values).toContain(3000);
   });
 
+  it('замок (Tests 28): не было дольше 3 с — «вернулся» сдаёт тест, отметка ухода остаётся', async () => {
+    const lock = { ...issue().settings, mode: 'live', exitControl: true, exitLock: true };
+    mine(issue({ settings: lock, due_at: iso(Date.now() + min(20)) }));
+    const leftAt = iso(Date.now() - 10_000);
+    let reads = 0;
+    mockRules.push([
+      /^SELECT id, user_id, variant_id, option_seed/,
+      () => [
+        reads++ === 0 ? row({ away_at: leftAt }) : row({ away_at: leftAt, submitted_at: leftAt }),
+      ],
+    ]);
+    mockRules.push([/^WITH upd AS/, () => [{ user_id: ME, diamonds: 0, first: true }]]);
+    mockRules.push([
+      /^UPDATE worksheet_attempts SET away_count = away_count \+ 1/,
+      () => [{ away_count: 1 }],
+    ]);
+    const back = await call('POST', 'worksheet-back', { homeworkId: HW });
+    expect(back.body).toMatchObject({ ok: true, ended: true, awayCount: 1 });
+    const [sub] = submissions();
+    expect(sub.values).toContain(leftAt); // сдан в момент ухода
+    expect(mockQueries.some((q) => /away_at = NULL/.test(q.text))).toBe(false);
+
+    // Вернулся за 2 с — тест идёт, отметку снимаем как обычно
+    mockRules = [];
+    mockQueries = [];
+    mine(issue({ settings: lock, due_at: iso(Date.now() + min(20)) }));
+    attempt(row({ away_at: iso(Date.now() - 2000) }));
+    const quick = await call('POST', 'worksheet-back', { homeworkId: HW });
+    expect(quick.body.ended).toBe(false);
+    expect(submissions()).toHaveLength(0);
+    expect(mockQueries.some((q) => /away_at = NULL/.test(q.text))).toBe(true);
+  });
+
+  it('замок: закрыл приложение и открыл снова — start отдаёт сданный тест с exitEnded', async () => {
+    const lock = { ...issue().settings, mode: 'live', exitControl: true, exitLock: true };
+    mine(issue({ settings: lock, due_at: iso(Date.now() + min(20)) }));
+    const leftAt = iso(Date.now() - 60_000);
+    let reads = 0;
+    mockRules.push([
+      /^SELECT id, user_id, variant_id, option_seed/,
+      () => [
+        reads++ === 0 ? row({ away_at: leftAt }) : row({ away_at: leftAt, submitted_at: leftAt }),
+      ],
+    ]);
+    mockRules.push([/^WITH upd AS/, () => [{ user_id: ME, diamonds: 0, first: true }]]);
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW });
+    expect(res.body.attempt).toMatchObject({ submittedAt: leftAt, exitEnded: true });
+    expect(res.body.test).toMatchObject({ exitLock: true, view: null });
+  });
+
   it('пройти ещё раз: только если разрешено, сдано и тест идёт', async () => {
     const retakes = () => mockQueries.filter((q) => /SET answers = '\{\}'::jsonb/.test(q.text));
     mine();

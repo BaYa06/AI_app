@@ -114,6 +114,8 @@ export function verdictLabel(g: AttemptGap): {
 
 /** Статус в таблице итогов: балл стоит в своей колонке, в значке его не повторяем */
 export function resultBadge(s: ResultStudent): { label: string; tone: StudentTone } {
+  if (s.status === 'submitted' && s.exitEnded)
+    return { label: 'Вышел — завершён', tone: 'warning' };
   return s.status === 'submitted' ? { label: 'Сдал', tone: 'success' } : studentBadge(s);
 }
 

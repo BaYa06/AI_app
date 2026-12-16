@@ -23,6 +23,9 @@ export function formatLeft(sec: number): string {
 }
 
 export function studentBadge(s: ResultStudent): { label: string; tone: StudentTone } {
+  if (s.status === 'submitted' && s.exitEnded) {
+    return { label: `Вышел — тест завершён · ${s.score ?? 0} %`, tone: 'warning' };
+  }
   if (s.status === 'submitted') return { label: `Сдал · ${s.score ?? 0} %`, tone: 'success' };
   if (s.status === 'writing') {
     return s.away

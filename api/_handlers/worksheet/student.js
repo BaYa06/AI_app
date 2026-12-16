@@ -21,8 +21,8 @@ import {
   cleanAnswers,
   resultVisibility,
 } from '../../_worksheet/attempt.js';
-import { forcedEnd, studentReview } from '../../_worksheet/results.js';
-import { pickVariant } from '../../_worksheet/settings.js';
+import { endedByExit, forcedEnd, studentReview } from '../../_worksheet/results.js';
+import { exitLocked, pickVariant } from '../../_worksheet/settings.js';
 import { recordSubmission } from '../../_worksheet/store.js';
 
 const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v);
@@ -47,7 +47,7 @@ async function myIssue(sql, me, homeworkId) {
 async function myAttempt(sql, me, homeworkId) {
   const rows = await sql`
     SELECT id, user_id, variant_id, option_seed, answers, started_at, deadline_at, submitted_at,
-      score, away_count
+      score, away_count, away_at
     FROM worksheet_attempts
     WHERE homework_id = ${homeworkId}::uuid AND user_id = ${me}::uuid
   `;
@@ -78,6 +78,7 @@ function attemptPayload(hw, attempt) {
       submittedAt: attempt.submitted_at ?? null,
       answers: attempt.answers || {},
       awayCount: attempt.away_count ?? 0,
+      exitEnded: endedByExit(hw, attempt),
     },
     test: {
       title: hw.title,
@@ -86,6 +87,7 @@ function attemptPayload(hw, attempt) {
       dueAt: hw.due_at,
       reveal: s.reveal ?? 'full',
       exitControl: !!s.exitControl,
+      exitLock: exitLocked(hw),
       gaps: variant ? listGaps(variant).length : 0,
       // Сданному тесту вариант не нужен: результат и разбор — worksheet-result (Tests 19)
       view: submitted || !variant ? null : studentView(variant, attempt.option_seed),
@@ -128,7 +130,7 @@ export async function worksheetStart(sql, me, body) {
         ${deadline ? deadline.toISOString() : null}::timestamptz)
       ON CONFLICT (homework_id, user_id) DO NOTHING
       RETURNING id, user_id, variant_id, option_seed, answers, started_at, deadline_at,
-        submitted_at, score, away_count
+        submitted_at, score, away_count, away_at
     `;
     // Два нажатия сразу: вторая вставка ничего не сделала — берём первую попытку
     attempt = inserted[0] || (await myAttempt(sql, me, hw.id));
@@ -228,15 +230,35 @@ export async function worksheetAway(sql, me, body) {
 
 export async function worksheetBack(sql, me, body) {
   const hw = await myIssue(sql, me, body?.homeworkId);
+  const locked = exitLocked(hw);
+  if (locked) {
+    // «Выход завершает тест» (Tests 28): не было дольше 3 с — сдаём сохранённое, отметку ухода
+    // оставляем (по ней учитель и ученик видят «тест завершён: вышел из приложения»)
+    const attempt = await myAttempt(sql, me, hw.id);
+    const before = attempt?.submitted_at;
+    const after = await settleIfExpired(sql, hw, attempt);
+    if (after && !before && after.submitted_at && after.away_at) {
+      const rows = await sql`
+        UPDATE worksheet_attempts SET away_count = away_count + 1
+        WHERE id = ${after.id}::uuid
+        RETURNING away_count
+      `;
+      return { ok: true, ended: true, awayCount: rows[0]?.away_count ?? null };
+    }
+    if (after?.submitted_at) {
+      return { ok: true, ended: endedByExit(hw, after), awayCount: after.away_count ?? null };
+    }
+  }
   const rows = await sql`
     UPDATE worksheet_attempts
     SET away_count = away_count +
         CASE WHEN NOW() - away_at >= ${AWAY_GRACE_MS} * INTERVAL '1 millisecond' THEN 1 ELSE 0 END,
       away_at = NULL
     WHERE homework_id = ${hw.id}::uuid AND user_id = ${me}::uuid AND away_at IS NOT NULL
+      AND (${!locked} OR submitted_at IS NULL)
     RETURNING away_count
   `;
-  return { ok: true, awayCount: rows[0]?.away_count ?? null };
+  return { ok: true, ended: false, awayCount: rows[0]?.away_count ?? null };
 }
 
 /**
@@ -262,7 +284,7 @@ export async function worksheetRetake(sql, me, body) {
       submitted_at = NULL, score = NULL, points = NULL, max_points = NULL, away_at = NULL
     WHERE id = ${attempt.id}::uuid AND submitted_at IS NOT NULL
     RETURNING id, user_id, variant_id, option_seed, answers, started_at, deadline_at,
-      submitted_at, score, away_count
+      submitted_at, score, away_count, away_at
   `;
   return attemptPayload(hw, rows[0] || (await myAttempt(sql, me, hw.id)));
 }
@@ -298,6 +320,7 @@ export async function worksheetResult(sql, me, query) {
     late: !!mine?.late,
     diamonds: mine?.diamonds ?? 0,
     retake: !cannotRetake(hw, attempt),
+    exitEnded: endedByExit(hw, attempt),
     review: review ? { exercises: review.exercises } : null,
   };
 }

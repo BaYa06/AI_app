@@ -19,6 +19,7 @@ import {
   attemptReview,
   attemptStatus,
   compareGroups,
+  endedByExit,
   filledCount,
   gapStats,
   planAccept,
@@ -694,7 +695,9 @@ async function loadResults(sql, hw) {
       submittedAt: r.submitted_at || null,
       minutes: minutesBetween(r.started_at, r.submitted_at),
       awayCount: r.away_count ?? 0,
-      away: !!r.away_at,
+      // Сданную попытку с замком «вернулся» не снимает: away тогда — «тест завершён выходом»
+      away: status === 'writing' && !!r.away_at,
+      exitEnded: endedByExit(hw, r),
     };
   });
   const submitted = students.filter((s) => s.status === 'submitted');

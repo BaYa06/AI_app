@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from '@jest/globals';
 
-import { issueStatus, parseAssign, pickVariant } from '../_worksheet/settings.js';
+import { exitLocked, issueStatus, parseAssign, pickVariant } from '../_worksheet/settings.js';
 
 const NOW = Date.parse('2026-12-15T10:00:00Z');
 const inHours = (h) => new Date(NOW + h * 3600e3).toISOString();
@@ -22,6 +22,7 @@ describe('parseAssign', () => {
       reveal: 'full',
       retake: false,
       exitControl: true,
+      exitLock: false,
       closedAt: null,
     });
   });
@@ -97,5 +98,28 @@ describe('pickVariant', () => {
     expect(pickVariant({ variants: 'random' }, ['A', 'B'], { A: 2, B: 2 }, 0)).toBe('A');
     expect(pickVariant({ variants: 'random' }, ['A', 'B'], { A: 2, B: 2 }, 1)).toBe('B');
     expect(pickVariant({ variants: 'random' }, ['A', 'B', 'C'], {}, -4)).toBe('B');
+  });
+});
+
+describe('«Выход завершает тест» (Tests 28)', () => {
+  it('только на уроке и вместе с контролем выхода; не булево — 400', () => {
+    const live = { mode: 'live', timeLimitMin: 10 };
+    expect(parseAssign({ ...live, exitLock: true }, ['A'], NOW).settings.exitLock).toBe(true);
+    expect(parseAssign(live, ['A'], NOW).settings.exitLock).toBe(false);
+    expect(
+      parseAssign({ ...live, exitLock: true, exitControl: false }, ['A'], NOW).settings.exitLock
+    ).toBe(false);
+    expect(parseAssign({ dueAt: inHours(5), exitLock: true }, ['A'], NOW).settings.exitLock).toBe(
+      false
+    );
+    expect(parseAssign({ ...live, exitLock: 'да' }, ['A'], NOW)).toEqual({ error: 'exitLock' });
+  });
+
+  it('exitLocked читает настройки выдачи', () => {
+    const s = { mode: 'live', exitControl: true, exitLock: true };
+    expect(exitLocked({ settings: s })).toBe(true);
+    expect(exitLocked({ settings: { ...s, mode: 'homework' } })).toBe(false);
+    expect(exitLocked({ settings: { ...s, exitControl: false } })).toBe(false);
+    expect(exitLocked({ settings: null })).toBe(false);
   });
 });

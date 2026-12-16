@@ -127,6 +127,8 @@ export type AssignInput = {
   reveal: Reveal;
   retake: boolean;
   exitControl: boolean;
+  /** Выход из приложения завершает тест (Tests 28): только на уроке */
+  exitLock?: boolean;
   /** null — все ученики курса; только при одной группе */
   userIds: string[] | null;
   /** Кому выдать, если групп нет: курс (по умолчанию — курс теста) */
@@ -187,6 +189,8 @@ export type ResultStudent = {
   minutes: number | null;
   awayCount: number;
   away: boolean;
+  /** Тест закончился из-за выхода из приложения (Tests 28, «выход завершает тест») */
+  exitEnded?: boolean;
 };
 
 export type ResultGap = {

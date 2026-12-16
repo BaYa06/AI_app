@@ -18,6 +18,8 @@ export type AssignForm = {
   reveal: Reveal;
   retake: boolean;
   exitControl: boolean;
+  /** «Выход завершает тест» (Tests 28): только на уроке, вместе с exitControl */
+  exitLock: boolean;
 };
 
 export const REVEAL_OPTIONS: { key: Reveal; label: string; note: string }[] = [
@@ -118,6 +120,7 @@ export function toAssignInput(
     reveal: f.reveal,
     retake: f.retake,
     exitControl: f.exitControl,
+    exitLock: f.mode === 'live' && f.exitControl && f.exitLock,
   };
   if (groups.length > 1) {
     return {
@@ -155,6 +158,9 @@ export function assignSummary(f: AssignForm, ctx: { now: Date; variantIds: strin
       lines.push(
         `${f.minutes} мин · общий конец в ${clock(new Date(ctx.now.getTime() + f.minutes * 60000))}`
       );
+    }
+    if (f.exitControl && f.exitLock) {
+      lines.push('Вышел из приложения дольше 3 секунд — тест для него закончится');
     }
   } else {
     lines.push('Задание: каждый проходит, когда удобно');

@@ -38,6 +38,8 @@ export interface WorksheetSession {
     submittedAt: string | null;
     answers: WorksheetAnswers;
     awayCount: number;
+    /** Тест закончился из-за выхода из приложения (Tests 28); старый сервер не присылает */
+    exitEnded?: boolean;
   };
   test: {
     title: string;
@@ -46,6 +48,8 @@ export interface WorksheetSession {
     dueAt: string;
     reveal: 'full' | 'score' | 'none';
     exitControl: boolean;
+    /** «Выход завершает тест» (Tests 28): на уроке ушёл дольше 3 с — тест сдан */
+    exitLock?: boolean;
     gaps: number;
     /** null — тест уже сдан */
     view: WorksheetView | null;
@@ -205,6 +209,8 @@ export interface WorksheetResult {
   late: boolean;
   diamonds: number;
   retake: boolean;
+  /** Тест закончился из-за выхода из приложения (Tests 28) */
+  exitEnded?: boolean;
   /** null — учитель показывает только балл (или итоги скрыты) */
   review: { exercises: ReviewExercise[] } | null;
 }

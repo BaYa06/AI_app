@@ -9,6 +9,7 @@ import {
   compareGroups,
   attemptStatus,
   filledCount,
+  endedByExit,
   forcedEnd,
   gapStats,
   planAccept,
@@ -57,6 +58,31 @@ describe('filledCount и attemptStatus', () => {
     expect(attemptStatus({ id: null })).toBe('not_started');
     expect(attemptStatus({ id: 'a', submitted_at: null })).toBe('writing');
     expect(attemptStatus({ id: 'a', submitted_at: at(0) })).toBe('submitted');
+  });
+});
+
+describe('выход завершает тест (Tests 28)', () => {
+  const locked = { due_at: at(30), settings: { mode: 'live', exitControl: true, exitLock: true } };
+  const away = (sec) => ({
+    id: 'a',
+    submitted_at: null,
+    deadline_at: null,
+    away_at: new Date(NOW - sec * 1000).toISOString(),
+  });
+
+  it('ушёл дольше 3 с — конец в момент ухода; короче или без замка — нет', () => {
+    expect(forcedEnd(locked, away(10), NOW).toISOString()).toBe(away(10).away_at);
+    expect(forcedEnd(locked, away(2), NOW)).toBeNull();
+    const noLock = { ...locked, settings: { ...locked.settings, exitLock: false } };
+    expect(forcedEnd(noLock, away(60), NOW)).toBeNull();
+  });
+
+  it('endedByExit — сданная попытка с непогашенной отметкой ухода', () => {
+    const done = { ...away(10), submitted_at: at(0) };
+    expect(endedByExit(locked, done)).toBe(true);
+    expect(endedByExit(locked, { ...done, away_at: null })).toBe(false);
+    expect(endedByExit(locked, away(10))).toBe(false);
+    expect(endedByExit({ settings: { mode: 'live' } }, done)).toBe(false);
   });
 });
 

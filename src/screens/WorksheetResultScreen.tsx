@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CalendarClock, Gem } from 'lucide-react-native';
+import { CalendarClock, Gem, ShieldAlert } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { useHomeworkStore } from '@/store/homeworkStore';
@@ -151,8 +151,17 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
       <ScrollView contentContainerStyle={st.content}>
         <View style={[st.summary, { borderColor: colors.border, backgroundColor: colors.surface }]}>
           <Text variant="overline" color="secondary">
-            {justSubmitted ? 'Тест сдан' : 'Результат'}
+            {result.exitEnded ? 'Тест завершён' : justSubmitted ? 'Тест сдан' : 'Результат'}
           </Text>
+          {result.exitEnded ? (
+            <View style={[st.exitNote, { backgroundColor: alpha(colors.warning, 10) }]}>
+              <ShieldAlert size={16} color={colors.warningText} />
+              <Text variant="bodySmall" style={{ flex: 1 }}>
+                Ты вышел из приложения во время теста. Засчитаны ответы, которые успели сохраниться,
+                — результат ушёл учителю.
+              </Text>
+            </View>
+          ) : null}
           {result.hidden ? (
             <View style={st.hidden}>
               <CalendarClock size={28} color={colors.primary} />
@@ -313,6 +322,14 @@ function ReviewPill({ gap }: { gap: ReviewGap }) {
 }
 
 const st = StyleSheet.create({
+  exitNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.s,
+    borderRadius: borderRadius.m,
+    alignSelf: 'stretch',
+  },
   screen: { flex: 1 },
   pad: { padding: spacing.m, gap: spacing.m },
   content: { padding: spacing.m, gap: spacing.l, paddingBottom: spacing.xl },

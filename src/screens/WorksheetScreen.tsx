@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -25,7 +26,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake } from '@sayem314/react-native-keep-awake';
-import { X } from 'lucide-react-native';
+import { ShieldAlert, ShieldCheck, X } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { useHomeworkStore } from '@/store/homeworkStore';
@@ -33,6 +34,7 @@ import { useDiamondStore } from '@/store/diamondStore';
 import { Text } from '@/components/common';
 import {
   Button,
+  Card,
   ErrorState,
   ProgressBar,
   ScreenHeader,
@@ -41,7 +43,7 @@ import {
   confirmDialog,
   toast,
 } from '@/components/ui';
-import { alpha, borderRadius, spacing } from '@/constants';
+import { alpha, borderRadius, iconSize, spacing } from '@/constants';
 import { NeonService } from '@/services/NeonService';
 import { readCache, writeCache } from '@/services/localCache';
 import {
@@ -71,6 +73,8 @@ const SAVE_EVERY_MS = 5000;
 const UMLAUTS = ['ä', 'ö', 'ü', 'ß'];
 const LETTERS = ['A', 'B', 'C', 'D'];
 const cacheKey = (homeworkId: string) => `worksheet_answers:${homeworkId}`;
+/** Правила «выход завершает тест» прочитаны (Tests 28) — второй раз не спрашиваем */
+const rulesKey = (homeworkId: string) => `worksheet_rules:${homeworkId}`;
 
 export function WorksheetScreen({ navigation, route }: Props) {
   const { homeworkId } = route.params;
@@ -87,6 +91,8 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const [submitting, setSubmitting] = useState(false);
   /** Сдал сам этой кнопкой — на экране результата покажем «+алмазы» */
   const [byMe, setByMe] = useState(false);
+  /** «Выход завершает тест» (Tests 28): пока правило не прочитано, вопросов не показываем */
+  const [rulesOk, setRulesOk] = useState(() => !!readCache<boolean>(rulesKey(homeworkId)));
 
   const offsetRef = useRef(0); // серверное время − локальное
   const answersRef = useRef<WorksheetAnswers>({});
@@ -247,8 +253,19 @@ export function WorksheetScreen({ navigation, route }: Props) {
     navigation.replace('WorksheetResult', { homeworkId, justSubmitted: byMe, afterTest: true });
   }, [phase, byMe, homeworkId, navigation]);
 
-  // Контроль выхода: учитель видит «вне приложения» и сколько раз выходил
-  useWorksheetPresence(homeworkId, phase === 'test' && !!session?.test.exitControl);
+  // Контроль выхода: учитель видит «вне приложения» и сколько раз выходил. С замком (Tests 28)
+  // сервер сдаёт тест, если ученик не был в приложении дольше 3 с, — тогда к результату
+  const locked = !!session?.test.exitLock;
+  const showRules = phase === 'test' && locked && !rulesOk;
+  useWorksheetPresence(
+    homeworkId,
+    phase === 'test' && !!session?.test.exitControl && !showRules,
+    () => setPhase('submitted')
+  );
+  const acceptRules = () => {
+    writeCache(rulesKey(homeworkId), true);
+    setRulesOk(true);
+  };
 
   // ─── Пропуски ───
   const view = session?.test.view ?? null;
@@ -304,6 +321,22 @@ export function WorksheetScreen({ navigation, route }: Props) {
   };
 
   const leave = async () => {
+    if (phase === 'test' && locked && !showRules) {
+      // С замком уйти из теста = сдать его (как «Завершить тест» в экзамене)
+      inputs.current.get(focused ?? '')?.blur();
+      const left = gaps.length - filled;
+      const ok = await confirmDialog({
+        title: 'Завершить тест?',
+        message: `${
+          left > 0 ? `Пустых пропусков: ${left} — они засчитаются как неверные. ` : ''
+        }Результат сразу уйдёт учителю, вернуться к тесту будет нельзя.`,
+        confirmText: 'Завершить',
+        cancelText: 'Продолжить тест',
+        destructive: true,
+      });
+      if (ok) await submit();
+      return;
+    }
     if (phase === 'test') {
       const ok = await confirmDialog({
         title: 'Выйти из теста?',
@@ -324,6 +357,16 @@ export function WorksheetScreen({ navigation, route }: Props) {
       .catch(() => undefined);
     navigation.goBack();
   };
+
+  // «Назад» на Android — тот же вопрос, что и крестик
+  useEffect(() => {
+    if (phase !== 'test') return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      leave().catch(() => undefined);
+      return true;
+    });
+    return () => sub.remove();
+  });
 
   // ─── Экраны состояний ───
   const header = (
@@ -382,6 +425,31 @@ export function WorksheetScreen({ navigation, route }: Props) {
       </View>
     );
   }
+  if (showRules) {
+    return (
+      <View style={[st.screen, { backgroundColor: colors.background }]}>
+        {header}
+        <View style={st.pad}>
+          <Card style={[st.rules, { borderColor: colors.warning }]}>
+            <View style={st.rulesTitle}>
+              <ShieldAlert size={iconSize.s} color={colors.warningText} />
+              <Text variant="label" accessibilityRole="header">
+                Контролируемый режим
+              </Text>
+            </View>
+            <Text variant="bodySmall" color="secondary">
+              Не сворачивай Flashly и не открывай другие приложения. Если выйти из приложения во
+              время теста, он сразу завершится, а результат уйдёт учителю.
+            </Text>
+            <Text variant="caption" color="secondary">
+              Время уже идёт — оно общее для всего класса.
+            </Text>
+            <Button title="Понятно, начать" fullWidth onPress={acceptRules} />
+          </Card>
+        </View>
+      </View>
+    );
+  }
   if (phase === 'submitted' || !view) {
     // Сдан — дальше экран результата (эффект выше)
     return (
@@ -405,6 +473,14 @@ export function WorksheetScreen({ navigation, route }: Props) {
           {`Заполнено ${filled} из ${gaps.length}`}
         </Text>
         <ProgressBar progress={gaps.length ? (100 * filled) / gaps.length : 0} />
+        {locked ? (
+          <View style={st.lockRow} accessibilityRole="text">
+            <ShieldCheck size={iconSize.xs} color={colors.textSecondary} />
+            <Text variant="caption" color="secondary">
+              Контролируемый режим: не выходи из приложения
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <ScrollView
@@ -595,6 +671,9 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   options: { gap: spacing.s, paddingHorizontal: spacing.m, paddingBottom: spacing.m },
+  rules: { gap: spacing.s, borderWidth: 1 },
+  rulesTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  lockRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   footer: {
     paddingHorizontal: spacing.m,
     paddingTop: spacing.s,

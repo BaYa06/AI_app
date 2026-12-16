@@ -58,7 +58,7 @@ export async function recordSubmission(sql, hw, attempt, submittedAt) {
  */
 export async function finalizeExpired(sql, hw, now = Date.now()) {
   const open = await sql`
-    SELECT id, user_id, variant_id, answers, started_at, deadline_at, submitted_at
+    SELECT id, user_id, variant_id, answers, started_at, deadline_at, submitted_at, away_at
     FROM worksheet_attempts
     WHERE homework_id = ${hw.id}::uuid AND submitted_at IS NULL
   `;
@@ -83,7 +83,7 @@ export async function finalizeExpired(sql, hw, now = Date.now()) {
 export async function finalizeMine(sql, userId, now = Date.now()) {
   const open = await sql`
     SELECT a.id, a.user_id, a.variant_id, a.answers, a.started_at, a.deadline_at, a.submitted_at,
-      h.id AS hw_id, h.due_at, h.settings, h.worksheet_snapshot
+      a.away_at, h.id AS hw_id, h.due_at, h.settings, h.worksheet_snapshot
     FROM worksheet_attempts a
     JOIN homework h ON h.id = a.homework_id AND h.canceled_at IS NULL
     WHERE a.user_id = ${userId}::uuid AND a.submitted_at IS NULL

@@ -608,7 +608,7 @@ describe('итоги и управление (Tests 7)', () => {
     mockRules.push([/^SELECT h\.\* FROM homework h JOIN courses c/, () => (hw ? [hw] : [])]);
   const openAttempts = (rows) =>
     mockRules.push([
-      /^SELECT id, user_id, variant_id, answers, started_at, deadline_at, submitted_at FROM worksheet_attempts WHERE homework_id = \?::uuid AND submitted_at IS NULL/,
+      /^SELECT id, user_id, variant_id, answers, started_at, deadline_at, submitted_at, away_at FROM worksheet_attempts WHERE homework_id = \?::uuid AND submitted_at IS NULL/,
       () => rows,
     ]);
   const submissions = () =>

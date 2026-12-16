@@ -106,6 +106,7 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
     reveal: 'full',
     retake: false,
     exitControl: true,
+    exitLock: true,
   }));
   const [custom, setCustom] = useState('');
   const [dueTouched, setDueTouched] = useState(false);
@@ -516,6 +517,14 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
               value={form.exitControl}
               onChange={(exitControl) => set({ exitControl })}
             />
+            {form.mode === 'live' && form.exitControl ? (
+              <ToggleRow
+                label="Выход завершает тест"
+                note="Как в экзамене: ушёл из Flashly дольше 3 секунд — тест сдаётся с тем, что успел. Шторка и Пункт управления не считаются"
+                value={form.exitLock}
+                onChange={(exitLock) => set({ exitLock })}
+              />
+            ) : null}
             <ToggleRow
               label="Можно пройти ещё раз"
               note="После сдачи ученик может пройти тест заново"

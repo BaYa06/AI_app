@@ -8,6 +8,8 @@
 
 import { checkGap, clean, scoreAnswers } from './check.js';
 import { findGap, findVariant, isGap, listGaps, LIMITS } from './model.js';
+import { AWAY_GRACE_MS } from './attempt.js';
+import { exitLocked } from './settings.js';
 
 const time = (v) => (v ? new Date(v).getTime() : null);
 
@@ -16,6 +18,14 @@ export function filledCount(answers) {
   return Object.values(answers || {}).filter(
     (v) => v !== null && v !== undefined && String(v).trim() !== ''
   ).length;
+}
+
+/**
+ * Тест закончился из-за выхода из приложения (Tests 28): замок включён, попытка сдана, а отметка
+ * ухода осталась — «вернулся» её не снимает у сданной попытки с замком.
+ */
+export function endedByExit(hw, attempt) {
+  return !!(attempt?.submitted_at && attempt.away_at && exitLocked(hw));
 }
 
 /** not_started | writing | submitted */
@@ -27,9 +37,11 @@ export function attemptStatus(attempt) {
 }
 
 /**
- * Когда несданная попытка кончается сама: раньшее из «время на тест вышло», «учитель закрыл»
- * и (на уроке) «урок кончился». null — пока не кончилась (или не начата / уже сдана).
+ * Когда несданная попытка кончается сама: раньшее из «время на тест вышло», «учитель закрыл»,
+ * (на уроке) «урок кончился» и (Tests 28, exitLocked) «ушёл из приложения дольше
+ * AWAY_GRACE_MS» — тогда конец = момент ухода. null — пока не кончилась (или не начата / сдана).
  * @param hw — { due_at, settings }
+ * @param attempt — { id, deadline_at, submitted_at, away_at? }
  */
 export function forcedEnd(hw, attempt, now = Date.now()) {
   if (!attempt?.id || attempt.submitted_at) {
@@ -38,6 +50,10 @@ export function forcedEnd(hw, attempt, now = Date.now()) {
   const ends = [time(attempt.deadline_at), time(hw.settings?.closedAt)];
   if (hw.settings?.mode === 'live') {
     ends.push(time(hw.due_at));
+  }
+  const away = time(attempt.away_at);
+  if (away !== null && exitLocked(hw) && now - away >= AWAY_GRACE_MS) {
+    ends.push(away);
   }
   const end = Math.min(...ends.filter((t) => t !== null));
   return Number.isFinite(end) && end <= now ? new Date(end) : null;
