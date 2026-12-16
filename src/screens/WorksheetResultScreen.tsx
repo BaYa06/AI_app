@@ -21,6 +21,8 @@ import { formatDue } from '@/services/homework';
 import {
   isReviewGap,
   isReviewOrder,
+  orderReviewLabel,
+  orderVerdictText,
   mistakesOnly,
   pointsText,
   reviewCounts,
@@ -291,40 +293,75 @@ function ReviewSentence({ item }: { item: ReviewItem }) {
 }
 
 /**
- * Сборка в разборе — пока простыми строками: что собрал, верный порядок, комментарий.
- * Слова зелёным/красным и макет — Tests 36.
+ * Сборка в разборе (Tests 36, макет 9): перевод и оценка, слова ученика — на своём месте зелёным,
+ * не на месте красным с пунктиром; «Правильно: …» и комментарий учителя, если не верно.
  */
 function ReviewOrder({ item }: { item: ReviewOrderItem }) {
   const colors = useThemeColors();
-  const mine = item.given.map((g) => g.text).join(' ');
-  const verdict =
+  const tone =
     item.verdict === 'correct'
-      ? { text: 'верно', color: colors.successText }
+      ? { fg: colors.successText, bg: alpha(colors.success, 10) }
       : item.verdict === 'partial'
-        ? { text: `частично, ${String(item.points).replace('.', ',')}`, color: colors.warningText }
+        ? { fg: colors.warningText, bg: alpha(colors.warning, 10) }
         : item.verdict === 'wrong'
-          ? { text: 'неверно', color: colors.errorText }
-          : { text: 'без ответа', color: colors.textSecondary };
+          ? { fg: colors.errorText, bg: alpha(colors.error, 10) }
+          : { fg: colors.textSecondary, bg: colors.surfaceMuted };
   return (
-    <View style={st.order} accessible>
-      {item.prompt ? (
-        <Text variant="bodySmall" color="secondary">
-          {item.prompt}
+    <View style={st.order} accessible accessibilityLabel={orderReviewLabel(item)}>
+      <View style={st.orderHead}>
+        <Text variant="bodySmall" color="secondary" style={st.flex}>
+          {item.prompt || (item.number ? `Предложение ${item.number}` : 'Предложение')}
         </Text>
-      ) : null}
-      <Text variant="bodyLarge">{mine || '—'}</Text>
-      <Text variant="caption" style={{ color: verdict.color }}>
-        {verdict.text}
-      </Text>
+        <View style={[st.badge, { backgroundColor: tone.bg }]}>
+          <Text variant="caption" style={[st.pillText, { color: tone.fg }]}>
+            {orderVerdictText(item)}
+          </Text>
+        </View>
+      </View>
+      {item.given.length ? (
+        <View style={st.words}>
+          {item.given.map((g, k) => (
+            <View
+              key={`${k}-${g.text}`}
+              style={[
+                st.chip,
+                g.ok
+                  ? { backgroundColor: alpha(colors.success, 10), borderColor: 'transparent' }
+                  : {
+                      backgroundColor: alpha(colors.error, 10),
+                      borderColor: alpha(colors.error, 40),
+                      borderStyle: 'dashed',
+                    },
+              ]}
+            >
+              <Text
+                variant="bodyLarge"
+                style={[st.pillText, { color: g.ok ? colors.successText : colors.errorText }]}
+              >
+                {g.text}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text variant="body" color="secondary">
+          Не собрано
+        </Text>
+      )}
       {item.verdict !== 'correct' ? (
-        <Text variant="bodySmall" style={{ color: colors.successText }}>
-          {`Верно: ${item.answer.join(' ')}`}
+        <Text variant="bodySmall" style={[st.pillText, { color: colors.successText }]}>
+          {`Правильно: ${item.answer.join(' ')}`}
         </Text>
       ) : null}
-      {item.comment ? (
-        <Text variant="caption" color="secondary">
-          {item.comment}
-        </Text>
+      {item.comment && item.verdict !== 'correct' ? (
+        <View style={[st.note, { backgroundColor: colors.surfaceMuted }]}>
+          <Text variant="bodySmall">
+            <Text variant="bodySmall" style={st.pillText}>
+              {'Учитель: '}
+            </Text>
+            {item.comment}
+          </Text>
+        </View>
       ) : null}
     </View>
   );
@@ -405,7 +442,23 @@ const st = StyleSheet.create({
   },
   exercise: { gap: spacing.m },
   divider: { height: StyleSheet.hairlineWidth },
-  order: { gap: spacing.xxs },
+  flex: { flex: 1 },
+  order: { gap: spacing.xs },
+  orderHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
+  badge: {
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 2,
+    borderRadius: borderRadius.full,
+  },
+  words: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxs + 2 },
+  chip: {
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xs + 2,
+    borderRadius: borderRadius.s,
+    borderWidth: 1.5,
+  },
+  note: { padding: spacing.xs + 2, borderRadius: borderRadius.m },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', rowGap: spacing.xs },
   word: { lineHeight: 32 },
   pill: {

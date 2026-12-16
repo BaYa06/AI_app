@@ -12,13 +12,16 @@ import {
   orderAnswer,
   orderFieldLabel,
   orderFieldText,
+  orderReviewLabel,
   orderStatus,
   orderTileState,
+  orderVerdictText,
   removeOrderWord,
   reviewCounts,
   submitConfirm,
   unitCount,
   type ReviewExercise,
+  type ReviewOrderItem,
   type ViewOrderItem,
   type WorksheetView,
 } from '../worksheet';
@@ -176,5 +179,34 @@ describe('разбор после сдачи', () => {
   it('частично считается как полбалла, верная сборка — не ошибка', () => {
     expect(reviewCounts(ex)).toEqual({ correct: 1, half: 1, wrong: 0, none: 0 });
     expect(mistakesOnly(ex)[0].items.map((x) => x.id)).toEqual(['i2']);
+  });
+
+  it('оценка и подпись для VoiceOver', () => {
+    const item: ReviewOrderItem = {
+      id: 'i2',
+      kind: 'order',
+      number: 2,
+      prompt: 'Я вижу кошку.',
+      given: [
+        { text: 'Ich', ok: true },
+        { text: 'die', ok: false },
+        { text: 'sehe', ok: false },
+        { text: 'Katze.', ok: true },
+      ],
+      answer: ['Ich', 'sehe', 'die', 'Katze.'],
+      verdict: 'partial',
+      points: 0.5,
+      comment: 'Глагол на втором месте.',
+    };
+    expect(orderVerdictText(item)).toBe('0,5 из 1');
+    expect(orderReviewLabel(item)).toBe(
+      'Предложение 2: частично, 0,5 из 1. Перевод: Я вижу кошку. Ты собрал: Ich die sehe Katze. ' +
+        'На месте 2 из 4. Правильно: Ich sehe die Katze. Учитель: Глагол на втором месте.'
+    );
+    const none: ReviewOrderItem = { ...item, given: [], verdict: 'none', points: 0 };
+    expect(orderVerdictText(none)).toBe('не собрано');
+    expect(orderReviewLabel({ ...item, verdict: 'correct', points: 1, comment: undefined })).toBe(
+      'Предложение 2: верно. Перевод: Я вижу кошку. Ты собрал: Ich die sehe Katze.'
+    );
   });
 });

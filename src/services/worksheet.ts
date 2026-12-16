@@ -496,6 +496,39 @@ export function reviewCounts(exercises: ReviewExercise[]) {
   return out;
 }
 
+/** Оценка сборки в разборе (экран 9): «верно» / «0,7 из 1» / «неверно» / «не собрано» */
+export function orderVerdictText(item: ReviewOrderItem): string {
+  if (item.verdict === 'correct') return 'верно';
+  if (item.verdict === 'partial') return `${String(item.points).replace('.', ',')} из 1`;
+  return item.verdict === 'wrong' ? 'неверно' : 'не собрано';
+}
+
+/** Точка в конце фразы, если там ещё нет знака (предложения сами кончаются на «.», «?») */
+const endDot = (t: string) => (/[.!?…]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+
+/** Подпись сборки в разборе для VoiceOver: оценка, что собрал, сколько на месте, верно, учитель */
+export function orderReviewLabel(item: ReviewOrderItem): string {
+  const verdict = orderVerdictText(item);
+  const out = [
+    endDot(
+      `Предложение${item.number ? ` ${item.number}` : ''}: ${
+        item.verdict === 'partial' ? `частично, ${verdict}` : verdict
+      }`
+    ),
+  ];
+  if (item.prompt) out.push(endDot(`Перевод: ${item.prompt}`));
+  if (item.given.length) {
+    out.push(endDot(`Ты собрал: ${item.given.map((g) => g.text).join(' ')}`));
+    if (item.verdict !== 'correct') {
+      const ok = item.given.filter((g) => g.ok).length;
+      out.push(`На месте ${ok} из ${item.answer.length}.`);
+    }
+  }
+  if (item.verdict !== 'correct') out.push(endDot(`Правильно: ${item.answer.join(' ')}`));
+  if (item.comment) out.push(endDot(`Учитель: ${item.comment}`));
+  return out.join(' ');
+}
+
 /** «2,5 из 4» — баллы с половинками через запятую */
 export const pointsText = (points: number, max: number) =>
   `${String(points).replace('.', ',')} из ${max}`;
