@@ -68,6 +68,15 @@
  *   Старое приложение (v < 3) получает имя в тексте реплики и перевод подсказкой (studentView).
  */
 
+/*
+ * Сопоставление (Tests 53, этап 12): упражнение-банк (mode: 'bank') с layout: 'match' — только
+ *   оформление. Пара = предложение [левая часть, пропуск «пишет» в конце]: ответ — плитка банка,
+ *   проверка как у банка (1 балл за пару, без полбалла). 3–12 пар, лишние — «+ …».
+ *   Разметка: «der Hund -> собака» (или «→»): ровно одна стрелка, без «[» и «{». Две колонки из
+ *   Excel / Word: если в каждой строке блока (до следующего «#») ровно одна табуляция — это пары.
+ *   Старое приложение (v < 3) видит обычный банк «der Hund [ ]».
+ */
+
 import { makeRng, shuffleWith } from '../_exam/rng.js';
 
 export const LANGS = ['en', 'de'];
@@ -87,6 +96,8 @@ export const LIMITS = {
   sentence: 500, // символов текста в предложении (без ответов)
   answer: 60,
   bankAnswer: 150, // ответ-фраза и лишняя фраза в банке (Tests 47)
+  matchMin: 3, // пар в сопоставлении (Tests 53)
+  matchMax: 12,
   speaker: 24, // имя говорящего в диалоге
   translation: 200, // перевод реплики
   hint: 60,
@@ -281,6 +292,8 @@ function lineError(line, code, message) {
 
 const MIXED = (line) =>
   lineError(line, 'mixed', 'в одном упражнении — либо пропуски, либо «Собери»; начни новое с «#»');
+const MIXED_MATCH = (line) =>
+  lineError(line, 'mixed_match', 'пары «… -> …» — отдельным упражнением; начни новое с «#»');
 const MIXED_TF = (line) =>
   lineError(line, 'mixed_tf', 'утверждения «= T / F» — отдельным упражнением; начни новое с «#»');
 
@@ -431,6 +444,48 @@ function parseOrderLine(raw, lineNo, ids) {
   return { item };
 }
 
+/** Сопоставление (Tests 53): «der Hund -> собака» → { left, right } или null */
+function parsePairLine(raw) {
+  const text = raw.replace(NUMBER_RE, '');
+  if (/[[\]{}]/.test(text)) return null;
+  const arrows = text.match(/->|→/g);
+  if (!arrows || arrows.length !== 1) return null;
+  const [l, r] = text.split(/->|→/);
+  const left = l.trim();
+  const right = r.trim();
+  return left && right ? { left, right } : null;
+}
+
+/**
+ * Две колонки из Excel / Word (Tests 53): в блоке (до следующего «#») каждая строка с текстом —
+ * ровно одна табуляция → «левая -> правая». Иначе табуляции — просто пробелы.
+ */
+function tabsToPairs(text) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  const isBody = (l) => l.trim() && !/^\s*[#>+]/.test(l);
+  let start = 0;
+  const flush = (end) => {
+    const body = lines.slice(start, end).filter(isBody);
+    const pairs = body.length && body.every((l) => (l.match(/\t/g) || []).length === 1);
+    for (let i = start; i < end; i++) {
+      if (!isBody(lines[i])) continue;
+      const parts = lines[i].split('\t');
+      lines[i] =
+        pairs && parts[0].trim() && parts[1].trim()
+          ? `${parts[0].trim()} -> ${parts[1].trim()}`
+          : lines[i].replace(/\t/g, ' ');
+    }
+  };
+  lines.forEach((l, i) => {
+    if (/^\s*#/.test(l)) {
+      flush(i);
+      start = i + 1;
+    }
+  });
+  flush(lines.length);
+  return lines.join('\n');
+}
+
 /** «Kellner: …» — имя с большой буквы, до 24 знаков, без цифр и скобок */
 const SPEAKER_RE = /^(\p{Lu}[\p{L}\p{M}'’.\- ]{0,23}?)\s*:\s+(?=\S|$)/u;
 const ITALIC_RE = /^\*([^*](?:.*[^*])?)\*$/;
@@ -472,6 +527,7 @@ function translationLine(line) {
  * в перевод остаются строками без пропуска.
  */
 function finishDialog(ex, force) {
+  if (ex.layout === 'match') return;
   const lines = ex.items.filter((it) => !it._tr && !it._remark);
   const names = lines.map(speakerOf);
   const count = new Map();
@@ -533,7 +589,7 @@ export function parseMarkup(text, opts = {}) {
 
   const NO_GAP = (lineNo) => lineError(lineNo, 'no_gap', 'в предложении нет пропуска');
 
-  String(text ?? '')
+  tabsToPairs(text)
     .split(/\r?\n/)
     .forEach((rawLine, index) => {
       const lineNo = index + 1;
@@ -579,6 +635,27 @@ export function parseMarkup(text, opts = {}) {
         }
         current.mode = 'bank';
         current.bank = { distractors: splitSlash(line.slice(1)) };
+        return;
+      }
+      const pair = parsePairLine(line);
+      if (pair) {
+        const other = current?.items.length && current.layout !== 'match';
+        if (other || isOrder(current) || isTf(current)) {
+          errors.push(MIXED_MATCH(lineNo));
+          return;
+        }
+        if (!current) startExercise('');
+        current.mode = 'bank';
+        current.bank = current.bank || { distractors: [] };
+        current.layout = 'match';
+        current.items.push({
+          id: ids.next('i'),
+          parts: [`${pair.left} `, { gap: ids.next('g'), kind: 'write', answers: [pair.right] }],
+        });
+        return;
+      }
+      if (current?.layout === 'match') {
+        errors.push(MIXED_MATCH(lineNo));
         return;
       }
       const tr = translationLine(line);
@@ -719,6 +796,16 @@ export function tfToMarkup(item) {
   return `${text} = ${letter}`;
 }
 
+/** Пара сопоставления строкой: «der Hund -> собака» (основной ответ) */
+export function pairToMarkup(item) {
+  const gap = (item.parts || []).find(isGap);
+  const left = (item.parts || [])
+    .filter((p) => typeof p === 'string')
+    .join('')
+    .trim();
+  return `${left} -> ${gap?.answers?.[0] ?? ''}`;
+}
+
 /** Предложение-сборка строкой разметки: «перевод = слова | порядок + лишнее / лишнее» */
 export function orderToMarkup(item) {
   const head = item.prompt ? `${item.prompt} = ` : '= ';
@@ -744,6 +831,10 @@ export function toMarkup(exercises) {
         }
         if (isTf(ex)) {
           lines.push(tfToMarkup(item));
+          continue;
+        }
+        if (ex.layout === 'match') {
+          lines.push(pairToMarkup(item));
           continue;
         }
         const body = item.parts.map((p) => (isGap(p) ? gapToMarkup(p) : p)).join('');
@@ -972,6 +1063,29 @@ function validateTf(ex, items, w, push, lang) {
   });
 }
 
+/** Сопоставление (Tests 53): 3–12 пар, в каждой — левая часть и один ответ «пишет» в конце */
+function validateMatch(items, w, push) {
+  if (items.length && items.length < LIMITS.matchMin) {
+    push('match_few', w, `в сопоставлении нужно хотя бы ${LIMITS.matchMin} пары`);
+  }
+  if (items.length > LIMITS.matchMax) {
+    push('match_many', w, `в сопоставлении больше ${LIMITS.matchMax} пар`);
+  }
+  items.forEach((item, ii) => {
+    if (isOrderItem(item)) return; // скажет общая часть
+    const parts = Array.isArray(item?.parts) ? item.parts : [];
+    const gaps = parts.filter(isGap);
+    const left = parts
+      .filter((p) => typeof p === 'string')
+      .join('')
+      .trim();
+    const last = parts[parts.length - 1];
+    if (isContext(item) || gaps.length !== 1 || !isGap(last) || last.kind !== 'write' || !left) {
+      push('match_shape', { ...w, item: ii + 1 }, 'в паре нужна левая часть и один ответ справа');
+    }
+  });
+}
+
 /**
  * Проверка документа перед сохранением и выдачей.
  * @returns [{ code, message, where: { variant, exercise?, item?, gap? } }] — пусто, если всё хорошо.
@@ -1032,7 +1146,10 @@ export function validate(content) {
       if (ex?.mode !== undefined && !['bank', 'order', 'tf'].includes(ex.mode)) {
         push('bad_mode', w, 'неизвестный способ ответа');
       }
-      if (ex?.layout !== undefined && (ex.layout !== 'dialog' || isOrder(ex))) {
+      if (ex?.layout === 'match') {
+        if (!isBank(ex)) push('bad_layout', w, 'сопоставление — только с банком ответов');
+        else validateMatch(items, w, push);
+      } else if (ex?.layout !== undefined && (ex.layout !== 'dialog' || isOrder(ex))) {
         push('bad_layout', w, 'вид «Диалог» — только для упражнений с пропусками');
       }
       if (isTf(ex)) validateTf(ex, items, w, push, content.lang);
@@ -1168,7 +1285,8 @@ export function studentView(variant, seed, opts = {}) {
       ...(isOrder(ex) ? { mode: 'order' } : {}),
       // «True / False» (Tests 42): варианты уже в постоянном порядке; старое приложение рисует выбор
       ...(isTf(ex) ? { mode: 'tf' } : {}),
-      ...(ex.layout === 'dialog' && v >= DIALOG_APP_LEVEL ? { layout: 'dialog' } : {}),
+      // Диалог (Tests 47) и сопоставление (Tests 53) — только приложению, которое их рисует
+      ...(ex.layout && v >= DIALOG_APP_LEVEL ? { layout: ex.layout } : {}),
       items: (ex.items || []).map((item) =>
         isOrderItem(item)
           ? orderView(item, ex, seed)

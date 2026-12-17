@@ -364,7 +364,7 @@ export function studentReview(snapshot, attempt, opts = {}) {
       title: ex.title,
       instruction: ex.instruction || '',
       ...(isOrder(ex) ? { mode: 'order' } : isTf(ex) ? { mode: 'tf' } : {}),
-      ...(ex.layout === 'dialog' && v >= DIALOG_APP_LEVEL ? { layout: 'dialog' } : {}),
+      ...(ex.layout && v >= DIALOG_APP_LEVEL ? { layout: ex.layout } : {}),
       items: ex.items.map((item) =>
         isOrderItem(item)
           ? orderReview(item, ex, attempt, scored, ++number)

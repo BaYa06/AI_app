@@ -81,8 +81,8 @@ export type Exercise = {
   hideTranslation?: boolean;
   /** «Собери»: всё или ничего, без доли балла */
   strict?: boolean;
-  /** Вид «Диалог» (Tests 47): реплики с именами; только оформление */
-  layout?: 'dialog';
+  /** Вид (только оформление): «Диалог» (Tests 47) или «Сопоставление» (Tests 53, с банком) */
+  layout?: 'dialog' | 'match';
   /** Диалог: перевод реплик виден ученику (по умолчанию нет) */
   showTranslation?: boolean;
   /** Пропуски или (в mode 'order') предложения-сборки */
@@ -158,7 +158,7 @@ export type StudentExercise = {
    * «True / False» (Tests 42), варианты в постоянном порядке */
   mode?: 'bank' | 'order' | 'tf';
   /** Вид «Диалог» (Tests 47) */
-  layout?: 'dialog';
+  layout?: 'dialog' | 'match';
   bank?: { id: string; text: string }[];
   hasExtra?: boolean;
 };
@@ -182,6 +182,8 @@ export const LIMITS = M.LIMITS as unknown as {
   sentence: number;
   answer: number;
   bankAnswer: number;
+  matchMin: number;
+  matchMax: number;
   speaker: number;
   translation: number;
   hint: number;

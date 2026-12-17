@@ -38,7 +38,7 @@ export interface ViewExercise {
    *  'tf' — «Верно / неверно» (Tests 42): в предложении текст и один выбор, кнопки — TfStatement */
   mode?: 'bank' | 'order' | 'tf';
   /** Вид «Диалог» (Tests 47): реплики с именами */
-  layout?: 'dialog';
+  layout?: 'dialog' | 'match';
   /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
   bank?: { id: string; text: string }[];
   /** В банке есть лишние слова — «Есть лишние» */
@@ -565,7 +565,7 @@ export interface ReviewExercise {
   title: string;
   instruction: string;
   mode?: 'bank' | 'order' | 'tf';
-  layout?: 'dialog';
+  layout?: 'dialog' | 'match';
   items: (ReviewItem | ReviewOrderItem)[];
 }
 
