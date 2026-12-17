@@ -2,12 +2,14 @@
  * Тест с пропусками у ученика (plan/new/test_builder.md, этап 4): api/progress.js?action=worksheet-*
  * v: 2 — приложение умеет банк слов и «Собери предложение» (Tests 35); без него сервер такой тест
  * не открывает (426 update). v: 3 — диалог (Tests 49): имя, перевод, строки без пропуска; старому
- * приложению сервер отдаёт диалог обычными строками («Kellner: …»).
+ * приложению сервер отдаёт диалог обычными строками («Kellner: …»). v: 4 — аудио в задании
+ * (Tests 62): тест с аудио сервер отдаёт только с ним.
  */
-const APP_LEVEL = 3;
+const APP_LEVEL = 4;
 import { callProgressApiResult, type TeacherApiReason } from './core';
 import type {
   WorksheetAnswers,
+  WorksheetAudioFiles,
   WorksheetResult,
   WorksheetSession,
   WorksheetSubmitResult,
@@ -17,6 +19,41 @@ import type {
 export type WorksheetFail = { ok: false; reason: 'closed' | TeacherApiReason; status: number };
 
 export const worksheetApi = {
+  /**
+   * Файлы теста до старта (Tests 62, общее правило 4): аудио качаем до таймера. Попытку не
+   * создаёт, время не идёт.
+   */
+  async prepareWorksheet(
+    homeworkId: string
+  ): Promise<{ ok: true; files: WorksheetAudioFiles } | WorksheetFail> {
+    const res = await callProgressApiResult<WorksheetAudioFiles>('worksheet-prepare', {
+      method: 'POST',
+      body: { homeworkId, v: APP_LEVEL },
+    });
+    if (res.ok) return { ok: true, files: res.data };
+    return { ok: false, status: res.status, reason: res.reason };
+  },
+
+  /**
+   * Прослушивание с начала (Tests 62): +1 на сервере. no_plays — прослушивания кончились;
+   * network — не дошло (слушаем, телефон дошлёт позже).
+   */
+  async playWorksheetAudio(
+    homeworkId: string,
+    exerciseId: string
+  ): Promise<
+    | { ok: true; played: number; left: number | null }
+    | { ok: false; reason: 'no_plays' | 'refused' | 'network' }
+  > {
+    const res = await callProgressApiResult<{ played: number; left: number | null }>(
+      'worksheet-play',
+      { method: 'POST', body: { homeworkId, exerciseId, v: APP_LEVEL } }
+    );
+    if (res.ok) return { ok: true, played: res.data.played, left: res.data.left };
+    if (res.status === 409 && res.error === 'no_plays') return { ok: false, reason: 'no_plays' };
+    return { ok: false, reason: res.status >= 400 && res.status < 500 ? 'refused' : 'network' };
+  },
+
   /** Начать тест или вернуться в начатый: та же попытка и сохранённые ответы (Tests 16) */
   async startWorksheet(
     homeworkId: string

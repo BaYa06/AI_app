@@ -70,6 +70,8 @@ export interface WorksheetSession {
     awayCount: number;
     /** Тест закончился из-за выхода из приложения (Tests 28); старый сервер не присылает */
     exitEnded?: boolean;
+    /** Сколько раз включали аудио задания: { exerciseId: n } (Tests 59) */
+    plays?: Record<string, number>;
   };
   test: {
     title: string;
@@ -667,3 +669,69 @@ export function orderReviewLabel(item: ReviewOrderItem): string {
 /** «2,5 из 4» — баллы с половинками через запятую */
 export const pointsText = (points: number, max: number) =>
   `${String(points).replace('.', ',')} из ${max}`;
+
+// ─── Аудио в задании (Tests 62) ────────────────────────────────────────────
+
+export type ViewAudio = NonNullable<ViewExercise['audio']>;
+
+/** Ответ worksheet-prepare: файлы всех вариантов и адрес R2 */
+export interface WorksheetAudioFiles {
+  files: { key: string; durationSec: number }[];
+  baseUrl: string | null;
+}
+
+/** Сколько прослушиваний осталось; null — без ограничений */
+export function audioLeft(audio: ViewAudio, played: number): number | null {
+  return audio.plays === null ? null : Math.max(0, audio.plays - played);
+}
+
+/** Можно включить с начала (паузу продолжить можно всегда) */
+export function canStartAudio(audio: ViewAudio, played: number): boolean {
+  if (audio.liveOnly) return false;
+  const left = audioLeft(audio, played);
+  return left === null || left > 0;
+}
+
+/** 134 → «2:14» */
+export function audioClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** «осталось 1 прослушивание» / «прослушивания закончились» / «без ограничений» */
+export function audioLeftText(audio: ViewAudio, played: number): string {
+  if (audio.liveOnly) return 'аудио включит учитель';
+  const left = audioLeft(audio, played);
+  if (left === null) return 'слушать можно сколько угодно';
+  if (left === 0) return 'прослушивания закончились';
+  return `осталось ${left} ${pluralize(left, 'прослушивание', 'прослушивания', 'прослушиваний')}`;
+}
+
+/** VoiceOver: «Аудио, 2 минуты 14 секунд, осталось 1 прослушивание» */
+export function audioA11yLabel(audio: ViewAudio, played: number): string {
+  const total = Math.max(0, Math.round(audio.durationSec));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  const parts = [
+    m ? `${m} ${pluralize(m, 'минута', 'минуты', 'минут')}` : '',
+    s || !m ? `${s} ${pluralize(s, 'секунда', 'секунды', 'секунд')}` : '',
+  ].filter(Boolean);
+  return `Аудио, ${parts.join(' ')}, ${audioLeftText(audio, played)}`;
+}
+
+/** Счётчик телефона и сервера: берём большее (не дошедшее прослушивание не возвращается) */
+export function mergePlays(
+  server: Record<string, number> | undefined,
+  local: Record<string, number> | null | undefined
+): Record<string, number> {
+  const out: Record<string, number> = { ...(server || {}) };
+  for (const [k, n] of Object.entries(local || {})) {
+    if (Number.isFinite(n) && n > (out[k] ?? 0)) out[k] = n;
+  }
+  return out;
+}
+
+/** Имя файла в папке приложения: «s/<uuid>.mp3» → «<uuid>.mp3» */
+export function audioFileName(key: string): string {
+  return key.replace(/^s\//, '');
+}

@@ -133,7 +133,9 @@ export async function worksheetPrepare(sql, me, body) {
       }
     }
   }
-  return { files: [...files.values()] };
+  // Адрес файлов R2: ключ + этот адрес = ссылка для скачивания (Tests 62)
+  const baseUrl = (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null;
+  return { files: [...files.values()], baseUrl };
 }
 
 /**

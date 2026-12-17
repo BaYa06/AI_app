@@ -67,10 +67,10 @@ export const WORKSHEET_MIN_APP_VERSION = '2.6.0';
  */
 export const WORKSHEET_V2_MIN_APP_VERSION = '2.6.7';
 /**
- * Первая версия с аудио в тесте (Tests 58, шлёт worksheets=4). Пока аудио в приложении нет —
- * заведомо недостижимая версия: пуш о тесте с аудио не уходит никому. Поставить номер в Tests 62.
+ * Первая версия с аудио в тесте (Tests 62, шлёт worksheets=4): следующая после 2.7.9. Поднять,
+ * если аудио выйдет в другой версии.
  */
-export const WORKSHEET_V4_MIN_APP_VERSION = '99.0.0';
+export const WORKSHEET_V4_MIN_APP_VERSION = '2.8.0';
 /** Минимальная версия теста по данным пуша: с аудио — новее всех, с банком или сборкой — новее */
 const worksheetMinVersion = (data) =>
   data?.audio

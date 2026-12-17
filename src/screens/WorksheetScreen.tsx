@@ -82,6 +82,7 @@ import {
   listViewGaps,
   listViewOrders,
   mergeAnswers,
+  mergePlays,
   nextEmptyGap,
   orderAnswer,
   orderFieldLabel,
@@ -107,10 +108,13 @@ import { OrderSheet } from './worksheet/OrderSheet';
 import { ExerciseSteps } from './worksheet/ExerciseSteps';
 import { ChoiceSentence } from './worksheet/ChoiceSentence';
 import { TfStatement } from './worksheet/TfStatement';
+import { WorksheetAudioCard } from './worksheet/WorksheetAudioCard';
+import { downloadAudioFiles } from '@/services/worksheetAudio';
 import { useWorksheetPresence } from './worksheet/useWorksheetPresence';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Worksheet'>;
-type Phase = 'loading' | 'error' | 'closed' | 'test' | 'submitted';
+/** preparing / audioError — качаем аудио до таймера (Tests 62) */
+type Phase = 'loading' | 'preparing' | 'audioError' | 'error' | 'closed' | 'test' | 'submitted';
 type ChoiceGap = Extract<ViewGap, { kind: 'choice' }>;
 
 const SAVE_EVERY_MS = 5000;
@@ -121,6 +125,13 @@ const cacheKey = (homeworkId: string) => `worksheet_answers:${homeworkId}`;
 const rulesKey = (homeworkId: string) => `worksheet_rules:${homeworkId}`;
 /** Открытое задание (Tests 38) — вернулся в тест, открылось то же */
 const pageKey = (homeworkId: string) => `worksheet_page:${homeworkId}`;
+/** Прослушивания аудио этой попытки (Tests 62): { startedAt, plays, pending } — pending не дошли */
+const playsKey = (homeworkId: string) => `worksheet_plays:${homeworkId}`;
+type LocalPlays = {
+  startedAt: string;
+  plays: Record<string, number>;
+  pending: Record<string, number>;
+};
 /** Запас над и под полем в фокусе, когда прокручиваем его выше клавиатуры */
 const FIELD_MARGIN = spacing.xl;
 
@@ -147,6 +158,12 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const [byMe, setByMe] = useState(false);
   /** «Выход завершает тест» (Tests 28): пока правило не прочитано, вопросов не показываем */
   const [rulesOk, setRulesOk] = useState(() => !!readCache<boolean>(rulesKey(homeworkId)));
+  /** Аудио (Tests 62): ключ → скачанный файл; прослушивания по заданиям; ход загрузки */
+  const [audioSrc, setAudioSrc] = useState<Record<string, string>>({});
+  const [plays, setPlays] = useState<Record<string, number>>({});
+  const [audioProgress, setAudioProgress] = useState<{ done: number; total: number } | null>(null);
+  const playsRef = useRef<LocalPlays | null>(null);
+  const flushingRef = useRef(false);
 
   const offsetRef = useRef(0); // серверное время − локальное
   const answersRef = useRef<WorksheetAnswers>({});
@@ -166,6 +183,26 @@ export function WorksheetScreen({ navigation, route }: Props) {
 
   // ─── Начать / вернуться ───
   const load = useCallback(async () => {
+    // Аудио — до таймера (общее правило 4): пока не скачано, тест не начинаем
+    const prep = await NeonService.prepareWorksheet(homeworkId);
+    if (!prep.ok && prep.reason === 'network') {
+      setPhase('error');
+      return;
+    }
+    if (prep.ok && prep.files.files.length) {
+      setPhase('preparing');
+      setAudioProgress({ done: 0, total: prep.files.files.length });
+      try {
+        const map = await downloadAudioFiles(prep.files, (done, total) =>
+          setAudioProgress({ done, total })
+        );
+        setAudioSrc(map);
+      } catch (e) {
+        log.warn('Worksheet', 'audio download failed', e);
+        setPhase('audioError');
+        return;
+      }
+    }
     const res = await NeonService.startWorksheet(homeworkId);
     if (!res.ok) {
       setPhase(res.reason === 'closed' ? 'closed' : 'error');
@@ -179,6 +216,15 @@ export function WorksheetScreen({ navigation, route }: Props) {
       return;
     }
     setPage(clampPage(readCache<number>(pageKey(homeworkId)), s.test.view.exercises.length));
+    // Прослушивания: телефон и сервер — большее; чужая (прошлая) попытка не считается
+    const lp = readCache<LocalPlays>(playsKey(homeworkId));
+    const same = lp && lp.startedAt === s.attempt.startedAt;
+    playsRef.current = {
+      startedAt: s.attempt.startedAt,
+      plays: mergePlays(s.attempt.plays, same ? lp.plays : null),
+      pending: same ? lp.pending || {} : {},
+    };
+    setPlays(playsRef.current.plays);
     const local = readCache<WorksheetAnswers>(cacheKey(homeworkId));
     const merged = mergeAnswers(s.attempt.answers, local);
     answersRef.current = merged;
@@ -194,6 +240,58 @@ export function WorksheetScreen({ navigation, route }: Props) {
       setPhase('error');
     });
   }, [load]);
+
+  // ─── Аудио: прослушивание с начала — +1 на сервере (Tests 62) ───
+  const storePlays = useCallback(() => {
+    if (playsRef.current) writeCache(playsKey(homeworkId), playsRef.current);
+  }, [homeworkId]);
+
+  /** Досылаем прослушивания, которые не дошли без сети: сервер берёт каждое по одному */
+  const flushPlays = useCallback(async () => {
+    const lp = playsRef.current;
+    if (!lp || flushingRef.current || !Object.keys(lp.pending).length) return;
+    flushingRef.current = true;
+    try {
+      for (const exId of Object.keys(lp.pending)) {
+        while ((lp.pending[exId] ?? 0) > 0) {
+          const r = await NeonService.playWorksheetAudio(homeworkId, exId);
+          if (!r.ok && r.reason === 'network') return;
+          lp.pending[exId] -= 1;
+          if (lp.pending[exId] <= 0) delete lp.pending[exId];
+          storePlays();
+        }
+      }
+    } finally {
+      flushingRef.current = false;
+    }
+  }, [homeworkId, storePlays]);
+
+  const startAudio = useCallback(
+    async (exId: string, limit: number | null): Promise<boolean> => {
+      const lp = playsRef.current;
+      if (!lp) return false;
+      const was = lp.plays[exId] ?? 0;
+      const r = await NeonService.playWorksheetAudio(homeworkId, exId);
+      let next: number;
+      let allowed = true;
+      if (r.ok) next = Math.max(was + 1, r.played);
+      else if (r.reason === 'no_plays') {
+        next = limit ?? was;
+        allowed = false;
+      } else if (r.reason === 'network') {
+        // Нет сети — слушаем, прослушивание дошлём позже
+        next = was + 1;
+        lp.pending[exId] = (lp.pending[exId] ?? 0) + 1;
+      } else {
+        return false;
+      }
+      lp.plays = { ...lp.plays, [exId]: next };
+      setPlays(lp.plays);
+      storePlays();
+      return allowed;
+    },
+    [homeworkId, storePlays]
+  );
 
   // ─── Сохранение: в телефоне сразу, на сервер раз в 5 с и при уходе ───
   const save = useCallback(async () => {
@@ -218,6 +316,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
     if (phase !== 'test') return undefined;
     const timer = setInterval(() => {
       save().catch(() => undefined);
+      flushPlays().catch(() => undefined);
     }, SAVE_EVERY_MS);
     const sub = AppState.addEventListener('change', (st) => {
       if (st !== 'active') save().catch(() => undefined);
@@ -227,7 +326,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
       sub.remove();
       save().catch(() => undefined);
     };
-  }, [phase, save]);
+  }, [phase, save, flushPlays]);
 
   const setAnswer = useCallback(
     (gapId: string, value: AnswerValue | null) => {
@@ -289,6 +388,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
       dirtyRef.current = false;
       writeCache(cacheKey(homeworkId), {});
       writeCache(pageKey(homeworkId), 0); // пересдача начнётся с первого задания
+      writeCache(playsKey(homeworkId), null); // у пересдачи свои прослушивания
       setByMe(!res.already);
       setPhase('submitted');
       afterSubmit();
@@ -639,6 +739,34 @@ export function WorksheetScreen({ navigation, route }: Props) {
       </View>
     );
   }
+  if (phase === 'preparing' || phase === 'audioError') {
+    return (
+      <View style={[st.screen, { backgroundColor: colors.background }]}>
+        {header}
+        {phase === 'preparing' ? (
+          <View style={st.center} accessibilityLiveRegion="polite">
+            <Text variant="h3" align="center">
+              Загружаем аудио…
+            </Text>
+            <Text color="secondary" align="center">
+              {audioProgress && audioProgress.total > 1
+                ? `Файл ${Math.min(audioProgress.done + 1, audioProgress.total)} из ${audioProgress.total}. Время теста ещё не идёт.`
+                : 'Время теста ещё не идёт.'}
+            </Text>
+          </View>
+        ) : (
+          <ErrorState
+            title="Не получилось загрузить аудио"
+            description="Проверь интернет и попробуй ещё раз. Время теста ещё не идёт."
+            onRetry={() => {
+              setPhase('loading');
+              load().catch(() => setPhase('error'));
+            }}
+          />
+        )}
+      </View>
+    );
+  }
   if (phase === 'error' || phase === 'closed') {
     return (
       <View style={[st.screen, { backgroundColor: colors.background }]}>
@@ -753,6 +881,15 @@ export function WorksheetScreen({ navigation, route }: Props) {
               <Text variant="bodySmall" color="secondary">
                 {ex.instruction}
               </Text>
+            ) : null}
+            {ex.audio ? (
+              <WorksheetAudioCard
+                key={`audio-${ex.id}`}
+                audio={ex.audio}
+                played={plays[ex.id] ?? 0}
+                src={audioSrc[ex.audio.key]}
+                onStart={() => startAudio(ex.id, ex.audio?.plays ?? null)}
+              />
             ) : null}
             {ex.items.map((item, i, all) => (
               <View

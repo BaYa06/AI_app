@@ -600,6 +600,7 @@ describe('аудио: подготовка до старта (Tests 58)', () => 
       { key: KEY2, durationSec: 30 },
     ]);
     expect(JSON.stringify(res.body)).not.toContain('secret');
+    expect(res.body).toHaveProperty('baseUrl');
     expect(mockQueries.some((q) => /INSERT INTO worksheet_attempts/.test(q.text))).toBe(false);
   });
 
