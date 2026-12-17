@@ -4,7 +4,7 @@
  * Playback ставится в src/utils/sound.ts — звук идёт и в беззвучном режиме). Веб — <audio> по
  * адресу R2, без скачивания.
  */
-import { Platform } from 'react-native';
+import { Image, Platform } from 'react-native';
 import { log } from '@/utils/logger';
 import { audioFileName, testFileKeys, type WorksheetAudioFiles } from './worksheet';
 import '@/utils/sound'; // категория Playback для react-native-sound
@@ -39,8 +39,16 @@ export async function downloadAudioFiles(
   if (!keys.length) return out;
   if (!baseUrl) throw new Error('no audio base url');
   if (!RNFS) {
-    // Веб: <audio> и <img> сами качают по адресу
-    for (const key of keys) out[key] = `${baseUrl}/${key}`;
+    // Веб: <audio> сам качает по адресу; картинки заранее кладём в кэш браузера (Tests 70),
+    // чтобы после старта таймера они открывались сразу
+    let done = 0;
+    for (const key of keys) {
+      const url = `${baseUrl}/${key}`;
+      out[key] = url;
+      if (isImageKey(key)) await Image.prefetch(url);
+      done += 1;
+      onProgress?.(done, keys.length);
+    }
     return out;
   }
   await RNFS.mkdir(dir()).catch(() => undefined);
@@ -65,6 +73,11 @@ export async function downloadAudioFiles(
     onProgress?.(done, keys.length);
   }
   return out;
+}
+
+/** Картинка вопроса (p/), а не аудио (s/) */
+export function isImageKey(key: string): boolean {
+  return key.startsWith('p/');
 }
 
 /** Адрес для <Image>: скачанный файл (file://) или адрес в вебе */
