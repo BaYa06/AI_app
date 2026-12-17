@@ -230,9 +230,15 @@ export function OrderRow({
         <Text variant="body">
           <Text color="secondary">{`${number}. `}</Text>
           {hideTranslation ? (
-            <Text color="secondary">без перевода</Text>
+            <Text color="secondary">
+              {item.prompt ? `${item.prompt} (ученик не видит)` : 'без перевода'}
+            </Text>
           ) : (
-            item.prompt || <Text style={{ color: colors.errorText }}>нет перевода</Text>
+            item.prompt || (
+              <Text style={{ color: colors.errorText }}>
+                нет перевода — впиши его или включи «Скрыть перевод»
+              </Text>
+            )
           )}
         </Text>
         <View style={styles.wrap}>
@@ -356,15 +362,22 @@ export function OrderEditor({
       <Text variant="caption" color="secondary">
         {item ? `Предложение ${number}` : 'Новое предложение для сборки'}
       </Text>
+      <TextField
+        label={
+          hide
+            ? 'Перевод (необязательно) — ученик его не увидит, перевод скрыт'
+            : 'Перевод — что ученик видит'
+        }
+        value={d.prompt}
+        onChangeText={(prompt) => set({ prompt })}
+        placeholder="Вчера я позвонил своим друзьям."
+        maxLength={LIMITS.prompt}
+        autoFocus={!hide}
+      />
       {!hide ? (
-        <TextField
-          label="Перевод — что ученик видит"
-          value={d.prompt}
-          onChangeText={(prompt) => set({ prompt })}
-          placeholder="Вчера я позвонил своим друзьям."
-          maxLength={LIMITS.prompt}
-          autoFocus
-        />
+        <Text variant="caption" color="secondary">
+          Без перевода? Включи у упражнения «Скрыть перевод» — тогда поле необязательное.
+        </Text>
       ) : null}
       <TextField
         label="Предложение — слова через пробел, знаки препинания вместе со словом"

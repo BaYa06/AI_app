@@ -210,7 +210,7 @@ function OrderPreview({
     <View style={[styles.item, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <Text variant="body">
         <Text color="secondary">{`${number}. `}</Text>
-        {item.prompt ?? 'Собери предложение'}
+        {item.prompt || 'Собери предложение'}
       </Text>
       <View style={[styles.slots, { borderColor: line }]}>
         {Array.from({ length: item.slots }, (_, i) => {
