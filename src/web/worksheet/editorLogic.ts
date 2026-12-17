@@ -8,6 +8,7 @@ import {
   bankWords,
   copyVariant,
   findVariant,
+  imageKeys,
   isGap,
   isOrderItem,
   LIMITS,
@@ -22,7 +23,9 @@ import {
   type Exercise,
   type Gap,
   type GapKind,
+  type ImageLayout,
   type Item,
+  type ItemImage,
   type Lang,
   type MarkupError,
   type OrderItem,
@@ -960,4 +963,121 @@ export function mergeOrderWords(field: string, picked: string[]): string {
     if (!out.includes(w)) out.push(w);
   }
   return out.join(' / ');
+}
+
+// ---------- картинки в вопросах (Tests 68) ----------
+
+/** Картинки можно у обычных вопросов, «Верно / неверно» и банка; не в «Собери» и не в парах */
+export function imagesAllowed(ex: Exercise): boolean {
+  const t = exerciseType(ex);
+  return t !== 'order' && t !== 'match';
+}
+
+/** Картинки у упражнения включены: выбран вид или уже есть картинка */
+export function imagesOn(ex: Exercise): boolean {
+  return !!ex.imageLayout || ex.items.some((it) => !isOrderItem(it) && !!it.image);
+}
+
+/** Вид картинок; undefined — выключить: картинки вопросов упражнения убираются */
+export function setImageLayout(
+  content: Content,
+  variantId: string,
+  exId: string,
+  layout: ImageLayout | undefined
+): Content {
+  return mapExercise(content, variantId, exId, (ex) => {
+    if (layout) return { ...ex, imageLayout: layout };
+    const { imageLayout: _l, ...rest } = ex;
+    return {
+      ...rest,
+      items: ex.items.map((it) => {
+        if (isOrderItem(it) || !it.image) return it;
+        const { image: _i, ...plain } = it;
+        return plain;
+      }),
+    };
+  });
+}
+
+/** Поставить / убрать картинку вопроса; пустое описание не храним */
+export function setItemImage(
+  content: Content,
+  variantId: string,
+  exId: string,
+  itemId: string,
+  image: ItemImage | undefined
+): Content {
+  return mapExercise(content, variantId, exId, (ex) => ({
+    ...ex,
+    items: ex.items.map((it) => {
+      if (it.id !== itemId || isOrderItem(it)) return it;
+      if (!image) {
+        const { image: _i, ...plain } = it;
+        return plain;
+      }
+      const alt = (image.alt ?? '').slice(0, LIMITS.imageAlt);
+      return { ...it, image: alt.trim() ? { key: image.key, alt } : { key: image.key } };
+    }),
+  }));
+}
+
+/**
+ * «Загрузить несколько картинок»: по новому вопросу на картинку — картинка и пустой ответ, текст
+ * учитель допишет («Верно / неверно» — утверждение без текста).
+ */
+export function newImageItems(content: Content, ex: Exercise, keys: string[], lang: Lang): Item[] {
+  const ids = makeIdFactory(content);
+  return keys.map((key) => {
+    const id = ids.next('i');
+    const gap: Gap =
+      exerciseType(ex) === 'tf'
+        ? {
+            gap: ids.next('g'),
+            kind: 'choice',
+            options: tfOptions(lang, ex.notGiven),
+            correct: 0,
+            shuffle: false,
+          }
+        : { gap: ids.next('g'), kind: 'write', answers: [] };
+    return { id, parts: [gap], image: { key } };
+  });
+}
+
+/** Сколько ещё картинок можно добавить в тест (лимит на разные картинки) */
+export function imagesLeft(content: Content): number {
+  return Math.max(0, LIMITS.images - imageKeys(content).length);
+}
+
+/** «Картинок: 12 из 30» */
+export function imageCountText(content: Content): string {
+  return `Картинок: ${imageKeys(content).length} из ${LIMITS.images}`;
+}
+
+/** Файл картинки: HEIC вне Safari браузер не откроет — просим JPG */
+export function imageFileProblem(file: { name: string; type: string }): string | null {
+  const t = (file.type || '').toLowerCase();
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (t.includes('heic') || t.includes('heif') || ext === 'heic' || ext === 'heif') {
+    return 'Этот браузер не открывает HEIC. Сохрани фото как JPG или загрузи с iPhone через Safari.';
+  }
+  if (!t.startsWith('image/') && !['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) {
+    return 'Нужна картинка: JPG, PNG или WebP.';
+  }
+  return null;
+}
+
+/** Ошибка загрузки (PhotoUploadError.reason) → текст */
+export function imageUploadErrorText(reason: string | undefined): string {
+  switch (reason) {
+    case 'limit':
+      return 'Сегодня загружено слишком много фото. Попробуй завтра.';
+    case 'too_large':
+      return 'Картинка слишком большая даже после сжатия. Возьми другую.';
+    case 'decode':
+      return 'Не удалось открыть картинку. Сохрани её как JPG и попробуй ещё раз.';
+    case 'unavailable':
+      return 'Загрузка картинок сейчас недоступна. Попробуй позже.';
+    default:
+      return 'Картинка не загрузилась. Проверь интернет и попробуй ещё раз.';
+  }
 }

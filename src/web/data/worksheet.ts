@@ -437,6 +437,27 @@ export const WorksheetData = {
     return { key: ticket.key, publicUrl: ticket.publicUrl };
   },
 
+  /**
+   * Картинка вопроса (Tests 68): сжатие в браузере (800 px, JPEG) и тот же путь, что у фото
+   * карточек (photoUploadUrl, лимит 300 в день) → ключ p/<uuid>.jpg. Ошибка — reason:
+   * decode (браузер не открыл файл) или PhotoUploadError.reason.
+   */
+  async uploadImage(file: File): Promise<string> {
+    const { compressPhotoFile, discardLocalPhoto } = await import('@/utils/photoPicker.web');
+    const { uploadPhoto } = await import('@/services/photos');
+    let picked: { uri: string };
+    try {
+      picked = await compressPhotoFile(file);
+    } catch {
+      throw Object.assign(new Error('decode'), { reason: 'decode' });
+    }
+    try {
+      return await uploadPhoto(picked.uri);
+    } finally {
+      discardLocalPhoto(picked.uri).catch(() => undefined);
+    }
+  },
+
   /** Озвучить текст аудио (Tests 60): сервер сам кладёт MP3 в R2 */
   tts(input: {
     worksheetId: string;

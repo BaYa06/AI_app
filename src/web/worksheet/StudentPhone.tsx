@@ -4,7 +4,7 @@
  * правилами, что у сервера (checkGap). На сервер ничего не уходит.
  */
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useThemeColors } from '@/store';
 import { alpha, borderRadius, spacing, typography } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -21,7 +21,7 @@ import {
   type StudentVariant,
 } from './model';
 import { LETTERS } from './GapPanel';
-import { studentAudioCaption } from './audioLogic';
+import { audioUrl, studentAudioCaption } from './audioLogic';
 import { Headphones } from 'lucide-react-native';
 
 export type Answers = Record<string, string | number | OrderAnswer>;
@@ -40,7 +40,10 @@ export function StudentPhone({
   answers,
   checked,
   onAnswer,
+  mediaBaseUrl = null,
 }: {
+  /** Адрес файлов R2 — картинки вопросов (Tests 68) */
+  mediaBaseUrl?: string | null;
   title: string;
   view: StudentVariant;
   /** Пропуски с ответами (из документа) — для проверки и показа верного */
@@ -79,134 +82,152 @@ export function StudentPhone({
                 <Text variant="bodySmall">{studentAudioCaption(ex.audio)}</Text>
               </View>
             ) : null}
-            {ex.items.map((item, ii, all) => {
-              // Номер — только у строк с вопросом: строки без пропуска (Tests 48) не считаются
-              const no = all.slice(0, ii + 1).filter((it) => isOrderView(it) || !it.context).length;
-              if (isOrderView(item)) {
-                const ref = orders?.get(item.id);
-                const raw = answers[item.id];
-                const value = raw && typeof raw === 'object' ? raw.w : [];
-                return (
-                  <OrderPreview
-                    key={item.id}
-                    item={item}
-                    number={no}
-                    value={value}
-                    result={
-                      checked && ref
-                        ? checkOrder(ref.item, { w: value, done: true }, { strict: ref.strict })
-                        : null
-                    }
-                    onChange={(w) => onAnswer(item.id, { w, done: true })}
-                  />
-                );
-              }
-              const choices = item.parts.filter(
-                (p): p is Extract<StudentGap, { kind: 'choice' }> =>
-                  typeof p !== 'string' && p.kind === 'choice'
-              );
-              const matchRow = ex.layout === 'match';
-              const renderPart = (p: string | StudentGap, pi: number) => {
-                if (typeof p === 'string') return matchRow ? null : <Text key={pi}>{p}</Text>;
-                number += 1;
-                // «Верно / неверно» (Tests 43): поля в тексте нет, только кнопки под ним
-                if (ex.mode === 'tf') return null;
-                const gap = gaps.get(p.gap);
-                const result = checked && gap ? checkGap(gap, answers[p.gap], lang) : null;
-                const typed = answers[p.gap];
-                return p.kind === 'write' ? (
-                  <WriteBlank
-                    key={p.gap}
-                    number={number}
-                    value={typeof typed === 'object' ? '' : String(typed ?? '')}
-                    result={result}
-                    onChange={(v) => onAnswer(p.gap, v)}
-                  />
-                ) : (
-                  <ChoiceBlank
-                    key={p.gap}
-                    picked={typeof typed === 'number' ? typed : undefined}
-                    options={p.options}
-                    result={result}
-                  />
-                );
-              };
-              return (
-                <View
-                  key={item.id}
-                  style={[
-                    styles.item,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <Text variant="body" style={{ lineHeight: 30 }}>
-                    {item.context ? null : <Text color="secondary">{`${no}. `}</Text>}
-                    {item.speaker ? (
-                      <Text style={{ fontWeight: '700' }}>{`${item.speaker}: `}</Text>
-                    ) : null}
-                    {matchRow ? null : item.parts.map(renderPart)}
-                    {item.hint ? <Text color="secondary">{` (${item.hint})`}</Text> : null}
-                  </Text>
-                  {matchRow ? (
-                    // Сопоставление (Tests 54): слева слово, справа место — две колонки
-                    <View style={styles.matchRow}>
-                      <Text variant="body" style={{ flex: 1 }}>
-                        {item.parts
-                          .filter((p) => typeof p === 'string')
-                          .join('')
-                          .trim()}
-                      </Text>
-                      <Text variant="body" style={{ lineHeight: 30 }}>
-                        {item.parts.map(renderPart)}
-                      </Text>
-                    </View>
-                  ) : null}
-                  {item.translation ? (
-                    <Text variant="caption" color="secondary" style={{ fontStyle: 'italic' }}>
-                      {item.translation}
-                    </Text>
-                  ) : null}
-                  {choices.map((c) => (
-                    <ChoiceOptions
-                      key={c.gap}
-                      tf={ex.mode === 'tf'}
-                      options={c.options}
-                      picked={
-                        typeof answers[c.gap] === 'number' ? (answers[c.gap] as number) : undefined
+            <View style={ex.imageLayout === 'tiles' ? styles.tiles : styles.list}>
+              {ex.items.map((item, ii, all) => {
+                // Номер — только у строк с вопросом: строки без пропуска (Tests 48) не считаются
+                const no = all
+                  .slice(0, ii + 1)
+                  .filter((it) => isOrderView(it) || !it.context).length;
+                if (isOrderView(item)) {
+                  const ref = orders?.get(item.id);
+                  const raw = answers[item.id];
+                  const value = raw && typeof raw === 'object' ? raw.w : [];
+                  return (
+                    <OrderPreview
+                      key={item.id}
+                      item={item}
+                      number={no}
+                      value={value}
+                      result={
+                        checked && ref
+                          ? checkOrder(ref.item, { w: value, done: true }, { strict: ref.strict })
+                          : null
                       }
-                      disabled={checked}
-                      onPick={(i) => onAnswer(c.gap, i)}
+                      onChange={(w) => onAnswer(item.id, { w, done: true })}
                     />
-                  ))}
-                  {checked
-                    ? item.parts.map((p) => {
-                        if (typeof p === 'string') return null;
-                        const gap = gaps.get(p.gap);
-                        if (!gap) return null;
-                        const r = checkGap(gap, answers[p.gap], lang);
-                        if (r.verdict === 'correct') return null;
-                        const right =
-                          gap.kind === 'choice'
-                            ? gap.options[gap.correct]
-                            : gap.answers.join(' / ');
-                        return (
-                          <Text
-                            key={p.gap}
-                            variant="caption"
-                            style={{
-                              color: r.verdict === 'half' ? colors.warningText : colors.errorText,
-                            }}
-                          >
-                            {r.verdict === 'half'
-                              ? `Опечатка, полбалла. Верно: ${right}`
-                              : `Верно: ${right}`}
-                          </Text>
-                        );
-                      })
-                    : null}
-                </View>
-              );
-            })}
+                  );
+                }
+                const choices = item.parts.filter(
+                  (p): p is Extract<StudentGap, { kind: 'choice' }> =>
+                    typeof p !== 'string' && p.kind === 'choice'
+                );
+                const matchRow = ex.layout === 'match';
+                const renderPart = (p: string | StudentGap, pi: number) => {
+                  if (typeof p === 'string') return matchRow ? null : <Text key={pi}>{p}</Text>;
+                  number += 1;
+                  // «Верно / неверно» (Tests 43): поля в тексте нет, только кнопки под ним
+                  if (ex.mode === 'tf') return null;
+                  const gap = gaps.get(p.gap);
+                  const result = checked && gap ? checkGap(gap, answers[p.gap], lang) : null;
+                  const typed = answers[p.gap];
+                  return p.kind === 'write' ? (
+                    <WriteBlank
+                      key={p.gap}
+                      number={number}
+                      value={typeof typed === 'object' ? '' : String(typed ?? '')}
+                      result={result}
+                      onChange={(v) => onAnswer(p.gap, v)}
+                    />
+                  ) : (
+                    <ChoiceBlank
+                      key={p.gap}
+                      picked={typeof typed === 'number' ? typed : undefined}
+                      options={p.options}
+                      result={result}
+                    />
+                  );
+                };
+                return (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.item,
+                      ex.imageLayout === 'tiles' && styles.imageTile,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    {item.image ? (
+                      <Image
+                        source={{ uri: audioUrl(mediaBaseUrl, item.image.key) ?? undefined }}
+                        resizeMode="cover"
+                        style={[
+                          ex.imageLayout === 'tiles' ? styles.tileImage : styles.aboveImage,
+                          { backgroundColor: colors.surfaceMuted },
+                        ]}
+                        accessibilityLabel={item.image.alt || `Картинка к вопросу ${no}`}
+                      />
+                    ) : null}
+                    <Text variant="body" style={{ lineHeight: 30 }}>
+                      {item.context ? null : <Text color="secondary">{`${no}. `}</Text>}
+                      {item.speaker ? (
+                        <Text style={{ fontWeight: '700' }}>{`${item.speaker}: `}</Text>
+                      ) : null}
+                      {matchRow ? null : item.parts.map(renderPart)}
+                      {item.hint ? <Text color="secondary">{` (${item.hint})`}</Text> : null}
+                    </Text>
+                    {matchRow ? (
+                      // Сопоставление (Tests 54): слева слово, справа место — две колонки
+                      <View style={styles.matchRow}>
+                        <Text variant="body" style={{ flex: 1 }}>
+                          {item.parts
+                            .filter((p) => typeof p === 'string')
+                            .join('')
+                            .trim()}
+                        </Text>
+                        <Text variant="body" style={{ lineHeight: 30 }}>
+                          {item.parts.map(renderPart)}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {item.translation ? (
+                      <Text variant="caption" color="secondary" style={{ fontStyle: 'italic' }}>
+                        {item.translation}
+                      </Text>
+                    ) : null}
+                    {choices.map((c) => (
+                      <ChoiceOptions
+                        key={c.gap}
+                        tf={ex.mode === 'tf'}
+                        options={c.options}
+                        picked={
+                          typeof answers[c.gap] === 'number'
+                            ? (answers[c.gap] as number)
+                            : undefined
+                        }
+                        disabled={checked}
+                        onPick={(i) => onAnswer(c.gap, i)}
+                      />
+                    ))}
+                    {checked
+                      ? item.parts.map((p) => {
+                          if (typeof p === 'string') return null;
+                          const gap = gaps.get(p.gap);
+                          if (!gap) return null;
+                          const r = checkGap(gap, answers[p.gap], lang);
+                          if (r.verdict === 'correct') return null;
+                          const right =
+                            gap.kind === 'choice'
+                              ? gap.options[gap.correct]
+                              : gap.answers.join(' / ');
+                          return (
+                            <Text
+                              key={p.gap}
+                              variant="caption"
+                              style={{
+                                color: r.verdict === 'half' ? colors.warningText : colors.errorText,
+                              }}
+                            >
+                              {r.verdict === 'half'
+                                ? `Опечатка, полбалла. Верно: ${right}`
+                                : `Верно: ${right}`}
+                            </Text>
+                          );
+                        })
+                      : null}
+                  </View>
+                );
+              })}
+            </View>
           </View>
         ))}
       </ScrollView>
@@ -442,6 +463,11 @@ function ChoiceOptions({
 }
 
 const styles = StyleSheet.create({
+  list: { gap: spacing.s },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
+  imageTile: { width: '48%' },
+  aboveImage: { width: '100%', aspectRatio: 4 / 3, borderRadius: borderRadius.s },
+  tileImage: { width: '100%', aspectRatio: 1, borderRadius: borderRadius.s },
   audio: {
     flexDirection: 'row',
     alignItems: 'center',

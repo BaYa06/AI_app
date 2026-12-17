@@ -7,7 +7,15 @@
  */
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ArrowDown, ArrowUp, Headphones, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import {
+  ArrowDown,
+  ArrowUp,
+  Headphones,
+  ImagePlus,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { alpha, borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -21,8 +29,11 @@ import { BankEditor, OrderEditor, OrderRow } from './OrderBlocks';
 import { TfEditor, TfRow } from './TfBlocks';
 import { PairEditor, PairRow } from './MatchBlocks';
 import { AudioBlock } from './AudioBlock';
+import { ExerciseImagesBar, ItemImageBar } from './ImageBlocks';
 import {
   bankMixNote,
+  imagesAllowed,
+  imagesOn,
   pairDupNote,
   EXERCISE_TYPES,
   exerciseType,
@@ -38,8 +49,11 @@ import {
   isOrderItem,
   LIMITS,
   type Exercise,
+  type AnyItem,
   type GapKind,
+  type ImageLayout,
   type Item,
+  type ItemImage,
   type Lang,
   type MarkupError,
   type OrderItem,
@@ -59,6 +73,11 @@ export function ExerciseBlock({
   lang,
   worksheetId,
   mediaBaseUrl,
+  imageCountText,
+  imagesLeft,
+  onSetImageLayout,
+  onSetItemImage,
+  onAddImageItems,
   newOrderId,
   selectedGap,
   editing,
@@ -90,6 +109,13 @@ export function ExerciseBlock({
   /** Тест и адрес файлов R2 — для блока «Аудио» (Tests 61) */
   worksheetId: string;
   mediaBaseUrl: string | null;
+  /** Картинки в вопросах (Tests 68): «Картинок: N из 30», сколько ещё можно */
+  imageCountText: string;
+  imagesLeft: number;
+  /** undefined — выключить картинки упражнения */
+  onSetImageLayout: (layout: ImageLayout | undefined) => void;
+  onSetItemImage: (itemId: string, image: ItemImage | undefined) => void;
+  onAddImageItems: (keys: string[]) => void;
   /** id для нового предложения-сборки (из фабрики документа) */
   newOrderId: string;
   selectedGap: string | null;
@@ -138,6 +164,23 @@ export function ExerciseBlock({
   const [typeNote, setTypeNote] = useState<string | null>(null);
   // Блок «Аудио» открыт: есть аудио или учитель нажал «Аудио»
   const [audioOpen, setAudioOpen] = useState(false);
+  // Картинка под вопросом (Tests 68): у обычных вопросов, когда картинки у упражнения включены
+  const showImages = imagesOn(exercise) && imagesAllowed(exercise);
+  const withImage = (item: AnyItem, i: number, row: React.ReactNode) => {
+    if (!showImages || isOrderItem(item) || item.context) return row;
+    return (
+      <View key={item.id}>
+        {row}
+        <ItemImageBar
+          image={item.image}
+          number={i + 1}
+          baseUrl={mediaBaseUrl}
+          canAdd={imagesLeft > 0}
+          onChange={(img) => onSetItemImage(item.id, img)}
+        />
+      </View>
+    );
+  };
   const pickType = (t: ExerciseType) => {
     const why = typeBlocked(exercise, t);
     setTypeNote(why);
@@ -209,6 +252,16 @@ export function ExerciseBlock({
           {typeNote}
         </Text>
       ) : null}
+      {imagesOn(exercise) && imagesAllowed(exercise) ? (
+        <ExerciseImagesBar
+          layout={exercise.imageLayout}
+          countText={imageCountText}
+          left={imagesLeft}
+          onLayout={onSetImageLayout}
+          onOff={() => onSetImageLayout(undefined)}
+          onAddMany={onAddImageItems}
+        />
+      ) : null}
       {exercise.audio || audioOpen ? (
         <AudioBlock
           audio={exercise.audio}
@@ -232,6 +285,18 @@ export function ExerciseBlock({
           />
         </View>
       )}
+      {imagesAllowed(exercise) && !imagesOn(exercise) ? (
+        <View style={styles.kindRow}>
+          <Button
+            variant="quiet"
+            size="s"
+            icon={ImagePlus}
+            title="Картинки"
+            accessibilityLabel={`Картинки в вопросах упражнения ${index + 1}`}
+            onPress={() => onSetImageLayout('above')}
+          />
+        </View>
+      ) : null}
       {type === 'bank' || match ? (
         <BankEditor exercise={exercise} lang={lang} onChange={onSetBank} />
       ) : null}
@@ -305,117 +370,123 @@ export function ExerciseBlock({
       ))}
 
       <View>
-        {exercise.items.map((item, i) => {
-          const isEditing = editing?.exId === exercise.id && editing.itemId === item.id;
-          const problems = errorPlaces.get(placeKey(variantId, index + 1, i + 1)) ?? [];
-          if (match && !isOrderItem(item)) {
-            return isEditing ? (
-              <PairEditor
-                key={item.id}
-                item={item}
-                number={i + 1}
-                onSave={(l, r) => onSavePair(item.id, l, r)}
-                onPasteMany={onPastePairs}
-                onCancel={() => onEdit(null)}
-              />
-            ) : (
-              <PairRow
-                key={item.id}
-                item={item}
-                number={i + 1}
-                first={i === 0}
-                last={i === exercise.items.length - 1}
-                problems={problems}
-                onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
-                onMove={(d) => onMoveItem(item.id, d)}
-                onRemove={() => onRemoveItem(item.id)}
-              />
-            );
-          }
-          // Строка без пропуска в «Верно / неверно» (Tests 48) — обычной строкой ниже
-          if (tf && !isOrderItem(item) && !item.context) {
-            return isEditing ? (
-              <TfEditor
-                key={item.id}
-                item={item}
-                number={i + 1}
-                lang={lang}
-                notGiven={!!exercise.notGiven}
-                onSave={(text, correct) => onSaveTf(item.id, text, correct)}
-                onCancel={() => onEdit(null)}
-              />
-            ) : (
-              <TfRow
-                key={item.id}
-                item={item}
-                number={i + 1}
-                first={i === 0}
-                last={i === exercise.items.length - 1}
-                lang={lang}
-                notGiven={!!exercise.notGiven}
-                problems={problems}
-                onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
-                onPick={(c) => onPickTf(item.id, c)}
-                onMove={(d) => onMoveItem(item.id, d)}
-                onRemove={() => onRemoveItem(item.id)}
-              />
-            );
-          }
-          if (isOrderItem(item)) {
-            return isEditing ? (
-              <OrderEditor
-                key={item.id}
-                item={item}
-                id={item.id}
-                number={i + 1}
-                exercise={exercise}
-                lang={lang}
-                onSave={(next) => onSaveOrder(item.id, next)}
-                onCancel={() => onEdit(null)}
-              />
-            ) : (
-              <OrderRow
-                key={item.id}
-                item={item}
-                number={i + 1}
-                first={i === 0}
-                last={i === exercise.items.length - 1}
-                hideTranslation={!!exercise.hideTranslation}
-                problems={problems}
-                onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
-                onMove={(d) => onMoveItem(item.id, d)}
-                onRemove={() => onRemoveItem(item.id)}
-              />
-            );
-          }
-          return isEditing ? (
-            <SentenceEditor
-              key={item.id}
-              number={i + 1}
-              initial={itemToLine(item)}
-              kind={kind}
-              dialog={dialog}
-              initialTranslation={item.translation ?? ''}
-              onCommit={(text, tr) => onCommit(item.id, text, tr)}
-              onCancel={() => onEdit(null)}
-            />
-          ) : (
-            <SentenceRow
-              key={item.id}
-              item={item}
-              number={i + 1}
-              first={i === 0}
-              last={i === exercise.items.length - 1}
-              selectedGap={selectedGap}
-              errorGaps={errorGaps}
-              problems={problems}
-              onSelectGap={onSelectGap}
-              onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
-              onMove={(d) => onMoveItem(item.id, d)}
-              onRemove={() => onRemoveItem(item.id)}
-            />
-          );
-        })}
+        {exercise.items.map((item, i) =>
+          withImage(
+            item,
+            i,
+            (() => {
+              const isEditing = editing?.exId === exercise.id && editing.itemId === item.id;
+              const problems = errorPlaces.get(placeKey(variantId, index + 1, i + 1)) ?? [];
+              if (match && !isOrderItem(item)) {
+                return isEditing ? (
+                  <PairEditor
+                    key={item.id}
+                    item={item}
+                    number={i + 1}
+                    onSave={(l, r) => onSavePair(item.id, l, r)}
+                    onPasteMany={onPastePairs}
+                    onCancel={() => onEdit(null)}
+                  />
+                ) : (
+                  <PairRow
+                    key={item.id}
+                    item={item}
+                    number={i + 1}
+                    first={i === 0}
+                    last={i === exercise.items.length - 1}
+                    problems={problems}
+                    onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
+                    onMove={(d) => onMoveItem(item.id, d)}
+                    onRemove={() => onRemoveItem(item.id)}
+                  />
+                );
+              }
+              // Строка без пропуска в «Верно / неверно» (Tests 48) — обычной строкой ниже
+              if (tf && !isOrderItem(item) && !item.context) {
+                return isEditing ? (
+                  <TfEditor
+                    key={item.id}
+                    item={item}
+                    number={i + 1}
+                    lang={lang}
+                    notGiven={!!exercise.notGiven}
+                    onSave={(text, correct) => onSaveTf(item.id, text, correct)}
+                    onCancel={() => onEdit(null)}
+                  />
+                ) : (
+                  <TfRow
+                    key={item.id}
+                    item={item}
+                    number={i + 1}
+                    first={i === 0}
+                    last={i === exercise.items.length - 1}
+                    lang={lang}
+                    notGiven={!!exercise.notGiven}
+                    problems={problems}
+                    onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
+                    onPick={(c) => onPickTf(item.id, c)}
+                    onMove={(d) => onMoveItem(item.id, d)}
+                    onRemove={() => onRemoveItem(item.id)}
+                  />
+                );
+              }
+              if (isOrderItem(item)) {
+                return isEditing ? (
+                  <OrderEditor
+                    key={item.id}
+                    item={item}
+                    id={item.id}
+                    number={i + 1}
+                    exercise={exercise}
+                    lang={lang}
+                    onSave={(next) => onSaveOrder(item.id, next)}
+                    onCancel={() => onEdit(null)}
+                  />
+                ) : (
+                  <OrderRow
+                    key={item.id}
+                    item={item}
+                    number={i + 1}
+                    first={i === 0}
+                    last={i === exercise.items.length - 1}
+                    hideTranslation={!!exercise.hideTranslation}
+                    problems={problems}
+                    onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
+                    onMove={(d) => onMoveItem(item.id, d)}
+                    onRemove={() => onRemoveItem(item.id)}
+                  />
+                );
+              }
+              return isEditing ? (
+                <SentenceEditor
+                  key={item.id}
+                  number={i + 1}
+                  initial={itemToLine(item)}
+                  kind={kind}
+                  dialog={dialog}
+                  initialTranslation={item.translation ?? ''}
+                  onCommit={(text, tr) => onCommit(item.id, text, tr)}
+                  onCancel={() => onEdit(null)}
+                />
+              ) : (
+                <SentenceRow
+                  key={item.id}
+                  item={item}
+                  number={i + 1}
+                  first={i === 0}
+                  last={i === exercise.items.length - 1}
+                  selectedGap={selectedGap}
+                  errorGaps={errorGaps}
+                  problems={problems}
+                  onSelectGap={onSelectGap}
+                  onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
+                  onMove={(d) => onMoveItem(item.id, d)}
+                  onRemove={() => onRemoveItem(item.id)}
+                />
+              );
+            })()
+          )
+        )}
       </View>
 
       {adding && match ? (

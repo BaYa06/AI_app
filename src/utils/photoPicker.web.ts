@@ -76,6 +76,18 @@ async function pickPhoto(
 ): Promise<PickedPhoto | null> {
   const file = await chooseFile(source === 'camera');
   if (!file) return null;
+  return compressPhotoFile(file, maxSide, quality);
+}
+
+/**
+ * Сжать выбранный файл (800 px, JPEG 0.6) → blob:-адрес. Картинки вопросов в тесте (Tests 68)
+ * выбирают своим <input multiple> и сжимают здесь же.
+ */
+export async function compressPhotoFile(
+  file: File,
+  maxSide = PHOTO_MAX_SIDE,
+  quality = PHOTO_QUALITY
+): Promise<PickedPhoto> {
   try {
     const img = await loadImage(file);
     const scale = Math.min(1, maxSide / Math.max(img.width, img.height));

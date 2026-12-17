@@ -33,27 +33,32 @@ import {
   addExercise,
   addVariant,
   errorIndex,
+  imageCountText,
+  imagesLeft,
   insertItems,
   linesToItems,
   locateGap,
-  newTfItem,
   moveExercise,
   moveItem,
+  newImageItems,
+  newPairItem,
+  newTfItem,
+  pairsFromText,
   removeExercise,
   removeGap,
   removeItem,
   removeVariant,
   replaceItem,
   setBankDistractors,
-  newPairItem,
-  pairsFromText,
   setDialog,
   setExerciseType,
-  updatePairItem,
+  setImageLayout,
+  setItemImage,
   setTfNotGiven,
   updateExercise,
   updateGap,
   updateItemHint,
+  updatePairItem,
   updateTfItem,
 } from '../worksheet/editorLogic';
 import {
@@ -384,6 +389,19 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
               lang={content.lang}
               worksheetId={worksheet.id}
               mediaBaseUrl={worksheet.mediaBaseUrl ?? null}
+              imageCountText={imageCountText(content)}
+              imagesLeft={imagesLeft(content)}
+              onSetImageLayout={(layout) =>
+                setContent((c) => setImageLayout(c, variant.id, ex.id, layout))
+              }
+              onSetItemImage={(itemId, image) =>
+                setContent((c) => setItemImage(c, variant.id, ex.id, itemId, image))
+              }
+              onAddImageItems={(keys) =>
+                setContent((c) =>
+                  insertItems(c, variant.id, ex.id, newImageItems(c, ex, keys, c.lang))
+                )
+              }
               newOrderId={newItemId}
               onCommit={(itemId, text, tr) => commitItem(ex.id, itemId, text, tr)}
               onSetDialog={(on) => setContent((c) => setDialog(c, variant.id, ex.id, on))}

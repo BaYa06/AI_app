@@ -75,6 +75,7 @@ export function WorksheetPreviewPage({ worksheetId }: { worksheetId: string }) {
       <View style={styles.layout}>
         <StudentPhone
           title={ws.data.title}
+          mediaBaseUrl={ws.data.mediaBaseUrl ?? null}
           view={view}
           gaps={gaps}
           orders={orders}
