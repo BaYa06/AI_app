@@ -118,6 +118,8 @@ export function linesToItems(
       const tr = first ? (opts.translation ?? old?.translation) : item.translation;
       if (opts.dialog && tr?.trim()) next.translation = tr.trim();
       else delete next.translation;
+      // Картинка вопроса (Tests 66) — правка текста её не теряет
+      if (first && old?.image) next.image = old.image;
       items.push(next);
     })
   );

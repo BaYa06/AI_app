@@ -555,23 +555,33 @@ describe('совместимость: банк и сборка только но
     expect(res.statusCode).not.toBe(426);
   });
 
-  it('my-homework: 4 — все, 2 — без аудио, 1 — без новых способов и аудио, без флага — без тестов', async () => {
+  it('my-homework: 5 — все, 4 — без картинок, 2 — ещё без аудио, 1 — ещё без новых способов, без флага — без тестов', async () => {
     const levelOf = async (query) => {
       mockQueries = [];
       await call('GET', 'my-homework', {}, query);
       const q = mockQueries.find((x) => /kind <> 'worksheet'/.test(x.text));
-      // значения: level >= 4, level >= 2, путь аудио, level >= 1, путь банка/сборки, путь аудио
+      // значения: ≥5; ≥4, картинки; ≥2, аудио, картинки; ≥1, банк/сборка, аудио, картинки
       const i = q.values.findIndex((v) => typeof v === 'boolean');
-      return q.values.slice(i, i + 6);
+      const vals = q.values.slice(i, i + 10);
+      return vals.filter((v) => typeof v === 'boolean');
     };
+    const paths = async (query) => {
+      mockQueries = [];
+      await call('GET', 'my-homework', {}, query);
+      const q = mockQueries.find((x) => /kind <> 'worksheet'/.test(x.text));
+      const i = q.values.findIndex((v) => typeof v === 'boolean');
+      return q.values.slice(i, i + 10).filter((v) => typeof v === 'string');
+    };
+    expect(await levelOf({ worksheets: '5' })).toEqual([true, true, true, true]);
+    expect(await levelOf({ worksheets: '4' })).toEqual([false, true, true, true]);
+    expect(await levelOf({ worksheets: '3' })).toEqual([false, false, true, true]);
+    expect(await levelOf({ worksheets: '2' })).toEqual([false, false, true, true]);
+    expect(await levelOf({ worksheets: '1' })).toEqual([false, false, false, true]);
+    expect(await levelOf({})).toEqual([false, false, false, false]);
+    const IMG = expect.stringContaining('image');
     const AUDIO = expect.stringContaining('audio');
     const MODES = expect.stringContaining('order');
-    expect(await levelOf({ worksheets: '4' })).toEqual([true, true, AUDIO, true, MODES, AUDIO]);
-    expect(await levelOf({ worksheets: '2' })).toEqual([false, true, AUDIO, true, MODES, AUDIO]);
-    // Уровень 3 (диалог, сопоставление) прячет то же, что 2
-    expect(await levelOf({ worksheets: '3' })).toEqual([false, true, AUDIO, true, MODES, AUDIO]);
-    expect(await levelOf({ worksheets: '1' })).toEqual([false, false, AUDIO, true, MODES, AUDIO]);
-    expect((await levelOf({})).slice(0, 2)).toEqual([false, false]);
+    expect(await paths({ worksheets: '4' })).toEqual([IMG, AUDIO, IMG, MODES, AUDIO, IMG]);
   });
 });
 

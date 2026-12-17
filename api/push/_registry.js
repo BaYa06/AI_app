@@ -71,13 +71,20 @@ export const WORKSHEET_V2_MIN_APP_VERSION = '2.6.7';
  * если аудио выйдет в другой версии.
  */
 export const WORKSHEET_V4_MIN_APP_VERSION = '2.8.0';
-/** Минимальная версия теста по данным пуша: с аудио — новее всех, с банком или сборкой — новее */
+/**
+ * Первая версия с картинками в вопросах (Tests 66, шлёт worksheets=5). Пока картинок в приложении
+ * нет — заведомо недостижимая версия: пуш о тесте с картинками не уходит никому. Номер — в Tests 69.
+ */
+export const WORKSHEET_V5_MIN_APP_VERSION = '99.0.0';
+/** Минимальная версия теста по данным пуша: картинки, аудио, банк или сборка — всё новее */
 const worksheetMinVersion = (data) =>
-  data?.audio
-    ? WORKSHEET_V4_MIN_APP_VERSION
-    : data?.newApp
-      ? WORKSHEET_V2_MIN_APP_VERSION
-      : WORKSHEET_MIN_APP_VERSION;
+  data?.image
+    ? WORKSHEET_V5_MIN_APP_VERSION
+    : data?.audio
+      ? WORKSHEET_V4_MIN_APP_VERSION
+      : data?.newApp
+        ? WORKSHEET_V2_MIN_APP_VERSION
+        : WORKSHEET_MIN_APP_VERSION;
 /** Первая версия с экраном «Мой результат» экзамена (plan/new/live_exam.md, LiveExam 20) */
 export const EXAM_MIN_APP_VERSION = '1.9.6';
 const examLink = (data) =>

@@ -38,7 +38,11 @@ export type Item = {
   /** Диалог: имя говорящего (без «:») и перевод реплики */
   speaker?: string;
   translation?: string;
+  /** Картинка вопроса (Tests 66): ключ R2 p/<uuid>.jpg, описание для незрячих */
+  image?: ItemImage;
 };
+export type ItemImage = { key: string; alt?: string };
+export type ImageLayout = 'above' | 'tiles';
 /** «Собери предложение» (Tests 30): слова по местам, допустимые порядки, лишние плитки */
 export type OrderItem = {
   id: string;
@@ -87,6 +91,8 @@ export type Exercise = {
   showTranslation?: boolean;
   /** Аудио задания (Tests 58) */
   audio?: ExerciseAudio;
+  /** Картинки (Tests 66): над вопросом или плитками 2 в ряд */
+  imageLayout?: ImageLayout;
   /** Пропуски или (в mode 'order') предложения-сборки */
   items: AnyItem[];
 };
@@ -141,6 +147,7 @@ export type StudentItem = {
   speaker?: string;
   translation?: string;
   context?: boolean;
+  image?: ItemImage;
 };
 /** «Собери» у ученика: мест столько, сколько слов; плитки уже перемешаны */
 export type StudentOrderItem = {
@@ -172,6 +179,7 @@ export type StudentExercise = {
   layout?: 'dialog' | 'match';
   /** Аудио задания (Tests 58): без текста */
   audio?: { key: string; durationSec: number; plays: 1 | 2 | null; liveOnly?: boolean };
+  imageLayout?: ImageLayout;
   bank?: { id: string; text: string }[];
   hasExtra?: boolean;
 };
@@ -197,6 +205,8 @@ export const LIMITS = M.LIMITS as unknown as {
   bankAnswer: number;
   audioSec: number;
   audioScript: number;
+  images: number;
+  imageAlt: number;
   matchMin: number;
   matchMax: number;
   speaker: number;
@@ -272,6 +282,8 @@ export const tfToMarkup = M.tfToMarkup as unknown as (item: Item) => string;
 export const TF_LABELS = M.TF_LABELS as unknown as Record<Lang, string[]>;
 export const tfOptions = M.tfOptions as unknown as (lang: Lang, notGiven?: boolean) => string[];
 export const isTf = M.isTf as unknown as (exercise: Exercise | null | undefined) => boolean;
+export const imageKeys = M.imageKeys as unknown as (content: Content) => string[];
+export const requiredLevel = M.requiredLevel as unknown as (content: Content) => number;
 export const isContext = M.isContext as unknown as (item: AnyItem | null | undefined) => boolean;
 export const DIALOG_APP_LEVEL = M.DIALOG_APP_LEVEL as unknown as number;
 export const splitSpeaker = M.splitSpeaker as unknown as (

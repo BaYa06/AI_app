@@ -86,12 +86,21 @@
  *   «На уроке»). Ученику до сдачи script не отдаём.
  *
  * Уровни приложения (общее правило 1): 1 — пропуски, 2 — банк и «Собери», 3 — диалог и
- *   сопоставление (без блокировки: старым отдаём упрощённый вид), 4 — аудио. requiredLevel —
- *   какой нужен тесту; приложение шлёт свой уровень (v, worksheets).
+ *   сопоставление (без блокировки: старым отдаём упрощённый вид), 4 — аудио, 5 — картинки.
+ *   requiredLevel — какой нужен тесту; приложение шлёт свой уровень (v, worksheets).
+ */
+
+/*
+ * Картинки в вопросах (Tests 66, этап 14): у предложения (не «Собери», не строки без пропуска)
+ *   необязательное image: { key: 'p/<uuid>.jpg', alt? } — ключ как у фото карточек; alt —
+ *   «описание для незрячих» (без ответа). У упражнения imageLayout: 'above' (картинка над вопросом)
+ *   или 'tiles' (плитки 2 в ряд: картинка обязательна у каждого вопроса, текст может быть пустым).
+ *   Не больше LIMITS.images разных картинок на тест. Копия варианта и дубликат ссылаются на те же
+ *   файлы. Старое приложение (v < 5) такой тест не открывает (426).
  */
 
 import { makeRng, shuffleWith } from '../_exam/rng.js';
-import { isAudioKey } from '../_photoKey.js';
+import { isAudioKey, isPhotoKey } from '../_photoKey.js';
 
 export const LANGS = ['en', 'de'];
 
@@ -112,6 +121,8 @@ export const LIMITS = {
   bankAnswer: 150, // ответ-фраза и лишняя фраза в банке (Tests 47)
   audioSec: 600, // длительность аудио задания (Tests 58)
   audioScript: 3000, // текст аудио
+  images: 30, // разных картинок на тест (Tests 66)
+  imageAlt: 150, // описание картинки для незрячих
   matchMin: 3, // пар в сопоставлении (Tests 53)
   matchMax: 12,
   speaker: 24, // имя говорящего в диалоге
@@ -216,21 +227,33 @@ export function listUnits(variant) {
 }
 
 /** Уровни приложения (см. шапку): какой номер у какой возможности */
-export const APP_LEVELS = { base: 1, bank: 2, dialog: 3, audio: 4 };
+export const APP_LEVELS = { base: 1, bank: 2, dialog: 3, audio: 4, image: 5 };
 
 /**
- * Какой уровень приложения нужен тесту (общее правило 1): аудио — 4, банк или «Собери» — 2,
- * иначе 1. Диалог и сопоставление уровень не поднимают: старому приложению — упрощённый вид.
+ * Какой уровень приложения нужен тесту (общее правило 1): картинки — 5, аудио — 4, банк или
+ * «Собери» — 2, иначе 1. Диалог и сопоставление уровень не поднимают: старому — упрощённый вид.
  */
 export function requiredLevel(content) {
   let level = APP_LEVELS.base;
   for (const v of content?.variants || []) {
     for (const ex of v.exercises || []) {
-      if (ex.audio) return APP_LEVELS.audio;
-      if (ex.mode === 'bank' || ex.mode === 'order') level = APP_LEVELS.bank;
+      if (ex.imageLayout || (ex.items || []).some((it) => it?.image)) return APP_LEVELS.image;
+      if (ex.audio) level = Math.max(level, APP_LEVELS.audio);
+      if (ex.mode === 'bank' || ex.mode === 'order') level = Math.max(level, APP_LEVELS.bank);
     }
   }
   return level;
+}
+
+/** Ключи картинок документа без повторов (Tests 66): лимит, уборщик, загрузка до таймера */
+export function imageKeys(content) {
+  const keys = new Set();
+  for (const v of content?.variants || []) {
+    for (const ex of v.exercises || []) {
+      for (const it of ex.items || []) if (it?.image?.key) keys.add(it.image.key);
+    }
+  }
+  return [...keys];
 }
 
 /** Тесту нужно приложение новее первого (Tests 31): банк, сборка или аудио */
@@ -1131,6 +1154,23 @@ function audioView(audio) {
   };
 }
 
+/** Картинка вопроса (Tests 66): наш ключ p/<uuid>.jpg, описание ≤ 150 знаков */
+function validateImage(image, wi, push) {
+  if (!image || typeof image !== 'object' || !isPhotoKey(image.key)) {
+    push('bad_image', wi, 'картинка не загружена');
+    return;
+  }
+  if (String(image.alt ?? '').length > LIMITS.imageAlt) {
+    push('long_alt', wi, `описание картинки длиннее ${LIMITS.imageAlt} знаков`);
+  }
+}
+
+/** Картинка ученику и в разборе: ключ и описание */
+function imageView(image) {
+  const alt = String(image.alt ?? '').trim();
+  return { key: image.key, ...(alt ? { alt } : {}) };
+}
+
 /** Сопоставление (Tests 53): 3–12 пар, в каждой — левая часть и один ответ «пишет» в конце */
 function validateMatch(items, w, push) {
   if (items.length && items.length < LIMITS.matchMin) {
@@ -1221,12 +1261,22 @@ export function validate(content) {
         push('bad_layout', w, 'вид «Диалог» — только для упражнений с пропусками');
       }
       if (ex?.audio !== undefined) validateAudio(ex.audio, w, push);
+      if (ex?.imageLayout !== undefined) {
+        if (!['above', 'tiles'].includes(ex.imageLayout)) {
+          push('bad_image_layout', w, 'неизвестный вид картинок');
+        } else if (ex.imageLayout === 'tiles' && (isOrder(ex) || ex.layout)) {
+          push('bad_image_layout', w, 'плитки — только для обычных вопросов (не диалог, не пары)');
+        }
+      }
       if (isTf(ex)) validateTf(ex, items, w, push, content.lang);
       if (isBank(ex)) validateBank(ex, w, push, content.lang);
       if (isOrder(ex)) {
         items.forEach((item, ii) => {
           gapCount++;
           validateOrderItem(item, ex, { ...w, item: ii + 1 }, push);
+          if (item?.image !== undefined) {
+            push('bad_image', { ...w, item: ii + 1 }, 'в «Собери предложение» картинок нет');
+          }
         });
         return;
       }
@@ -1260,6 +1310,12 @@ export function validate(content) {
         }
 
         const gaps = parts.filter(isGap);
+        if (item.image !== undefined) {
+          if (isContext(item)) push('context_image', wi, 'картинка — только у вопроса с пропуском');
+          else validateImage(item.image, wi, push);
+        } else if (ex.imageLayout === 'tiles' && !isContext(item)) {
+          push('no_image', wi, 'в плитках у каждого вопроса нужна картинка');
+        }
         if (isContext(item)) {
           if (gaps.length) push('context_gap', wi, 'в строке без пропуска есть пропуск');
           if (!parts.join('').trim()) push('empty_line', wi, 'пустая строка');
@@ -1321,6 +1377,9 @@ export function validate(content) {
       push('too_many_gaps', { variant: v }, `пропусков больше ${LIMITS.gaps}`);
     }
   }
+  if (imageKeys(content).length > LIMITS.images) {
+    push('too_many_images', {}, `картинок в тесте больше ${LIMITS.images}`);
+  }
   return errors;
 }
 
@@ -1355,6 +1414,7 @@ export function studentView(variant, seed, opts = {}) {
       // «True / False» (Tests 42): варианты уже в постоянном порядке; старое приложение рисует выбор
       ...(isTf(ex) ? { mode: 'tf' } : {}),
       ...(ex.audio ? { audio: audioView(ex.audio) } : {}),
+      ...(ex.imageLayout ? { imageLayout: ex.imageLayout } : {}),
       // Диалог (Tests 47) и сопоставление (Tests 53) — только приложению, которое их рисует
       ...(ex.layout && v >= DIALOG_APP_LEVEL ? { layout: ex.layout } : {}),
       items: (ex.items || []).map((item) =>
@@ -1388,6 +1448,7 @@ export function dialogLine(item, ex, v, parts) {
     return {
       id: item.id,
       ...(item.hint ? { hint: item.hint } : {}),
+      ...(item.image ? { image: imageView(item.image) } : {}),
       ...(item.speaker ? { speaker: item.speaker } : {}),
       ...(translation ? { translation } : {}),
       ...(isContext(item) ? { context: true } : {}),
@@ -1400,7 +1461,12 @@ export function dialogLine(item, ex, v, parts) {
     else out.unshift(`${item.speaker}: `);
   }
   const hint = [item.hint, translation].filter(Boolean).join(' — ');
-  return { id: item.id, ...(hint ? { hint } : {}), parts: out };
+  return {
+    id: item.id,
+    ...(hint ? { hint } : {}),
+    ...(item.image ? { image: imageView(item.image) } : {}),
+    parts: out,
+  };
 }
 
 /**

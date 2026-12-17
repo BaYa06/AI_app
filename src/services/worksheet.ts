@@ -19,6 +19,8 @@ export interface ViewItem {
   speaker?: string;
   translation?: string;
   context?: boolean;
+  /** Картинка вопроса (Tests 66): ключ R2 и описание для незрячих */
+  image?: { key: string; alt?: string };
 }
 /** «Собери предложение»: мест = slots, плитки уже перемешаны (одинаковые слова — свой id) */
 export interface ViewOrderItem {
@@ -41,6 +43,8 @@ export interface ViewExercise {
   layout?: 'dialog' | 'match';
   /** Аудио задания (Tests 58): ключ R2, длительность, сколько раз слушать (null — без ограничений) */
   audio?: { key: string; durationSec: number; plays: 1 | 2 | null; liveOnly?: boolean };
+  /** Картинки (Tests 66): над вопросом или плитками 2 в ряд */
+  imageLayout?: 'above' | 'tiles';
   /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
   bank?: { id: string; text: string }[];
   /** В банке есть лишние слова — «Есть лишние» */
@@ -555,6 +559,7 @@ export interface ReviewItem {
   speaker?: string;
   translation?: string;
   context?: boolean;
+  image?: { key: string; alt?: string };
 }
 /**
  * Сборка в разборе (Tests 30, сервер studentReview): слова ученика с отметкой «на месте», верный
@@ -577,6 +582,7 @@ export interface ReviewExercise {
   instruction: string;
   mode?: 'bank' | 'order' | 'tf';
   layout?: 'dialog' | 'match';
+  imageLayout?: 'above' | 'tiles';
   /** Текст аудио — если учитель показывает его в разборе (Tests 58) */
   audioScript?: string;
   items: (ReviewItem | ReviewOrderItem)[];

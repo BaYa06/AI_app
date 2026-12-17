@@ -375,6 +375,7 @@ export function studentReview(snapshot, attempt, opts = {}) {
       instruction: ex.instruction || '',
       ...(isOrder(ex) ? { mode: 'order' } : isTf(ex) ? { mode: 'tf' } : {}),
       ...(ex.layout && v >= DIALOG_APP_LEVEL ? { layout: ex.layout } : {}),
+      ...(ex.imageLayout ? { imageLayout: ex.imageLayout } : {}),
       // Текст аудио (Tests 58) — после сдачи и только если учитель показывает
       ...(ex.audio?.showScript && ex.audio.script ? { audioScript: ex.audio.script } : {}),
       items: ex.items.map((item) =>

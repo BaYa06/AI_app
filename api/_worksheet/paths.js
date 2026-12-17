@@ -19,3 +19,10 @@ export const ORDER_PATH = '$.variants[0].exercises[*].items[*] ? (@.kind == "ord
 
 /** Ключи аудио всех вариантов — уборщик файлов s/ (Tests 59) */
 export const AUDIO_KEYS_PATH = '$.variants[*].exercises[*].audio.key';
+
+/** Тест с картинками (как requiredLevel = 5 в model.js) — только для worksheets=5 (Tests 66) */
+export const IMAGE_PATH =
+  '$.variants[*].exercises[*] ? (exists(@.imageLayout) || exists(@.items[*].image))';
+
+/** Ключи картинок вопросов — уборщик фото p/ (Tests 67) */
+export const IMAGE_KEYS_PATH = '$.variants[*].exercises[*].items[*].image.key';
