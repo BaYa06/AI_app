@@ -1,12 +1,17 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  clampPage,
   compactAnswers,
+  exerciseProgress,
   filledCount,
   insertAt,
   listViewGaps,
   mergeAnswers,
   nextEmptyGap,
   secondsLeft,
+  sentenceLabel,
+  sentenceSegments,
+  type ViewItem,
   type WorksheetView,
 } from '../worksheet';
 
@@ -70,6 +75,43 @@ describe('экран теста: правила', () => {
     expect(nextEmptyGap(view, { g1: 'a', g2: 'b', g3: 1 }, 'g4')).toBeNull();
     expect(nextEmptyGap(view, { g2: 'b', g3: 1, g4: 'c' }, 'g4')?.gap.gap).toBe('g1');
     expect(nextEmptyGap(view, {}, null)?.gap.gap).toBe('g1');
+  });
+
+  it('«Далее» внутри задания (страницы): чужое задание не трогаем', () => {
+    expect(nextEmptyGap(view, {}, 'g3', 0)?.gap.gap).toBe('g1');
+    expect(nextEmptyGap(view, { g1: 'a', g2: 'b' }, 'g3', 0)).toBeNull();
+    expect(nextEmptyGap(view, {}, null, 1)?.gap.gap).toBe('g4');
+  });
+
+  it('прогресс по заданиям и сохранённая страница', () => {
+    expect(exerciseProgress(view, { g1: 'a', g3: 0, g4: ' ' })).toEqual([
+      { total: 3, filled: 2 },
+      { total: 1, filled: 0 },
+    ]);
+    expect(clampPage(1, 2)).toBe(1);
+    expect(clampPage(2, 2)).toBe(0);
+    expect(clampPage(undefined, 2)).toBe(0);
+    expect(clampPage(-1, 2)).toBe(0);
+  });
+
+  it('предложение в шторке выбора: ответы подставлены, текущий выделен, подсказка', () => {
+    const item = view.exercises[0].items[0] as ViewItem;
+    expect(sentenceSegments(item, { g1: 'hast ' }, 'g2')).toEqual([
+      { text: 'Du ', kind: 'text' },
+      { text: 'hast', kind: 'answer' },
+      { text: ' zwei Jahre ', kind: 'text' },
+      { text: '___', kind: 'current', empty: true },
+      { text: '.', kind: 'text' },
+      { text: ' (lernen)', kind: 'text' },
+    ]);
+    const choice = view.exercises[0].items[1] as ViewItem;
+    expect(sentenceSegments(choice, { g3: 0 }, 'g3')).toEqual([
+      { text: 'Sie ', kind: 'text' },
+      { text: 'gelesen', kind: 'current' },
+    ]);
+    expect(sentenceLabel(sentenceSegments(item, {}, 'g2'))).toBe(
+      'Du ___ zwei Jahre пропуск. (lernen)'
+    );
   });
 
   it('ä ö ü ß — на место курсора и вместо выделения', () => {

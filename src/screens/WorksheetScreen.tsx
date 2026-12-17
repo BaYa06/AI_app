@@ -16,6 +16,11 @@
  * Собираешь… / собранное предложение», нажатие открывает лист OrderSheet. Ответ — { w, done },
  * сохраняется с каждым словом; «Заполнено» считает только собранные (после «Готово»).
  *
+ * Страницы (Tests 38): одно задание — одна страница, кружки заданий под «Заполнено», внизу
+ * «Назад / Дальше», на последней — «Сдать тест». Страница запоминается в телефоне. «Далее» над
+ * клавиатурой ходит только по пропускам текущего задания. Поле в фокусе прокручивается выше
+ * клавиатуры (Tests 40), в шторке выбора — предложение целиком (Tests 39).
+ *
  * Сдача (Tests 18): «Сдать тест» → окно «Осталось N пустых» → worksheet-submit. Время вышло —
  * телефон сдаёт сам; телефон молчит — сервер сдаёт сохранённое при следующем запросе. Контроль
  * выхода — useWorksheetPresence. Сдан — экран результата WorksheetResult (Tests 19).
@@ -25,6 +30,7 @@ import {
   AccessibilityInfo,
   AppState,
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -35,7 +41,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake } from '@sayem314/react-native-keep-awake';
-import { CheckCircle2, ShieldAlert, ShieldCheck, X } from 'lucide-react-native';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { useHomeworkStore } from '@/store/homeworkStore';
@@ -57,7 +70,9 @@ import { NeonService } from '@/services/NeonService';
 import { readCache, writeCache } from '@/services/localCache';
 import {
   bankTiles,
+  clampPage,
   compactAnswers,
+  exerciseProgress,
   filledCount,
   insertAt,
   isViewOrder,
@@ -86,6 +101,8 @@ import { ExamTimer } from './exam/ExamTimer';
 import { WorksheetSentence } from './worksheet/WorksheetSentence';
 import { BankPanel } from './worksheet/BankPanel';
 import { OrderSheet } from './worksheet/OrderSheet';
+import { ExerciseSteps } from './worksheet/ExerciseSteps';
+import { ChoiceSentence } from './worksheet/ChoiceSentence';
 import { useWorksheetPresence } from './worksheet/useWorksheetPresence';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Worksheet'>;
@@ -98,6 +115,10 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E']; // до 5 вариантов (реш�
 const cacheKey = (homeworkId: string) => `worksheet_answers:${homeworkId}`;
 /** Правила «выход завершает тест» прочитаны (Tests 28) — второй раз не спрашиваем */
 const rulesKey = (homeworkId: string) => `worksheet_rules:${homeworkId}`;
+/** Открытое задание (Tests 38) — вернулся в тест, открылось то же */
+const pageKey = (homeworkId: string) => `worksheet_page:${homeworkId}`;
+/** Запас над и под полем в фокусе, когда прокручиваем его выше клавиатуры */
+const FIELD_MARGIN = spacing.xl;
 
 export function WorksheetScreen({ navigation, route }: Props) {
   const { homeworkId } = route.params;
@@ -114,6 +135,8 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const [activeBank, setActiveBank] = useState<string | null>(null);
   /** Предложение-сборка, открытое в листе (Tests 35) */
   const [ordering, setOrdering] = useState<string | null>(null);
+  /** Открытое задание — одно на странице (Tests 38) */
+  const [page, setPage] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [submitting, setSubmitting] = useState(false);
   /** Сдал сам этой кнопкой — на экране результата покажем «+алмазы» */
@@ -131,7 +154,11 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   /** Где на экране упражнения и предложения — прокрутить к активному пропуску банка */
   const exY = useRef(new Map<string, number>());
-  const itemY = useRef(new Map<string, number>());
+  const itemY = useRef(new Map<string, { y: number; h: number }>());
+  /** Прокрутка и высота видимой части — чтобы не дёргать список, если поле и так видно */
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const focusedRef = useRef<string | null>(null);
 
   // ─── Начать / вернуться ───
   const load = useCallback(async () => {
@@ -147,6 +174,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
       setPhase('submitted');
       return;
     }
+    setPage(clampPage(readCache<number>(pageKey(homeworkId)), s.test.view.exercises.length));
     const local = readCache<WorksheetAnswers>(cacheKey(homeworkId));
     const merged = mergeAnswers(s.attempt.answers, local);
     answersRef.current = merged;
@@ -256,6 +284,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
       }
       dirtyRef.current = false;
       writeCache(cacheKey(homeworkId), {});
+      writeCache(pageKey(homeworkId), 0); // пересдача начнётся с первого задания
       setByMe(!res.already);
       setPhase('submitted');
       afterSubmit();
@@ -313,6 +342,29 @@ export function WorksheetScreen({ navigation, route }: Props) {
   const filled = view ? filledCount(view, answers) : 0;
   const orderItem = ordering ? (orders.find((o) => o.item.id === ordering)?.item ?? null) : null;
 
+  // ─── Страницы: одно задание на странице (Tests 38) ───
+  const pages = view ? view.exercises.length : 0;
+  const paged = pages > 1;
+  const pageIdx = Math.min(page, Math.max(0, pages - 1));
+  const lastPage = pageIdx >= pages - 1;
+  const perExercise = useMemo(() => (view ? exerciseProgress(view, answers) : []), [view, answers]);
+
+  const goToPage = (p: number) => {
+    if (!view || p < 0 || p >= pages || p === pageIdx) return;
+    const cur = focusedRef.current;
+    if (cur) inputs.current.get(cur)?.blur();
+    focusedRef.current = null;
+    setFocused(null);
+    setActiveBank(null);
+    setChoosing(null);
+    setOrdering(null);
+    setPage(p);
+    writeCache(pageKey(homeworkId), p);
+    scrollY.current = 0;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    AccessibilityInfo.announceForAccessibility(`Задание ${p + 1} из ${pages}`);
+  };
+
   const openOrder = (itemId: string) => {
     inputs.current.get(focused ?? '')?.blur();
     setFocused(null);
@@ -332,17 +384,47 @@ export function WorksheetScreen({ navigation, route }: Props) {
     (gapId: string, text: string) => setAnswer(gapId, text),
     [setAnswer]
   );
-  const onBlur = useCallback((gapId: string) => setFocused((f) => (f === gapId ? null : f)), []);
+  const onBlur = useCallback((gapId: string) => {
+    if (focusedRef.current === gapId) focusedRef.current = null;
+    setFocused((f) => (f === gapId ? null : f));
+  }, []);
   const onFocusInput = useCallback((gapId: string) => {
+    focusedRef.current = gapId;
     setFocused(gapId);
     setActiveBank(null); // клавиатура и банк вместе не нужны
+    // Клавиатура уже открыта («Далее» к следующему полю) — keyboardDidShow не придёт
+    setTimeout(() => {
+      if (focusedRef.current === gapId) ensureRef.current(gapId);
+    }, 300);
   }, []);
 
-  /** «Далее»: следующий пустой пропуск; «выбор» — сразу шторка */
+  // Клавиатура открылась — список ужался, поле в фокусе прокручиваем на виду
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => {
+        if (focusedRef.current) ensureRef.current(focusedRef.current);
+      }, 50);
+    });
+    return () => sub.remove();
+  }, []);
+
+  /** «выбрать ▾»: сначала закрыть клавиатуру, иначе она висит над шторкой (Tests 40) */
+  const onChoose = useCallback((gap: ChoiceGap) => {
+    const cur = focusedRef.current;
+    if (cur) inputs.current.get(cur)?.blur();
+    focusedRef.current = null;
+    setFocused(null);
+    setActiveBank(null);
+    setChoosing(gap);
+  }, []);
+
+  const pageRef = useRef<number | undefined>(undefined);
+  pageRef.current = paged ? pageIdx : undefined;
+  /** «Далее»: следующий пустой пропуск этого задания; «выбор» — сразу шторка */
   const goNext = useCallback(
     (from: string | null) => {
       if (!view) return;
-      const next = nextEmptyGap(view, answersRef.current, from);
+      const next = nextEmptyGap(view, answersRef.current, from, pageRef.current);
       if (!next) {
         inputs.current.get(from ?? '')?.blur();
         setFocused(null);
@@ -375,9 +457,34 @@ export function WorksheetScreen({ navigation, route }: Props) {
     const ref = gapRef(gapId);
     if (!ref || !view) return;
     const ex = view.exercises[ref.exercise];
-    const y = (exY.current.get(ex.id) ?? 0) + (itemY.current.get(ex.items[ref.item].id) ?? 0);
+    const y = (exY.current.get(ex.id) ?? 0) + (itemY.current.get(ex.items[ref.item].id)?.y ?? 0);
     scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.xl), animated: true });
   };
+
+  /**
+   * Поле в фокусе — выше клавиатуры и полосы «ä ö ü ß / Далее» (Tests 40). Список уже ужат
+   * (iOS — KeyboardAvoidingView, Android — adjustResize), прокручиваем, только если поле не видно.
+   */
+  const ensureVisible = (gapId: string) => {
+    const ref = gapRef(gapId);
+    if (!ref || !view) return;
+    const ex = view.exercises[ref.exercise];
+    const it = itemY.current.get(ex.items[ref.item].id);
+    if (!it) return;
+    const top = (exY.current.get(ex.id) ?? 0) + it.y;
+    const bottom = top + it.h;
+    const from = scrollY.current;
+    const to = from + viewportH.current;
+    if (top - FIELD_MARGIN < from) {
+      scrollRef.current?.scrollTo({ y: Math.max(0, top - FIELD_MARGIN), animated: true });
+    } else if (bottom + FIELD_MARGIN > to) {
+      // Длинное предложение выше экрана — показываем его начало
+      const y = Math.min(top - FIELD_MARGIN, bottom + FIELD_MARGIN - viewportH.current);
+      scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: true });
+    }
+  };
+  const ensureRef = useRef(ensureVisible);
+  ensureRef.current = ensureVisible;
 
   function openBank(gapId: string) {
     setActiveBank(gapId);
@@ -413,6 +520,14 @@ export function WorksheetScreen({ navigation, route }: Props) {
     if (out.next) openBank(out.next);
     else setActiveBank(null); // всё заполнено — панель закрываем
   };
+
+  /** Предложение пропуска, который выбирают в шторке (Tests 39) */
+  const choiceRef = choosing ? gapRef(choosing.gap) : null;
+  const choiceItem =
+    choiceRef && view ? view.exercises[choiceRef.exercise].items[choiceRef.item] : null;
+  /** Над клавиатурой: есть ещё пустые в задании — «Далее», нет — «Готово» */
+  const moreOnPage =
+    !!focused && !!view && !!nextEmptyGap(view, answers, focused, paged ? pageIdx : undefined);
 
   const typeChar = (ch: string) => {
     if (!focused) return;
@@ -580,6 +695,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
           {`Заполнено ${filled} из ${total}`}
         </Text>
         <ProgressBar progress={total ? (100 * filled) / total : 0} />
+        {paged ? <ExerciseSteps page={pageIdx} progress={perExercise} onPage={goToPage} /> : null}
         {locked ? (
           <View style={st.lockRow} accessibilityRole="text">
             <ShieldCheck size={iconSize.xs} color={colors.textSecondary} />
@@ -594,17 +710,24 @@ export function WorksheetScreen({ navigation, route }: Props) {
         ref={scrollRef}
         contentContainerStyle={st.content}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="none"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        scrollEventThrottle={64}
+        onScroll={(ev) => {
+          scrollY.current = ev.nativeEvent.contentOffset.y;
+        }}
+        onLayout={(ev) => {
+          viewportH.current = ev.nativeEvent.layout.height;
+        }}
       >
-        {view.exercises.map((ex, e) => (
+        {(paged ? [view.exercises[pageIdx]] : view.exercises).map((ex) => (
           <View
             key={ex.id}
             style={st.exercise}
             onLayout={(ev) => exY.current.set(ex.id, ev.nativeEvent.layout.y)}
           >
-            {ex.title || view.exercises.length > 1 ? (
-              <Text variant="h3">
-                {view.exercises.length > 1 ? `${e + 1}. ${ex.title}`.trim() : ex.title}
+            {ex.title ? (
+              <Text variant="h3" accessibilityRole="header">
+                {ex.title}
               </Text>
             ) : null}
             {ex.instruction ? (
@@ -616,7 +739,12 @@ export function WorksheetScreen({ navigation, route }: Props) {
               <View
                 key={item.id}
                 style={st.item}
-                onLayout={(ev) => itemY.current.set(item.id, ev.nativeEvent.layout.y)}
+                onLayout={(ev) =>
+                  itemY.current.set(item.id, {
+                    y: ev.nativeEvent.layout.y,
+                    h: ev.nativeEvent.layout.height,
+                  })
+                }
               >
                 <Text variant="bodyLarge" color="secondary" style={st.itemNum}>
                   {`${i + 1}.`}
@@ -641,7 +769,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
                       onBlur={onBlur}
                       onSubmit={goNext}
                       onSelection={onSelection}
-                      onChoose={setChoosing}
+                      onChoose={onChoose}
                       registerInput={registerInput}
                       bank={ex.mode === 'bank'}
                       activeBank={activeBank}
@@ -674,7 +802,11 @@ export function WorksheetScreen({ navigation, route }: Props) {
               ))
             : null}
           <View style={st.flex} />
-          <Button title="Далее" size="s" onPress={() => goNext(focused)} />
+          <Button
+            title={moreOnPage ? 'Далее' : 'Готово'}
+            size="s"
+            onPress={() => goNext(focused)}
+          />
         </View>
       ) : null}
 
@@ -701,14 +833,32 @@ export function WorksheetScreen({ navigation, route }: Props) {
             },
           ]}
         >
-          <Button
-            title="Сдать тест"
-            loading={submitting}
-            onPress={() => {
-              askSubmit().catch(() => undefined);
-            }}
-            fullWidth
-          />
+          {paged && pageIdx > 0 ? (
+            <Button
+              title="Назад"
+              variant="secondary"
+              icon={ChevronLeft}
+              onPress={() => goToPage(pageIdx - 1)}
+              style={st.flex}
+            />
+          ) : null}
+          {paged && !lastPage ? (
+            <Button
+              title="Дальше"
+              iconRight={ChevronRight}
+              onPress={() => goToPage(pageIdx + 1)}
+              style={st.flex}
+            />
+          ) : (
+            <Button
+              title="Сдать тест"
+              loading={submitting}
+              onPress={() => {
+                askSubmit().catch(() => undefined);
+              }}
+              style={st.flex}
+            />
+          )}
         </View>
       ) : null}
 
@@ -729,6 +879,9 @@ export function WorksheetScreen({ navigation, route }: Props) {
         title={choosing ? `Пропуск ${numbers[choosing.gap]}` : ''}
       >
         <View style={st.options}>
+          {choosing && choiceItem && !isViewOrder(choiceItem) ? (
+            <ChoiceSentence item={choiceItem} answers={answers} gapId={choosing.gap} />
+          ) : null}
           {choosing?.options.map((o, k) => {
             const picked = answers[choosing.gap] === o.i;
             return (
@@ -888,6 +1041,8 @@ const st = StyleSheet.create({
   rulesTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   footer: {
+    flexDirection: 'row',
+    gap: spacing.s,
     paddingHorizontal: spacing.m,
     paddingTop: spacing.s,
     borderTopWidth: StyleSheet.hairlineWidth,

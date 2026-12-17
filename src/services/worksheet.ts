@@ -168,19 +168,98 @@ export function filledCount(view: WorksheetView, answers: WorksheetAnswers): num
   return g + o;
 }
 
-/** Следующий пустой пропуск после gapId (по кругу); все заполнены — null */
+/**
+ * Следующий пустой пропуск после gapId (по кругу); все заполнены — null.
+ * С exercise — только внутри этого задания (страницы, Tests 38).
+ */
 export function nextEmptyGap(
   view: WorksheetView,
   answers: WorksheetAnswers,
-  gapId: string | null
+  gapId: string | null,
+  exercise?: number
 ): GapRef | null {
-  const all = listViewGaps(view);
+  const all = listViewGaps(view).filter((g) => exercise === undefined || g.exercise === exercise);
   const from = gapId ? all.findIndex((g) => g.gap.gap === gapId) : -1;
   for (let k = 1; k <= all.length; k++) {
     const g = all[(from + k) % all.length];
     if (g.gap.gap !== gapId && !isFilled(answers[g.gap.gap])) return g;
   }
   return null;
+}
+
+// ─── Задание на странице (Tests 38) ───
+
+/** Сколько вопросов в каждом задании и сколько заполнено (кружки заданий) */
+export function exerciseProgress(
+  view: WorksheetView,
+  answers: WorksheetAnswers
+): { total: number; filled: number }[] {
+  const out = view.exercises.map(() => ({ total: 0, filled: 0 }));
+  const { gaps, orders } = walkUnits(view);
+  for (const g of gaps) {
+    out[g.exercise].total++;
+    if (isFilled(answers[g.gap.gap])) out[g.exercise].filled++;
+  }
+  for (const o of orders) {
+    out[o.exercise].total++;
+    if (orderStatus(answers[o.item.id]) === 'done') out[o.exercise].filled++;
+  }
+  return out;
+}
+
+/** Сохранённая страница в пределах теста (тест могли поменять — страниц стало меньше) */
+export const clampPage = (page: unknown, pages: number): number =>
+  typeof page === 'number' && Number.isInteger(page) && page >= 0 && page < pages ? page : 0;
+
+// ─── Предложение в шторке выбора (Tests 39) ───
+
+export interface SentenceSegment {
+  text: string;
+  /** text — слова; answer — ответ в другом пропуске; current — пропуск, который выбирают */
+  kind: 'text' | 'answer' | 'current';
+  /** Пропуск без ответа — показываем «___» */
+  empty?: boolean;
+}
+
+/** Ответ в пропуске текстом: «пишет» — как написал, «выбор» — текст варианта */
+function gapText(p: ViewGap, v: AnswerValue | undefined): string | null {
+  if (p.kind === 'choice') return p.options.find((o) => o.i === v)?.text ?? null;
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
+/**
+ * Предложение целиком для шторки выбора: слова как есть, в других пропусках — ответы ученика
+ * (пусто — «___»), текущий пропуск отдельно, подсказка в скобках в конце.
+ */
+export function sentenceSegments(
+  item: ViewItem,
+  answers: WorksheetAnswers,
+  currentGap: string
+): SentenceSegment[] {
+  const out: SentenceSegment[] = [];
+  for (const p of item.parts) {
+    if (!isViewGap(p)) {
+      if (p) out.push({ text: p, kind: 'text' });
+      continue;
+    }
+    const given = gapText(p, answers[p.gap]);
+    out.push({
+      text: given ?? '___',
+      kind: p.gap === currentGap ? 'current' : 'answer',
+      ...(given ? {} : { empty: true }),
+    });
+  }
+  if (item.hint) out.push({ text: ` (${item.hint})`, kind: 'text' });
+  return out;
+}
+
+/** То же одной строкой — для VoiceOver: текущий пропуск — «пропуск» */
+export function sentenceLabel(segments: SentenceSegment[]): string {
+  return segments
+    .map((s) => (s.kind === 'current' && s.empty ? 'пропуск' : s.text))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 // ─── Банк слов (Tests 34, экран 5) ───
