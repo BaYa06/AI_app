@@ -23,6 +23,8 @@ interface Props {
   onDone: () => void;
   /** Банк фраз (Tests 49): плитки списком во всю ширину */
   phrases?: boolean;
+  /** Сопоставление (Tests 55): «Ответ для пары 2» */
+  match?: boolean;
 }
 
 export function BankPanel({
@@ -34,6 +36,7 @@ export function BankPanel({
   onTile,
   onDone,
   phrases,
+  match,
 }: Props) {
   const what = phrases ? 'Фраза' : 'Слово';
   const colors = useThemeColors();
@@ -54,7 +57,9 @@ export function BankPanel({
         <View style={st.flex}>
           <Text variant="label">
             {activeNumber
-              ? `${what} в пропуск ${activeNumber}`
+              ? match
+                ? `Ответ для пары ${activeNumber}`
+                : `${what} в пропуск ${activeNumber}`
               : phrases
                 ? 'Банк фраз'
                 : 'Банк слов'}

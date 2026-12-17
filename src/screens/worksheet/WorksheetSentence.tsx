@@ -13,6 +13,7 @@ import { alpha, borderRadius, spacing, typography } from '@/constants';
 import {
   bankGapLabel,
   isViewGap,
+  pairGapLabel,
   type ViewGap,
   type ViewItem,
   type WorksheetAnswers,
@@ -39,6 +40,8 @@ interface Props {
   activeBank?: string | null;
   /** Банк фраз (Tests 49): пропуск-фраза — отдельной строкой во всю ширину */
   phrase?: boolean;
+  /** Сопоставление (Tests 55): слева слово, справа место — две колонки (у фраз — как банк фраз) */
+  match?: boolean;
   onBankPress?: (gapId: string) => void;
 }
 
@@ -62,8 +65,55 @@ export const WorksheetSentence = memo(function WorksheetSentence({
   activeBank,
   onBankPress,
   phrase,
+  match,
 }: Props) {
   const colors = useThemeColors();
+  const pairGap = match && !phrase ? item.parts.find(isViewGap) : undefined;
+  if (pairGap && pairGap.kind === 'write') {
+    const left = item.parts
+      .filter((p): p is string => typeof p === 'string')
+      .join('')
+      .trim();
+    const n = numbers[pairGap.gap];
+    const value = typeof answers[pairGap.gap] === 'string' ? (answers[pairGap.gap] as string) : '';
+    const active = activeBank === pairGap.gap;
+    return (
+      <View style={st.pair}>
+        <Text variant="bodyLarge" style={st.pairLeft}>
+          {left}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={pairGapLabel(n, left, value)}
+          accessibilityState={{ selected: active }}
+          disabled={disabled}
+          onPress={() => onBankPress?.(pairGap.gap)}
+          style={({ pressed }) => [
+            st.choice,
+            st.pairRight,
+            {
+              borderColor: active
+                ? colors.primary
+                : value
+                  ? alpha(colors.primary, 40)
+                  : colors.border,
+              borderStyle: value || active ? 'solid' : 'dashed',
+              backgroundColor: active ? alpha(colors.primary, 10) : colors.surface,
+            },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            variant="bodyLarge"
+            numberOfLines={2}
+            style={{ color: value ? colors.textPrimary : colors.textTertiary, fontWeight: '600' }}
+          >
+            {value || ' '}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <View style={st.line}>
       {/* Реплика диалога (Tests 49): имя жирным перед текстом */}
@@ -252,6 +302,9 @@ const GapInput = forwardRef<TextInput, GapInputProps>(function GapInput(
 
 const st = StyleSheet.create({
   speaker: { fontWeight: '700' },
+  pair: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
+  pairLeft: { flex: 1 },
+  pairRight: { width: '45%', minHeight: 44, justifyContent: 'center' },
   // Фраза — своя строка: в ряду с переносом элемент во всю ширину уходит вниз
   phraseGap: { flexBasis: '100%', marginTop: spacing.xxs },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', rowGap: spacing.xs },

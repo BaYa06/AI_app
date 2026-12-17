@@ -365,6 +365,13 @@ export function bankGapLabel(
     : `${gap}, пустой`;
 }
 
+/** VoiceOver пары сопоставления (Tests 55): «Пара 2: die Katze — пусто» */
+export function pairGapLabel(number: number, left: string, value: string | number | undefined) {
+  return typeof value === 'string' && value
+    ? `Пара ${number}: ${left} — ${value}. Нажми, чтобы вернуть`
+    : `Пара ${number}: ${left} — пусто`;
+}
+
 /**
  * Банк фраз (Tests 49): есть плитка длиннее 2 слов — банк списком во всю ширину, пропуск-фраза
  * отдельной строкой. Короткие слова — как раньше, рядом плиток.

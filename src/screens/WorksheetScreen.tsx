@@ -802,6 +802,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
                       activeBank={activeBank}
                       onBankPress={onBankPress}
                       phrase={isPhraseBank(ex)}
+                      match={ex.layout === 'match'}
                     />
                   )}
                   {!isViewOrder(item) && item.translation ? (
@@ -850,6 +851,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
           activeNumber={numbers[activeBank] ?? null}
           hasExtra={!!bankEx.hasExtra}
           phrases={isPhraseBank(bankEx)}
+          match={bankEx.layout === 'match'}
           bottomInset={insets.bottom}
           onTile={onTile}
           onDone={() => setActiveBank(null)}
