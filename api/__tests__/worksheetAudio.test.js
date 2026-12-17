@@ -17,7 +17,7 @@ import {
   validate,
 } from '../_worksheet/model.js';
 
-const KEY = 'a/0b6f2a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b.mp3';
+const KEY = 's/0b6f2a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b.mp3';
 const AUDIO = { key: KEY, durationSec: 134, plays: 2, script: 'Anna: Hallo!', showScript: true };
 
 const withAudio = (audio = AUDIO, text = '# Hören\nAnna ist [zu Hause].') => {

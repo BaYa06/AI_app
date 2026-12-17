@@ -7,7 +7,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_063';
+const SCHEMA_VERSION = 'schema_064';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1475,6 +1475,14 @@ async function applyMigrations(sql) {
     await sql`CREATE INDEX IF NOT EXISTS idx_users_avatar_key ON users (avatar_key) WHERE avatar_key IS NOT NULL`;
   } catch (e) {
     log.error('db-init', 'Migration 063_user_avatar failed', e);
+  }
+
+  // Migration 064: счётчик прослушиваний аудио в тесте (plan/new/test_builder.md, Tests 58).
+  // Комментарии — database/migrations/064_worksheet_plays.sql.
+  try {
+    await sql`ALTER TABLE worksheet_attempts ADD COLUMN IF NOT EXISTS plays JSONB NOT NULL DEFAULT '{}'::jsonb`;
+  } catch (e) {
+    log.error('db-init', 'Migration 064_worksheet_plays failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)

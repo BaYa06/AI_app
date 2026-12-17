@@ -574,3 +574,41 @@ describe('совместимость: банк и сборка только но
     expect((await levelOf({})).slice(0, 2)).toEqual([false, false]);
   });
 });
+
+describe('аудио: подготовка до старта (Tests 58)', () => {
+  const KEY = 's/0b6f2a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b.mp3';
+  const KEY2 = 's/1b6f2a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b.m4a';
+  const withAudio = () => {
+    const snap = snapshot(['A', 'B']);
+    snap.variants[0].exercises[0].audio = { key: KEY, durationSec: 90, plays: 2, script: 'secret' };
+    snap.variants[1].exercises[0].audio = { key: KEY, durationSec: 90, plays: 2 };
+    snap.variants[1].exercises.push({
+      ...snap.variants[1].exercises[0],
+      id: 'eX',
+      audio: { key: KEY2, durationSec: 30, plays: null },
+    });
+    return snap;
+  };
+  const mine = (hw) => mockRules.push([/^SELECT h\.id, h\.title, h\.due_at/, () => [hw]]);
+
+  it('worksheet-prepare: файлы всех вариантов без повторов и без текста, попытки нет', async () => {
+    mine(issue({ worksheet_snapshot: withAudio() }));
+    const res = await call('POST', 'worksheet-prepare', { homeworkId: HW, v: 4 });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.files).toEqual([
+      { key: KEY, durationSec: 90 },
+      { key: KEY2, durationSec: 30 },
+    ]);
+    expect(JSON.stringify(res.body)).not.toContain('secret');
+    expect(mockQueries.some((q) => /INSERT INTO worksheet_attempts/.test(q.text))).toBe(false);
+  });
+
+  it('приложение без аудио (v < 4) — 426 на prepare и start', async () => {
+    mine(issue({ worksheet_snapshot: withAudio() }));
+    expect((await call('POST', 'worksheet-prepare', { homeworkId: HW, v: 3 })).statusCode).toBe(
+      426
+    );
+    mine(issue({ worksheet_snapshot: withAudio() }));
+    expect((await call('POST', 'worksheet-start', { homeworkId: HW, v: 3 })).statusCode).toBe(426);
+  });
+});

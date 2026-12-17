@@ -115,6 +115,26 @@ function attemptPayload(hw, attempt, v) {
 }
 
 /**
+ * Файлы теста до старта (Tests 58, общее правило 4): аудио всех вариантов, без ответов и без
+ * попытки — время не идёт. Вариант известен только после старта, поэтому отдаём файлы всех
+ * вариантов (обычно это один файл: копия варианта оставляет тот же ключ). Телефон качает их до
+ * «Начать»; на уроке время общее и уже идёт — подготовка его не останавливает.
+ */
+export async function worksheetPrepare(sql, me, body) {
+  const hw = await myIssue(sql, me, body?.homeworkId);
+  requireApp(hw, body?.v);
+  const files = new Map();
+  for (const v of hw.worksheet_snapshot?.variants || []) {
+    for (const ex of v.exercises || []) {
+      if (ex.audio?.key && !files.has(ex.audio.key)) {
+        files.set(ex.audio.key, { key: ex.audio.key, durationSec: ex.audio.durationSec });
+      }
+    }
+  }
+  return { files: [...files.values()] };
+}
+
+/**
  * Начать тест или вернуться в начатый (Tests 16). Новая попытка: вариант «поровну»
  * (pickVariant), своё зерно порядка A–D, deadline_at — attemptDeadline. Повторный вход —
  * та же попытка с сохранёнными ответами. Вариант для телефона — studentView, без ответов.
@@ -300,7 +320,8 @@ export async function worksheetRetake(sql, me, body) {
     UPDATE worksheet_attempts
     SET answers = '{}'::jsonb, option_seed = ${seed}, started_at = ${startedAt.toISOString()}::timestamptz,
       deadline_at = ${deadline ? deadline.toISOString() : null}::timestamptz, saved_at = NULL,
-      submitted_at = NULL, score = NULL, points = NULL, max_points = NULL, away_at = NULL
+      submitted_at = NULL, score = NULL, points = NULL, max_points = NULL, away_at = NULL,
+      plays = '{}'::jsonb
     WHERE id = ${attempt.id}::uuid AND submitted_at IS NOT NULL
     RETURNING id, user_id, variant_id, option_seed, answers, started_at, deadline_at,
       submitted_at, score, away_count, away_at

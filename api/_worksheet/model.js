@@ -79,7 +79,7 @@
 
 /*
  * Аудио задания (Tests 58, этап 13): у упражнения необязательное
- *   audio: { key: 'a/<uuid>.mp3|m4a', durationSec, plays: 1 | 2 | null, script?, showScript?,
+ *   audio: { key: 's/<uuid>.mp3|m4a', durationSec, plays: 1 | 2 | null, script?, showScript?,
  *            liveOnly? }
  *   plays — сколько раз можно слушать (null — без ограничений); script — текст аудио (ученик видит
  *   только в разборе и только при showScript); liveOnly — «На уроке включаю сам» (только выдача

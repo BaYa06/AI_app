@@ -11,6 +11,7 @@ import {
   worksheetResult,
   worksheetRetake,
   worksheetSave,
+  worksheetPrepare,
   worksheetStart,
   worksheetSubmit,
 } from './_handlers/worksheet/student.js';
@@ -39,6 +40,7 @@ import { platformFromRequest } from './_platform.js';
  * GET  /api/progress?action=my-homework       — задания ученика (plan/done/teacher_cabinet.md, Teacher 16);
  *                                               ?worksheets=1 — и тесты с пропусками (test_builder.md, Tests 15);
  *                                               ?worksheets=2 — и с банком слов / сборкой (Tests 31)
+ * POST /api/progress?action=worksheet-prepare { homeworkId, v? } — файлы теста (аудио) до старта, время не идёт (Tests 58)
  * POST /api/progress?action=worksheet-start   { homeworkId, v? } — начать тест / вернуться в начатый (Tests 16);
  *                                              v: 2 — приложение умеет банк и сборку, иначе такой тест — 426
  * POST /api/progress?action=worksheet-save    { homeworkId, answers } — сохранить ответы (Tests 17)
@@ -662,6 +664,10 @@ export default async function handler(req, res) {
       run: (me) => myHomework(sql, me, { worksheets: worksheetLevel(req.query.worksheets) }),
     },
     'session-complete': { method: 'POST', run: (me) => sessionComplete(sql, me, req.body || {}) },
+    'worksheet-prepare': {
+      method: 'POST',
+      run: (me) => worksheetPrepare(sql, me, req.body || {}),
+    },
     'worksheet-start': { method: 'POST', run: (me) => worksheetStart(sql, me, req.body || {}) },
     'worksheet-save': { method: 'POST', run: (me) => worksheetSave(sql, me, req.body || {}) },
     'worksheet-submit': { method: 'POST', run: (me) => worksheetSubmit(sql, me, req.body || {}) },
