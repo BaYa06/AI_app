@@ -1070,3 +1070,34 @@ describe('аудио «На уроке включаю сам» (Tests 63)', () =
     expect(liveAudioList(null)).toEqual([]);
   });
 });
+
+describe('прослушивания в карточке ученика (Tests 64)', () => {
+  it('audioListens: задания варианта ученика с аудио, liveOnly не считаем', async () => {
+    const { audioListens } = await import('../_handlers/worksheet/teacher.js');
+    const KEY = 's/0b6f2a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b.mp3';
+    const snap = {
+      variants: [
+        {
+          id: 'A',
+          exercises: [
+            { id: 'e1', title: 'Lesen', items: [] },
+            { id: 'e2', title: 'Hören', items: [], audio: { key: KEY, durationSec: 9, plays: 2 } },
+            {
+              id: 'e3',
+              title: 'Live',
+              items: [],
+              audio: { key: KEY, durationSec: 9, plays: 1, liveOnly: true },
+            },
+            { id: 'e4', title: '', items: [], audio: { key: KEY, durationSec: 9, plays: null } },
+          ],
+        },
+      ],
+    };
+    expect(audioListens(snap, 'A', { e2: 2, e4: 5 })).toEqual([
+      { exercise: 2, title: 'Hören', played: 2, plays: 2 },
+      { exercise: 4, title: '', played: 5, plays: null },
+    ]);
+    expect(audioListens(snap, 'A', null)[0].played).toBe(0);
+    expect(audioListens(snap, 'Z', {})).toEqual([]);
+  });
+});

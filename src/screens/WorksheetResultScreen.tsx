@@ -32,6 +32,7 @@ import {
   type WorksheetResult,
 } from '@/services/worksheet';
 import type { RootStackParamList } from '@/types/navigation';
+import { ReviewAudioScript } from './worksheet/ReviewAudioScript';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorksheetResult'>;
 
@@ -223,6 +224,7 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
             {exercises.map((ex, e) => (
               <View key={ex.id} style={st.exercise}>
                 {ex.title ? <Text variant="label">{ex.title}</Text> : null}
+                {ex.audioScript ? <ReviewAudioScript text={ex.audioScript} /> : null}
                 {ex.items.map((item) =>
                   isReviewOrder(item) ? (
                     <ReviewOrder key={item.id} item={item} />

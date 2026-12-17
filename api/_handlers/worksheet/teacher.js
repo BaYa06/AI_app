@@ -695,6 +695,23 @@ export async function worksheetResults(req, res, sql, userId) {
   });
 }
 
+/** Прослушивания аудио по заданиям варианта ученика (Tests 64); liveOnly включал учитель — нет */
+export function audioListens(snapshot, variantId, plays) {
+  const v = (snapshot?.variants || []).find((x) => x.id === variantId);
+  if (!v) return [];
+  const out = [];
+  (v.exercises || []).forEach((ex, i) => {
+    if (!ex.audio || ex.audio.liveOnly) return;
+    out.push({
+      exercise: i + 1,
+      title: ex.title || '',
+      played: Number(plays?.[ex.id]) || 0,
+      plays: ex.audio.plays ?? null,
+    });
+  });
+  return out;
+}
+
 /**
  * Аудио «На уроке включаю сам» (Tests 63): учитель включает на экране «Урок идёт». Один файл —
  * одна строка, даже если он в нескольких вариантах (копия варианта оставляет тот же ключ).
@@ -878,7 +895,7 @@ export async function worksheetAttempt(req, res, sql, userId) {
   await finalizeExpired(sql, hw);
   const rows = await sql`
     SELECT id, user_id, variant_id, answers, started_at, deadline_at, submitted_at, score,
-      away_count
+      away_count, plays
     FROM worksheet_attempts
     WHERE homework_id = ${homeworkId}::uuid AND user_id = ${studentId}::uuid
   `;
@@ -897,6 +914,8 @@ export async function worksheetAttempt(req, res, sql, userId) {
       points: review.points,
       maxPoints: review.maxPoints,
       awayCount: a.away_count ?? 0,
+      // Сколько раз слушал аудио заданий (Tests 64) — подсказка учителю, не балл
+      listens: audioListens(hw.worksheet_snapshot, a.variant_id, a.plays),
       gaps: review.gaps,
     },
   });

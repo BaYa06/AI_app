@@ -292,7 +292,17 @@ export type AttemptGap = {
   points: number;
 };
 
+/** Сколько раз ученик слушал аудио задания (Tests 64); plays — сколько было можно */
+export type AttemptListen = {
+  exercise: number;
+  title: string;
+  played: number;
+  plays: 1 | 2 | null;
+};
+
 export type Attempt = {
+  /** Старый сервер не присылает */
+  listens?: AttemptListen[];
   status: StudentStatus;
   variant: string;
   startedAt: string;

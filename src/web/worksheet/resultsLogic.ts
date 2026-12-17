@@ -165,3 +165,21 @@ export function splitSentence(text: string): { before: string; gap: string | nul
   if (!m) return { before: text, gap: null, after: '' };
   return { before: text.slice(0, m.index), gap: m[1], after: text.slice(m.index + m[0].length) };
 }
+
+/**
+ * Прослушивания аудио в карточке ученика (Tests 64): «Аудио: задание 2 — 2 из 2, задание 3 — 1 раз».
+ * Подсказка, не балл. null — в варианте аудио нет.
+ */
+export function listensText(
+  listens: { exercise: number; played: number; plays: 1 | 2 | null }[] | undefined
+): string | null {
+  if (!listens?.length) return null;
+  const parts = listens.map((l) => {
+    const n =
+      l.plays === null
+        ? `${l.played} ${pluralize(l.played, 'раз', 'раза', 'раз')}`
+        : `${l.played} из ${l.plays}`;
+    return listens.length > 1 ? `задание ${l.exercise} — ${n}` : n;
+  });
+  return `Слушал аудио: ${parts.join(', ')}`;
+}

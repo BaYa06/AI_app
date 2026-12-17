@@ -16,6 +16,7 @@ import {
   resultsSubtitle,
   scoreTone,
   verdictLabel,
+  listensText,
 } from '../resultsLogic';
 
 const at = (h: number, m: number) => new Date(2026, 11, 15, h, m).toISOString();
@@ -195,5 +196,19 @@ describe('сборка в итогах (Tests 33)', () => {
     expect(acceptMessage({ affected: 0, changes: [] } as never, order)).toMatch(
       /^Порядок «kann Ich/
     );
+  });
+});
+
+describe('listensText (Tests 64)', () => {
+  it('одно задание — коротко, несколько — с номерами, без аудио — null', () => {
+    expect(listensText([{ exercise: 2, played: 1, plays: 2 }])).toBe('Слушал аудио: 1 из 2');
+    expect(
+      listensText([
+        { exercise: 1, played: 2, plays: 2 },
+        { exercise: 3, played: 4, plays: null },
+      ])
+    ).toBe('Слушал аудио: задание 1 — 2 из 2, задание 3 — 4 раза');
+    expect(listensText([])).toBeNull();
+    expect(listensText(undefined)).toBeNull();
   });
 });

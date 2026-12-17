@@ -31,6 +31,7 @@ import { Banner, ErrorPage, LoadingPage } from '../ui/states';
 import { sortForResults, type ResultSort } from '../worksheet/liveLogic';
 import {
   acceptButtonText,
+  listensText,
   acceptErrorText,
   acceptMessage,
   acceptTitle,
@@ -479,6 +480,11 @@ function StudentDialog({
                 .filter(Boolean)
                 .join(' · ')}
             </Text>
+            {listensText(a.listens) ? (
+              <Text variant="bodySmall" color="secondary">
+                {listensText(a.listens)}
+              </Text>
+            ) : null}
             {a.gaps.map((g, i) => {
               const v = verdictLabel(g);
               return (
