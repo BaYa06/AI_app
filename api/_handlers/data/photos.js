@@ -173,6 +173,43 @@ export async function reportPhoto(sql, me, p, _user, env = process.env) {
   });
 }
 
+/**
+ * Жалоба на картинку вопроса в тесте (Tests 69, App Review 1.2) → обращение в поддержку.
+ * Только картинка выданного ученику теста: снимок задания, где он ученик, содержит этот ключ.
+ */
+export async function reportTestImage(sql, me, p, _user, env = process.env) {
+  const homeworkId = uuid(p?.homeworkId, 'homeworkId');
+  const key = p?.key;
+  if (!isPhotoKey(key)) throw new HttpError(400, 'Invalid key');
+  const rows = await sql`
+    SELECT h.title FROM homework h
+    JOIN course_members cm ON cm.course_id = h.course_id AND cm.user_id = ${me}::uuid
+    WHERE h.id = ${homeworkId}::uuid
+      AND jsonb_path_exists(h.worksheet_snapshot, ${IMAGE_KEYS_PATH}::jsonpath)
+      AND ${key} IN (
+        SELECT jsonb_path_query(h.worksheet_snapshot, ${IMAGE_KEYS_PATH}::jsonpath) #>> '{}'
+      )
+  `;
+  if (!rows.length) throw new HttpError(404, 'no_photo');
+  const base = (env.R2_PUBLIC_URL || '').replace(/\/+$/, '');
+  const message = [
+    `Жалоба на картинку в тесте «${String(rows[0].title).slice(0, 100)}»`,
+    base ? `Картинка: ${base}/${key}` : null,
+    `Ключ: ${key}`,
+    `Задание: ${homeworkId}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return submitFeedback(sql, me, {
+    kind: 'message',
+    category: 'problem',
+    message,
+    appVersion: p?.appVersion,
+    platform: p?.platform,
+    osVersion: p?.osVersion,
+  });
+}
+
 /** Админ: убрать фото у всех карточек и наборов библиотеки; файл потом удалит уборщик */
 export async function adminRemovePhoto(sql, me, p) {
   await assertAdmin(sql, me);

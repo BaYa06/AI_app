@@ -8,6 +8,7 @@ import {
   PHOTO_DAILY_LIMIT,
   PHOTO_MAX_BYTES,
   photoGc,
+  reportTestImage,
 } from '../_handlers/data/photos.js';
 import { isPhotoKey, parseListXml, presignPut, r2Config } from '../_r2.js';
 
@@ -332,5 +333,46 @@ describe('жалоба на фото и удаление админом (Photo 1
       cards: 2,
       library: 0,
     });
+  });
+});
+
+describe('reportTestImage (Tests 69)', () => {
+  const HW = '22222222-2222-4222-8222-222222222222';
+  const KEY = 'p/33333333-3333-4333-8333-333333333333.jpg';
+  function sqlWith(homework) {
+    const calls = [];
+    const sql = (strings, ...values) => {
+      const text = strings.join('?');
+      calls.push({ text, values });
+      if (/FROM homework h/.test(text)) return Promise.resolve(homework ? [homework] : []);
+      if (/COUNT/.test(text)) return Promise.resolve([{ n: 0 }]);
+      return Promise.resolve([{ id: 1 }]);
+    };
+    return { sql, calls };
+  }
+
+  it('плохой ключ — 400', async () => {
+    const { sql } = sqlWith({ title: 'T' });
+    await expect(
+      reportTestImage(sql, ME, { homeworkId: HW, key: 'a/x.jpg' })
+    ).rejects.toMatchObject({
+      status: 400,
+    });
+  });
+
+  it('картинки нет в задании ученика — 404', async () => {
+    const { sql } = sqlWith(null);
+    await expect(reportTestImage(sql, ME, { homeworkId: HW, key: KEY })).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it('жалоба уходит в поддержку с названием теста и ссылкой', async () => {
+    const { sql, calls } = sqlWith({ title: 'Present Simple' });
+    await reportTestImage(sql, ME, { homeworkId: HW, key: KEY }, null, ENV);
+    const insert = calls.find((c) => /INSERT/.test(c.text));
+    const text = JSON.stringify(insert?.values ?? []);
+    expect(text).toContain('Жалоба на картинку в тесте «Present Simple»');
+    expect(text).toContain(`https://pub-test.r2.dev/${KEY}`);
   });
 });

@@ -14,7 +14,13 @@
  */
 import { HttpError, UUID_RE } from '../../_access.js';
 import { myHomeworkSql } from '../homework/student.js';
-import { findVariant, listUnits, requiredLevel, studentView } from '../../_worksheet/model.js';
+import {
+  findVariant,
+  imageKeys,
+  listUnits,
+  requiredLevel,
+  studentView,
+} from '../../_worksheet/model.js';
 import {
   AWAY_GRACE_MS,
   attemptDeadline,
@@ -135,7 +141,8 @@ export async function worksheetPrepare(sql, me, body) {
   }
   // Адрес файлов R2: ключ + этот адрес = ссылка для скачивания (Tests 62)
   const baseUrl = (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null;
-  return { files: [...files.values()], baseUrl };
+  // Картинки вопросов всех вариантов (Tests 69) — тоже до таймера
+  return { files: [...files.values()], images: imageKeys(hw.worksheet_snapshot), baseUrl };
 }
 
 /**

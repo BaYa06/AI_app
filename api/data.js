@@ -96,6 +96,7 @@ const lazyAvatar =
 const ACTIONS = {
   photoUploadUrl: lazyPhotos('photoUploadUrl'),
   reportPhoto: lazyPhotos('reportPhoto'),
+  reportTestImage: lazyPhotos('reportTestImage'),
   adminRemovePhoto: lazyPhotos('adminRemovePhoto'),
   avatarUploadUrl: lazyAvatar('avatarUploadUrl'),
   setAvatar: lazyAvatar('setAvatar'),

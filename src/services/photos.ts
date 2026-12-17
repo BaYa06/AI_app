@@ -116,6 +116,22 @@ export async function reportCardPhoto(
   }
 }
 
+/**
+ * Пожаловаться на картинку вопроса в тесте (Tests 69, App Review 1.2) → обращение в поддержку.
+ * true — отправлено; 'limit' — дневной лимит обращений; null — ошибка.
+ */
+export async function reportTestImage(
+  homeworkId: string,
+  key: string
+): Promise<true | 'limit' | null> {
+  try {
+    const ok = await callDataApi<boolean>('reportTestImage', { homeworkId, key }, 'POST', true);
+    return ok === true ? true : null;
+  } catch (e) {
+    return (e as { status?: number } | null)?.status === 429 ? 'limit' : null;
+  }
+}
+
 interface UploadTicket {
   key: string;
   uploadUrl: string;

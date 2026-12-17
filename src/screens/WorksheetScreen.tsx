@@ -83,6 +83,7 @@ import {
   listViewOrders,
   mergeAnswers,
   mergePlays,
+  testFileKeys,
   nextEmptyGap,
   orderAnswer,
   orderFieldLabel,
@@ -109,6 +110,7 @@ import { ExerciseSteps } from './worksheet/ExerciseSteps';
 import { ChoiceSentence } from './worksheet/ChoiceSentence';
 import { TfStatement } from './worksheet/TfStatement';
 import { WorksheetAudioCard } from './worksheet/WorksheetAudioCard';
+import { QuestionImage } from './worksheet/QuestionImage';
 import { downloadAudioFiles } from '@/services/worksheetAudio';
 import { useWorksheetPresence } from './worksheet/useWorksheetPresence';
 
@@ -189,16 +191,17 @@ export function WorksheetScreen({ navigation, route }: Props) {
       setPhase('error');
       return;
     }
-    if (prep.ok && prep.files.files.length) {
+    const fileCount = prep.ok ? testFileKeys(prep.files).length : 0;
+    if (prep.ok && fileCount) {
       setPhase('preparing');
-      setAudioProgress({ done: 0, total: prep.files.files.length });
+      setAudioProgress({ done: 0, total: fileCount });
       try {
         const map = await downloadAudioFiles(prep.files, (done, total) =>
           setAudioProgress({ done, total })
         );
         setAudioSrc(map);
       } catch (e) {
-        log.warn('Worksheet', 'audio download failed', e);
+        log.warn('Worksheet', 'test files download failed', e);
         setPhase('audioError');
         return;
       }
@@ -746,7 +749,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
         {phase === 'preparing' ? (
           <View style={st.center} accessibilityLiveRegion="polite">
             <Text variant="h3" align="center">
-              Загружаем аудио…
+              Загружаем материалы теста…
             </Text>
             <Text color="secondary" align="center">
               {audioProgress && audioProgress.total > 1
@@ -756,7 +759,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
           </View>
         ) : (
           <ErrorState
-            title="Не получилось загрузить аудио"
+            title="Не получилось загрузить материалы теста"
             description="Проверь интернет и попробуй ещё раз. Время теста ещё не идёт."
             onRetry={() => {
               setPhase('loading');
@@ -891,65 +894,76 @@ export function WorksheetScreen({ navigation, route }: Props) {
                 onStart={() => startAudio(ex.id, ex.audio?.plays ?? null)}
               />
             ) : null}
-            {ex.items.map((item, i, all) => (
-              <View
-                key={item.id}
-                style={st.item}
-                onLayout={(ev) =>
-                  itemY.current.set(item.id, {
-                    y: ev.nativeEvent.layout.y,
-                    h: ev.nativeEvent.layout.height,
-                  })
-                }
-              >
-                <Text variant="bodyLarge" color="secondary" style={st.itemNum}>
-                  {/* Строка без пропуска (Tests 49) — без номера */}
-                  {lineNumbers(all)[i] === null ? '' : `${lineNumbers(all)[i]}.`}
-                </Text>
-                <View style={st.flex}>
-                  {ex.mode === 'tf' && !isViewOrder(item) && !item.context ? (
-                    <TfStatement
-                      item={item}
-                      number={numbers[tfGapOf(item)?.gap ?? ''] ?? i + 1}
-                      answers={answers}
-                      onPick={onPickTf}
-                    />
-                  ) : isViewOrder(item) ? (
-                    <OrderField
-                      number={numbers[item.id]}
-                      prompt={item.prompt}
-                      value={answers[item.id]}
-                      slots={item.slots}
-                      onPress={() => openOrder(item.id)}
-                    />
-                  ) : (
-                    <WorksheetSentence
-                      item={item}
-                      numbers={numbers}
-                      answers={answers}
-                      focused={focused}
-                      onChange={onChange}
-                      onFocus={onFocusInput}
-                      onBlur={onBlur}
-                      onSubmit={goNext}
-                      onSelection={onSelection}
-                      onChoose={onChoose}
-                      registerInput={registerInput}
-                      bank={ex.mode === 'bank'}
-                      activeBank={activeBank}
-                      onBankPress={onBankPress}
-                      phrase={isPhraseBank(ex)}
-                      match={ex.layout === 'match'}
-                    />
-                  )}
-                  {!isViewOrder(item) && item.translation ? (
-                    <Text variant="bodySmall" color="secondary" style={st.translation}>
-                      {item.translation}
-                    </Text>
-                  ) : null}
+            <View style={ex.imageLayout === 'tiles' ? st.tiles : st.list}>
+              {ex.items.map((item, i, all) => (
+                <View
+                  key={item.id}
+                  style={[st.item, ex.imageLayout === 'tiles' && st.tileItem]}
+                  onLayout={(ev) =>
+                    itemY.current.set(item.id, {
+                      y: ev.nativeEvent.layout.y,
+                      h: ev.nativeEvent.layout.height,
+                    })
+                  }
+                >
+                  <Text variant="bodyLarge" color="secondary" style={st.itemNum}>
+                    {/* Строка без пропуска (Tests 49) — без номера */}
+                    {lineNumbers(all)[i] === null ? '' : `${lineNumbers(all)[i]}.`}
+                  </Text>
+                  <View style={[st.flex, st.itemBody]}>
+                    {!isViewOrder(item) && item.image ? (
+                      <QuestionImage
+                        image={item.image}
+                        number={lineNumbers(all)[i]}
+                        src={audioSrc[item.image.key]}
+                        tile={ex.imageLayout === 'tiles'}
+                        homeworkId={homeworkId}
+                      />
+                    ) : null}
+                    {ex.mode === 'tf' && !isViewOrder(item) && !item.context ? (
+                      <TfStatement
+                        item={item}
+                        number={numbers[tfGapOf(item)?.gap ?? ''] ?? i + 1}
+                        answers={answers}
+                        onPick={onPickTf}
+                      />
+                    ) : isViewOrder(item) ? (
+                      <OrderField
+                        number={numbers[item.id]}
+                        prompt={item.prompt}
+                        value={answers[item.id]}
+                        slots={item.slots}
+                        onPress={() => openOrder(item.id)}
+                      />
+                    ) : (
+                      <WorksheetSentence
+                        item={item}
+                        numbers={numbers}
+                        answers={answers}
+                        focused={focused}
+                        onChange={onChange}
+                        onFocus={onFocusInput}
+                        onBlur={onBlur}
+                        onSubmit={goNext}
+                        onSelection={onSelection}
+                        onChoose={onChoose}
+                        registerInput={registerInput}
+                        bank={ex.mode === 'bank'}
+                        activeBank={activeBank}
+                        onBankPress={onBankPress}
+                        phrase={isPhraseBank(ex)}
+                        match={ex.layout === 'match'}
+                      />
+                    )}
+                    {!isViewOrder(item) && item.translation ? (
+                      <Text variant="bodySmall" color="secondary" style={st.translation}>
+                        {item.translation}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
-              </View>
-            ))}
+              ))}
+            </View>
           </View>
         ))}
       </ScrollView>
@@ -1052,6 +1066,17 @@ export function WorksheetScreen({ navigation, route }: Props) {
         title={choosing ? `Пропуск ${numbers[choosing.gap]}` : ''}
       >
         <View style={st.options}>
+          {choosing && choiceItem && !isViewOrder(choiceItem) && choiceItem.image ? (
+            <View style={st.sheetImage}>
+              <QuestionImage
+                image={choiceItem.image}
+                number={numbers[choosing.gap] ?? null}
+                src={audioSrc[choiceItem.image.key]}
+                tile
+                homeworkId={homeworkId}
+              />
+            </View>
+          ) : null}
           {choosing && choiceItem && !isViewOrder(choiceItem) ? (
             <ChoiceSentence item={choiceItem} answers={answers} gapId={choosing.gap} />
           ) : null}
@@ -1182,6 +1207,11 @@ const st = StyleSheet.create({
   content: { padding: spacing.m, gap: spacing.xl },
   exercise: { gap: spacing.m },
   item: { flexDirection: 'row', gap: spacing.xs },
+  itemBody: { gap: spacing.s },
+  list: { gap: spacing.m },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
+  tileItem: { width: '48%' },
+  sheetImage: { width: 120, alignSelf: 'center' },
   itemNum: { lineHeight: 32, minWidth: 24 },
   translation: { fontStyle: 'italic', marginTop: spacing.xxs },
   keys: {

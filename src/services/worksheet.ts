@@ -680,9 +680,11 @@ export const pointsText = (points: number, max: number) =>
 
 export type ViewAudio = NonNullable<ViewExercise['audio']>;
 
-/** Ответ worksheet-prepare: файлы всех вариантов и адрес R2 */
+/** Ответ worksheet-prepare: аудио и картинки всех вариантов (Tests 69) и адрес R2 */
 export interface WorksheetAudioFiles {
   files: { key: string; durationSec: number }[];
+  /** Ключи картинок вопросов; старый сервер не присылает */
+  images?: string[];
   baseUrl: string | null;
 }
 
@@ -737,7 +739,19 @@ export function mergePlays(
   return out;
 }
 
-/** Имя файла в папке приложения: «s/<uuid>.mp3» → «<uuid>.mp3» */
+/** Имя файла в папке приложения: «s/<uuid>.mp3» → «<uuid>.mp3», «p/<uuid>.jpg» → «<uuid>.jpg» */
 export function audioFileName(key: string): string {
-  return key.replace(/^s\//, '');
+  return key.replace(/^[sp]\//, '');
+}
+
+/** Все файлы теста для скачивания до таймера: аудио и картинки (Tests 69) */
+export function testFileKeys(f: WorksheetAudioFiles): string[] {
+  return [...f.files.map((x) => x.key), ...(f.images ?? [])];
+}
+
+/** Подпись картинки для VoiceOver: описание учителя или «Картинка к вопросу N» */
+export function imageA11yLabel(image: { alt?: string }, number: number | null): string {
+  const alt = image.alt?.trim();
+  if (alt) return `Картинка: ${alt}`;
+  return number ? `Картинка к вопросу ${number}` : 'Картинка';
 }

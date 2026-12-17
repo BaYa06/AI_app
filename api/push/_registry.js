@@ -72,10 +72,10 @@ export const WORKSHEET_V2_MIN_APP_VERSION = '2.6.7';
  */
 export const WORKSHEET_V4_MIN_APP_VERSION = '2.8.0';
 /**
- * Первая версия с картинками в вопросах (Tests 66, шлёт worksheets=5). Пока картинок в приложении
- * нет — заведомо недостижимая версия: пуш о тесте с картинками не уходит никому. Номер — в Tests 69.
+ * Первая версия с картинками в вопросах (Tests 69, шлёт worksheets=5): следующая после 2.8.0.
+ * Поднять, если картинки выйдут в другой версии.
  */
-export const WORKSHEET_V5_MIN_APP_VERSION = '99.0.0';
+export const WORKSHEET_V5_MIN_APP_VERSION = '2.8.1';
 /** Минимальная версия теста по данным пуша: картинки, аудио, банк или сборка — всё новее */
 const worksheetMinVersion = (data) =>
   data?.image

@@ -6,7 +6,7 @@
  */
 import { Platform } from 'react-native';
 import { log } from '@/utils/logger';
-import { audioFileName, type WorksheetAudioFiles } from './worksheet';
+import { audioFileName, testFileKeys, type WorksheetAudioFiles } from './worksheet';
 import '@/utils/sound'; // категория Playback для react-native-sound
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -23,27 +23,30 @@ if (Platform.OS !== 'web') {
   }
 }
 
-const dir = () => `${RNFS.CachesDirectoryPath}/worksheet-audio`;
+const dir = () => `${RNFS.CachesDirectoryPath}/worksheet-files`;
 
 /**
  * Скачивает файлы, которых ещё нет (повторный вход не качает заново). → ключ → путь или адрес.
  * Ошибка — бросает: экран покажет «Повторить».
  */
 export async function downloadAudioFiles(
-  { files, baseUrl }: WorksheetAudioFiles,
+  prepared: WorksheetAudioFiles,
   onProgress?: (done: number, total: number) => void
 ): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  if (!files.length) return out;
+  const keys = testFileKeys(prepared);
+  const { baseUrl } = prepared;
+  if (!keys.length) return out;
   if (!baseUrl) throw new Error('no audio base url');
   if (!RNFS) {
-    // Веб: <audio> сам качает по адресу
-    for (const f of files) out[f.key] = `${baseUrl}/${f.key}`;
+    // Веб: <audio> и <img> сами качают по адресу
+    for (const key of keys) out[key] = `${baseUrl}/${key}`;
     return out;
   }
   await RNFS.mkdir(dir()).catch(() => undefined);
   let done = 0;
-  for (const f of files) {
+  for (const key of keys) {
+    const f = { key };
     const path = `${dir()}/${audioFileName(f.key)}`;
     const ok = await RNFS.stat(path)
       .then((s: { size: number }) => Number(s.size) > 0)
@@ -59,9 +62,15 @@ export async function downloadAudioFiles(
     }
     out[f.key] = path;
     done += 1;
-    onProgress?.(done, files.length);
+    onProgress?.(done, keys.length);
   }
   return out;
+}
+
+/** Адрес для <Image>: скачанный файл (file://) или адрес в вебе */
+export function localImageUri(src: string | undefined): string | undefined {
+  if (!src) return undefined;
+  return /^(https?|file):/.test(src) ? src : `file://${src}`;
 }
 
 /** Один плеер на файл: play / pause, время; перемотки нет */
