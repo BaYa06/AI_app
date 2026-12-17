@@ -17,6 +17,7 @@ import { Chip, Switch } from '@/components/ui/Controls';
 import { InlineInput, SentenceArea } from './inputs';
 import { SentenceText } from './SentenceText';
 import { BankEditor, OrderEditor, OrderRow } from './OrderBlocks';
+import { TfEditor, TfRow } from './TfBlocks';
 import {
   EXERCISE_TYPES,
   exerciseType,
@@ -60,6 +61,9 @@ export function ExerciseBlock({
   onEdit,
   onCommit,
   onSaveOrder,
+  onSaveTf,
+  onPickTf,
+  onSetNotGiven,
   onChange,
   onSetType,
   onSetBank,
@@ -85,6 +89,12 @@ export function ExerciseBlock({
   onCommit: (itemId: string | 'new', text: string) => MarkupError[];
   /** Сохранить предложение-сборку из формы (новое — в конец) */
   onSaveOrder: (itemId: string | 'new', item: OrderItem) => void;
+  /** «Верно / неверно» (Tests 43): сохранить текст утверждения (новое — в конец) */
+  onSaveTf: (itemId: string | 'new', text: string, correct: number) => void;
+  /** Сменить верный ответ утверждения */
+  onPickTf: (itemId: string, correct: number) => void;
+  /** Вариант «нет в тексте»; ошибка — почему нельзя выключить */
+  onSetNotGiven: (on: boolean) => string | null;
   onChange: (patch: ExercisePatch) => void;
   onSetType: (type: ExerciseType) => void;
   onSetBank: (words: string[]) => void;
@@ -98,6 +108,8 @@ export function ExerciseBlock({
   const kind = exercise.defaultKind ?? 'write';
   const type = exerciseType(exercise);
   const order = type === 'order';
+  const tf = type === 'tf';
+  const [tfNote, setTfNote] = useState<string | null>(null);
   const adding = editing?.exId === exercise.id && editing.itemId === 'new';
   const [typeNote, setTypeNote] = useState<string | null>(null);
   const pickType = (t: ExerciseType) => {
@@ -188,6 +200,25 @@ export function ExerciseBlock({
           />
         </View>
       ) : null}
+      {tf ? (
+        <View style={styles.switches}>
+          <SwitchRow
+            label="Вариант «нет в тексте»"
+            caption={`Третья кнопка — «${lang === 'de' ? 'Steht nicht im Text' : 'Not given'}»`}
+            value={!!exercise.notGiven}
+            onChange={(v) => setTfNote(onSetNotGiven(v))}
+          />
+          {tfNote ? (
+            <Text
+              variant="bodySmall"
+              style={{ color: colors.warningText }}
+              accessibilityRole="alert"
+            >
+              {tfNote}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {(adding ? [] : exErrors).map((m) => (
         <Text key={m} variant="bodySmall" style={{ color: colors.errorText }}>
           {shortMessage(m)}
@@ -198,6 +229,34 @@ export function ExerciseBlock({
         {exercise.items.map((item, i) => {
           const isEditing = editing?.exId === exercise.id && editing.itemId === item.id;
           const problems = errorPlaces.get(placeKey(variantId, index + 1, i + 1)) ?? [];
+          if (tf && !isOrderItem(item)) {
+            return isEditing ? (
+              <TfEditor
+                key={item.id}
+                item={item}
+                number={i + 1}
+                lang={lang}
+                notGiven={!!exercise.notGiven}
+                onSave={(text, correct) => onSaveTf(item.id, text, correct)}
+                onCancel={() => onEdit(null)}
+              />
+            ) : (
+              <TfRow
+                key={item.id}
+                item={item}
+                number={i + 1}
+                first={i === 0}
+                last={i === exercise.items.length - 1}
+                lang={lang}
+                notGiven={!!exercise.notGiven}
+                problems={problems}
+                onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
+                onPick={(c) => onPickTf(item.id, c)}
+                onMove={(d) => onMoveItem(item.id, d)}
+                onRemove={() => onRemoveItem(item.id)}
+              />
+            );
+          }
           if (isOrderItem(item)) {
             return isEditing ? (
               <OrderEditor
@@ -253,7 +312,16 @@ export function ExerciseBlock({
         })}
       </View>
 
-      {adding && order ? (
+      {adding && tf ? (
+        <TfEditor
+          item={null}
+          number={exercise.items.length + 1}
+          lang={lang}
+          notGiven={!!exercise.notGiven}
+          onSave={(text, correct) => onSaveTf('new', text, correct)}
+          onCancel={() => onEdit(null)}
+        />
+      ) : adding && order ? (
         <OrderEditor
           item={null}
           id={newOrderId}
@@ -277,7 +345,7 @@ export function ExerciseBlock({
             variant="quiet"
             size="s"
             icon={Plus}
-            title="Предложение"
+            title={tf ? 'Утверждение' : 'Предложение'}
             onPress={() => onEdit({ exId: exercise.id, itemId: 'new' })}
           />
         </View>

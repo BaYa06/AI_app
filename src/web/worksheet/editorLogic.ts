@@ -6,11 +6,13 @@
  */
 import {
   copyVariant,
+  findVariant,
   isGap,
   isOrderItem,
   LIMITS,
   makeIdFactory,
   parseMarkup,
+  tfOptions,
   validate,
   type AnyItem,
   type ChoiceGap,
@@ -485,17 +487,22 @@ export function distractorErrorText(serverError: string | undefined, status: num
 
 // ---------- тип упражнения (Tests 32) ----------
 
-/** Четыре типа упражнения в редакторе: пишет сам, банк слов, выбирает, собрать предложение */
-export type ExerciseType = 'write' | 'bank' | 'choice' | 'order';
+/**
+ * Типы упражнения в редакторе: пишет сам, банк слов, выбирает, собрать предложение,
+ * верно / неверно (Tests 43)
+ */
+export type ExerciseType = 'write' | 'bank' | 'choice' | 'order' | 'tf';
 
 export const EXERCISE_TYPES: { type: ExerciseType; label: string }[] = [
   { type: 'write', label: 'Пишет сам' },
   { type: 'bank', label: 'Банк слов' },
   { type: 'choice', label: 'Выбирает' },
   { type: 'order', label: 'Собрать предложение' },
+  { type: 'tf', label: 'Верно / неверно' },
 ];
 
 export function exerciseType(ex: Exercise): ExerciseType {
+  if (ex.mode === 'tf') return 'tf';
   if (ex.mode === 'order') return 'order';
   if (ex.mode === 'bank') return 'bank';
   return ex.defaultKind === 'choice' ? 'choice' : 'write';
@@ -513,6 +520,11 @@ export function typeBlocked(ex: Exercise, to: ExerciseType): string | null {
       ? 'Сначала удали предложения для сборки — пропуски в них не превращаются.'
       : 'Сначала удали предложения с пропусками — или добавь «Собрать предложение» отдельным упражнением.';
   }
+  if (from === 'tf' || to === 'tf') {
+    return from === 'tf'
+      ? 'Сначала удали утверждения — в пропуски они не превращаются.'
+      : 'Сначала удали предложения — или добавь «Верно / неверно» отдельным упражнением.';
+  }
   return null;
 }
 
@@ -529,7 +541,10 @@ export function setExerciseType(
 ): Content {
   return mapExercise(content, variantId, exId, (ex) => {
     if (typeBlocked(ex, to)) return ex;
-    const { mode: _m, bank, hideTranslation: _h, strict: _s, ...rest } = ex;
+    const { mode: _m, bank, hideTranslation: _h, strict: _s, notGiven: _n, ...rest } = ex;
+    if (to === 'tf') {
+      return { ...rest, defaultKind: 'choice', mode: 'tf' };
+    }
     if (to === 'order') {
       return { ...rest, defaultKind: 'write', mode: 'order' };
     }
@@ -538,6 +553,112 @@ export function setExerciseType(
     }
     return { ...rest, defaultKind: to };
   });
+}
+
+// ---------- «Верно / неверно» (Tests 43) ----------
+
+/** Текст утверждения (без пропуска-ответа) */
+export function tfText(item: Item): string {
+  return item.parts
+    .filter((p): p is string => typeof p === 'string')
+    .join('')
+    .trim();
+}
+
+/** Ответ утверждения — его единственный выбор */
+export function tfGap(item: Item): ChoiceGap | undefined {
+  return item.parts.find((p): p is ChoiceGap => isGap(p) && p.kind === 'choice');
+}
+
+/** Новое утверждение: текст и выбор с подписями языка теста, порядок не перемешивается */
+export function newTfItem(
+  content: Content,
+  text: string,
+  correct: number,
+  lang: Lang,
+  notGiven?: boolean
+): Item {
+  const ids = makeIdFactory(content);
+  const id = ids.next('i');
+  return {
+    id,
+    parts: [
+      `${text.trim()} `,
+      {
+        gap: ids.next('g'),
+        kind: 'choice',
+        options: tfOptions(lang, notGiven),
+        correct,
+        shuffle: false,
+      },
+    ],
+  };
+}
+
+/** Поменять текст или верный ответ утверждения; id ответа не меняется (итоги и «засчитать») */
+export function updateTfItem(
+  content: Content,
+  variantId: string,
+  exId: string,
+  itemId: string,
+  patch: { text?: string; correct?: number }
+): Content {
+  return mapExercise(content, variantId, exId, (ex) => ({
+    ...ex,
+    items: ex.items.map((it) => {
+      if (it.id !== itemId || isOrderItem(it)) return it;
+      const gap = tfGap(it);
+      if (!gap) return it;
+      const text = patch.text !== undefined ? patch.text.trim() : tfText(it);
+      return {
+        ...it,
+        parts: [`${text} `, { ...gap, correct: patch.correct ?? gap.correct }],
+      };
+    }),
+  }));
+}
+
+/**
+ * Третий вариант «нет в тексте» у всего упражнения: меняет подписи у всех утверждений. Выключить
+ * нельзя, пока у какого-то утверждения верный — третий: { error } с номерами.
+ */
+export function setTfNotGiven(
+  content: Content,
+  variantId: string,
+  exId: string,
+  on: boolean
+): { content: Content } | { error: string } {
+  const ex = findVariant(content, variantId)?.exercises.find((e) => e.id === exId);
+  if (!ex) return { content };
+  if (!on) {
+    const busy = ex.items
+      .map((it, i) => (!isOrderItem(it) && tfGap(it)?.correct === 2 ? i + 1 : 0))
+      .filter(Boolean);
+    if (busy.length) {
+      return {
+        error: `Сначала поменяй ответ «нет в тексте» у утверждений: ${busy.join(', ')}.`,
+      };
+    }
+  }
+  const options = tfOptions(content.lang, on);
+  return {
+    content: mapExercise(content, variantId, exId, (e) => {
+      const { notGiven: _n, ...rest } = e;
+      return {
+        ...rest,
+        ...(on ? { notGiven: true } : {}),
+        items: e.items.map((it) => {
+          if (isOrderItem(it)) return it;
+          return {
+            ...it,
+            parts: it.parts.map((p) =>
+              isGap(p) && p.kind === 'choice' ? { ...p, options: [...options] } : p
+            ),
+          };
+        }),
+      };
+    }),
+  };
 }
 
 /** Лишние слова банка: по одному, без пустых и повторов, не больше LIMITS.bankDistractors */

@@ -105,6 +105,8 @@ export function StudentPhone({
                     {item.parts.map((p, pi) => {
                       if (typeof p === 'string') return <Text key={pi}>{p}</Text>;
                       number += 1;
+                      // «Верно / неверно» (Tests 43): поля в тексте нет, только кнопки под ним
+                      if (ex.mode === 'tf') return null;
                       const gap = gaps.get(p.gap);
                       const result = checked && gap ? checkGap(gap, answers[p.gap], lang) : null;
                       const typed = answers[p.gap];
@@ -130,6 +132,7 @@ export function StudentPhone({
                   {choices.map((c) => (
                     <ChoiceOptions
                       key={c.gap}
+                      tf={ex.mode === 'tf'}
                       options={c.options}
                       picked={
                         typeof answers[c.gap] === 'number' ? (answers[c.gap] as number) : undefined
@@ -357,7 +360,10 @@ function ChoiceOptions({
   picked,
   disabled,
   onPick,
+  tf = false,
 }: {
+  /** «Верно / неверно»: кнопки на всю ширину, без букв A–D */
+  tf?: boolean;
   options: { i: number; text: string }[];
   picked: string | number | undefined;
   disabled: boolean;
@@ -373,20 +379,23 @@ function ChoiceOptions({
             key={o.i}
             role="radio"
             accessibilityState={{ selected: on, disabled }}
-            accessibilityLabel={`${LETTERS[n]}: ${o.text}`}
+            accessibilityLabel={tf ? o.text : `${LETTERS[n]}: ${o.text}`}
             disabled={disabled}
             onPress={() => onPick(o.i)}
             style={[
               styles.option,
+              tf && { flex: 1, justifyContent: 'center' },
               {
                 borderColor: on ? colors.primary : colors.border,
                 backgroundColor: on ? alpha(colors.primary, 10) : colors.surface,
               },
             ]}
           >
-            <Text variant="caption" color="secondary">
-              {LETTERS[n]}
-            </Text>
+            {tf ? null : (
+              <Text variant="caption" color="secondary">
+                {LETTERS[n]}
+              </Text>
+            )}
             <Text variant="bodySmall">{o.text}</Text>
           </Pressable>
         );

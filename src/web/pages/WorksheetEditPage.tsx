@@ -36,6 +36,7 @@ import {
   insertItems,
   linesToItems,
   locateGap,
+  newTfItem,
   moveExercise,
   moveItem,
   removeExercise,
@@ -45,9 +46,11 @@ import {
   replaceItem,
   setBankDistractors,
   setExerciseType,
+  setTfNotGiven,
   updateExercise,
   updateGap,
   updateItemHint,
+  updateTfItem,
 } from '../worksheet/editorLogic';
 import {
   LIMITS,
@@ -376,6 +379,25 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
                     : replaceItem(c, variant.id, ex.id, itemId, [item])
                 );
                 setEditing(null);
+              }}
+              onSaveTf={(itemId, text, correct) => {
+                setContent((c) =>
+                  itemId === 'new'
+                    ? insertItems(c, variant.id, ex.id, [
+                        newTfItem(c, text, correct, c.lang, ex.notGiven),
+                      ])
+                    : updateTfItem(c, variant.id, ex.id, itemId, { text, correct })
+                );
+                setEditing(null);
+              }}
+              onPickTf={(itemId, correct) =>
+                setContent((c) => updateTfItem(c, variant.id, ex.id, itemId, { correct }))
+              }
+              onSetNotGiven={(on) => {
+                const res = setTfNotGiven(content, variant.id, ex.id, on);
+                if ('error' in res) return res.error;
+                setContent(() => res.content);
+                return null;
               }}
               onChange={(patch) => setContent((c) => updateExercise(c, variant.id, ex.id, patch))}
               onSetType={(t) => setContent((c) => setExerciseType(c, variant.id, ex.id, t))}
