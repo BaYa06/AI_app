@@ -603,6 +603,86 @@ describe('аудио: подготовка до старта (Tests 58)', () => 
     expect(mockQueries.some((q) => /INSERT INTO worksheet_attempts/.test(q.text))).toBe(false);
   });
 
+  const attemptRow = (extra = {}) => ({
+    id: 'a1',
+    user_id: ME,
+    variant_id: 'A',
+    option_seed: 5,
+    answers: {},
+    started_at: iso(Date.now()),
+    deadline_at: iso(Date.now() + min(10)),
+    submitted_at: null,
+    away_count: 0,
+    plays: {},
+    ...extra,
+  });
+  const exA = () => withAudio().variants[0].exercises[0].id;
+
+  it('worksheet-play: +1 с лимитом из задания, ответ — сколько осталось', async () => {
+    mine(issue({ worksheet_snapshot: withAudio() }));
+    mockRules.push([/^SELECT id, user_id, variant_id, option_seed/, () => [attemptRow()]]);
+    mockRules.push([/^UPDATE worksheet_attempts SET plays/, () => [{ n: 1 }]]);
+    const res = await call('POST', 'worksheet-play', { homeworkId: HW, exerciseId: exA(), v: 4 });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ played: 1, left: 1 });
+    const upd = mockQueries.find((q) => /^UPDATE worksheet_attempts SET plays/.test(q.text));
+    expect(upd.values).toContain(2);
+    expect(upd.values).toContain(exA());
+  });
+
+  it('worksheet-play: лимит исчерпан → 409 no_plays; чужое задание → 404; liveOnly → 403', async () => {
+    mine(issue({ worksheet_snapshot: withAudio() }));
+    mockRules.push([/^SELECT id, user_id, variant_id, option_seed/, () => [attemptRow()]]);
+    mockRules.push([/^UPDATE worksheet_attempts SET plays/, () => []]);
+    let res = await call('POST', 'worksheet-play', { homeworkId: HW, exerciseId: exA(), v: 4 });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe('no_plays');
+
+    res = await call('POST', 'worksheet-play', { homeworkId: HW, exerciseId: 'nope', v: 4 });
+    expect(res.statusCode).toBe(404);
+
+    const live = withAudio();
+    live.variants[0].exercises[0].audio.liveOnly = true;
+    mockRules.unshift([
+      /^SELECT h\.id, h\.title, h\.due_at/,
+      () => [issue({ worksheet_snapshot: live })],
+    ]);
+    res = await call('POST', 'worksheet-play', { homeworkId: HW, exerciseId: exA(), v: 4 });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('worksheet-play: без ограничения — left null; сданный тест → 409', async () => {
+    const snap = withAudio();
+    snap.variants[0].exercises[0].audio.plays = null;
+    mine(issue({ worksheet_snapshot: snap }));
+    mockRules.push([/^SELECT id, user_id, variant_id, option_seed/, () => [attemptRow()]]);
+    mockRules.push([/^UPDATE worksheet_attempts SET plays/, () => [{ n: 7 }]]);
+    const res = await call('POST', 'worksheet-play', { homeworkId: HW, exerciseId: exA(), v: 4 });
+    expect(res.body).toEqual({ played: 7, left: null });
+
+    mockRules = [];
+    mine(issue({ worksheet_snapshot: snap }));
+    mockRules.push([
+      /^SELECT id, user_id, variant_id, option_seed/,
+      () => [attemptRow({ submitted_at: iso(Date.now()) })],
+    ]);
+    const done = await call('POST', 'worksheet-play', { homeworkId: HW, exerciseId: exA(), v: 4 });
+    expect(done.statusCode).toBe(409);
+    expect(done.body.error).toBe('submitted');
+  });
+
+  it('попытка отдаёт счётчик plays', async () => {
+    mine(issue({ worksheet_snapshot: withAudio() }));
+    mockRules.push([
+      /^SELECT id, user_id, variant_id, option_seed/,
+      () => [attemptRow({ plays: { [exA()]: 1 } })],
+    ]);
+    const res = await call('POST', 'worksheet-start', { homeworkId: HW, v: 4 });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.attempt.plays).toEqual({ [exA()]: 1 });
+    expect(res.body.test.view.exercises[0].audio).toMatchObject({ key: KEY, plays: 2 });
+  });
+
   it('приложение без аудио (v < 4) — 426 на prepare и start', async () => {
     mine(issue({ worksheet_snapshot: withAudio() }));
     expect((await call('POST', 'worksheet-prepare', { homeworkId: HW, v: 3 })).statusCode).toBe(

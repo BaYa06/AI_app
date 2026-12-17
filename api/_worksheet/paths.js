@@ -16,3 +16,6 @@ export const GAPS_PATH = '$.variants[0].exercises[*].items[*].parts[*] ? (exists
 
 /** Предложений-сборок в варианте A — тоже по вопросу на каждое (Tests 31) */
 export const ORDER_PATH = '$.variants[0].exercises[*].items[*] ? (@.kind == "order")';
+
+/** Ключи аудио всех вариантов — уборщик файлов s/ (Tests 59) */
+export const AUDIO_KEYS_PATH = '$.variants[*].exercises[*].audio.key';

@@ -231,6 +231,14 @@ export default async function handler(req, res) {
         log.error('data', 'avatar-gc failed', e);
         data.avatars = { error: true };
       }
+      // Аудио тестов (plan/new/test_builder.md, Tests 59) — папка s/
+      try {
+        const { audioGc } = await import('./_handlers/worksheet/audio.js');
+        data.audio = await audioGc(sql);
+      } catch (e) {
+        log.error('data', 'audio-gc failed', e);
+        data.audio = { error: true };
+      }
       log.info('data', `photo-gc ${JSON.stringify(data)}`);
       return res.status(200).json({ data });
     } catch (error) {

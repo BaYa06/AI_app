@@ -60,7 +60,7 @@ function requireApp(hw, v) {
 async function myAttempt(sql, me, homeworkId) {
   const rows = await sql`
     SELECT id, user_id, variant_id, option_seed, answers, started_at, deadline_at, submitted_at,
-      score, away_count, away_at
+      score, away_count, away_at, plays
     FROM worksheet_attempts
     WHERE homework_id = ${homeworkId}::uuid AND user_id = ${me}::uuid
   `;
@@ -92,6 +92,8 @@ function attemptPayload(hw, attempt, v) {
       submittedAt: attempt.submitted_at ?? null,
       answers: attempt.answers || {},
       awayCount: attempt.away_count ?? 0,
+      // Сколько раз включали аудио задания: { exerciseId: n } (Tests 59)
+      plays: attempt.plays || {},
       exitEnded: endedByExit(hw, attempt),
     },
     test: {
@@ -132,6 +134,47 @@ export async function worksheetPrepare(sql, me, body) {
     }
   }
   return { files: [...files.values()] };
+}
+
+/**
+ * Прослушивание аудио задания (Tests 59): play с начала → +1. Счёт на сервере — перезапуск
+ * приложения попыток не возвращает. Пауза и продолжение не считаются (телефон не зовёт).
+ * 409 no_plays — прослушивания кончились; 403 live_only — аудио включает учитель на уроке.
+ */
+export async function worksheetPlay(sql, me, body) {
+  const hw = await myIssue(sql, me, body?.homeworkId);
+  requireApp(hw, body?.v);
+  const attempt = await settleIfExpired(sql, hw, await myAttempt(sql, me, hw.id));
+  if (!attempt) {
+    throw new HttpError(409, 'no_attempt');
+  }
+  if (attempt.submitted_at) {
+    throw new HttpError(409, 'submitted');
+  }
+  const exId = String(body?.exerciseId || '');
+  const ex = findVariant(hw.worksheet_snapshot, attempt.variant_id)?.exercises?.find(
+    (e) => e.id === exId
+  );
+  if (!ex?.audio) {
+    throw new HttpError(404, 'no_audio');
+  }
+  if (ex.audio.liveOnly) {
+    throw new HttpError(403, 'live_only');
+  }
+  const limit = Number.isInteger(ex.audio.plays) ? ex.audio.plays : null; // null — без ограничения
+  const rows = await sql`
+    UPDATE worksheet_attempts
+    SET plays = jsonb_set(plays, ARRAY[${exId}::text],
+      to_jsonb(COALESCE((plays->>${exId})::int, 0) + 1))
+    WHERE id = ${attempt.id}::uuid AND submitted_at IS NULL
+      AND (${limit}::int IS NULL OR COALESCE((plays->>${exId})::int, 0) < ${limit}::int)
+    RETURNING (plays->>${exId})::int AS n
+  `;
+  if (!rows[0]) {
+    throw new HttpError(409, 'no_plays');
+  }
+  const n = rows[0].n;
+  return { played: n, left: limit === null ? null : Math.max(0, limit - n) };
 }
 
 /**

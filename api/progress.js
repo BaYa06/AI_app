@@ -10,6 +10,7 @@ import {
   worksheetBack,
   worksheetResult,
   worksheetRetake,
+  worksheetPlay,
   worksheetSave,
   worksheetPrepare,
   worksheetStart,
@@ -47,6 +48,7 @@ import { platformFromRequest } from './_platform.js';
  * POST /api/progress?action=worksheet-submit  { homeworkId, answers } — сдать тест (Tests 18)
  * POST /api/progress?action=worksheet-away / worksheet-back { homeworkId } — контроль выхода (Tests 18)
  * POST /api/progress?action=worksheet-retake  { homeworkId } — пройти ещё раз (Tests 18)
+ * POST /api/progress?action=worksheet-play    { homeworkId, exerciseId, v } — аудио с начала, +1 прослушивание (Tests 59)
  * GET  /api/progress?action=worksheet-result  ?homeworkId= — результат и разбор (Tests 19)
  * POST /api/progress?action=session-complete  { cards: [{ cardId, firstTry }] } — после законченной
  *                                              сессии: зачёт слов заданий, снимок сдачи, +20 алмазов
@@ -674,6 +676,7 @@ export default async function handler(req, res) {
     'worksheet-away': { method: 'POST', run: (me) => worksheetAway(sql, me, req.body || {}) },
     'worksheet-back': { method: 'POST', run: (me) => worksheetBack(sql, me, req.body || {}) },
     'worksheet-retake': { method: 'POST', run: (me) => worksheetRetake(sql, me, req.body || {}) },
+    'worksheet-play': { method: 'POST', run: (me) => worksheetPlay(sql, me, req.body || {}) },
     'worksheet-result': { method: 'GET', run: (me) => worksheetResult(sql, me, req.query) },
   };
   const route = Object.hasOwn(routes, action || '') ? routes[action] : null;
