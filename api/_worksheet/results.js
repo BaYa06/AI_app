@@ -146,7 +146,17 @@ function unitSentence(variant, unit) {
   if (unit.kind === 'order') {
     return String(unit.order.prompt || '') || joinWords(unit.order.words);
   }
-  return sentenceText(variant.exercises[unit.exercise - 1].items[unit.item - 1], unit.gap.gap);
+  const ex = variant.exercises[unit.exercise - 1];
+  const item = ex.items[unit.item - 1];
+  // Пара сопоставления (Tests 56): «der Vogel → [птица]»
+  if (ex.layout === 'match') {
+    const left = (item.parts || [])
+      .filter((p) => typeof p === 'string')
+      .join('')
+      .trim();
+    return `${left} → [${shownAnswer(unit.gap)}]`;
+  }
+  return sentenceText(item, unit.gap.gap);
 }
 
 /** Что ещё засчитывается: у выбора — тексты вариантов; у сборки — допустимые порядки строками */

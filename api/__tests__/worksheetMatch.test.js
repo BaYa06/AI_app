@@ -142,7 +142,7 @@ describe('ученик', () => {
     expect(review.exercises[0].layout).toBe('match');
     const rows = gapStats(doc(exercises), [{ variant_id: 'A', answers, submitted_at: 'x' }]);
     expect(rows.find((g) => g.gapId === g3)).toMatchObject({
-      sentence: 'der Kater [кошка]',
+      sentence: 'der Kater → [кошка]',
       topWrong: { text: 'рыба' },
     });
   });

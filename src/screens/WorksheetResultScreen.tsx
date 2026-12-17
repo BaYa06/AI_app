@@ -226,6 +226,8 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
                 {ex.items.map((item) =>
                   isReviewOrder(item) ? (
                     <ReviewOrder key={item.id} item={item} />
+                  ) : ex.layout === 'match' ? (
+                    <ReviewPair key={item.id} item={item} />
                   ) : ex.mode === 'tf' && !item.context ? (
                     <ReviewTf key={item.id} item={item} />
                   ) : (
@@ -429,6 +431,23 @@ function ReviewTf({ item }: { item: ReviewItem }) {
   );
 }
 
+/** Пара сопоставления в разборе (Tests 56): слово слева, ответ справа — зелёным или красным */
+function ReviewPair({ item }: { item: ReviewItem }) {
+  const gap = item.parts.find(isReviewGap);
+  const left = item.parts
+    .filter((p): p is string => typeof p === 'string')
+    .join('')
+    .trim();
+  return (
+    <View style={st.pair}>
+      <Text variant="bodyLarge" style={st.flex}>
+        {left}
+      </Text>
+      {gap ? <ReviewPill gap={gap} /> : null}
+    </View>
+  );
+}
+
 function ReviewPill({ gap }: { gap: ReviewGap }) {
   const colors = useThemeColors();
   const tone =
@@ -468,6 +487,7 @@ function ReviewPill({ gap }: { gap: ReviewGap }) {
 
 const st = StyleSheet.create({
   speaker: { fontWeight: '700' },
+  pair: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   contextLine: { opacity: 0.75 },
   translation: { fontStyle: 'italic' },
   tf: { gap: spacing.xs },
