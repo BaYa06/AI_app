@@ -29,7 +29,16 @@ export type ChoiceGap = {
 };
 export type Gap = WriteGap | ChoiceGap;
 export type Part = string | Gap;
-export type Item = { id: string; hint?: string; parts: Part[] };
+export type Item = {
+  id: string;
+  hint?: string;
+  parts: Part[];
+  /** Строка без пропуска (Tests 47): не нумеруется, баллов не даёт */
+  context?: boolean;
+  /** Диалог: имя говорящего (без «:») и перевод реплики */
+  speaker?: string;
+  translation?: string;
+};
 /** «Собери предложение» (Tests 30): слова по местам, допустимые порядки, лишние плитки */
 export type OrderItem = {
   id: string;
@@ -72,6 +81,10 @@ export type Exercise = {
   hideTranslation?: boolean;
   /** «Собери»: всё или ничего, без доли балла */
   strict?: boolean;
+  /** Вид «Диалог» (Tests 47): реплики с именами; только оформление */
+  layout?: 'dialog';
+  /** Диалог: перевод реплик виден ученику (по умолчанию нет) */
+  showTranslation?: boolean;
   /** Пропуски или (в mode 'order') предложения-сборки */
   items: AnyItem[];
 };
@@ -109,7 +122,15 @@ export type GapCheck = { verdict: Verdict; accepted: boolean; points: number };
 export type StudentGap =
   | { gap: string; kind: 'write' }
   | { gap: string; kind: 'choice'; options: { i: number; text: string }[] };
-export type StudentItem = { id: string; hint?: string; parts: (string | StudentGap)[] };
+export type StudentItem = {
+  id: string;
+  hint?: string;
+  parts: (string | StudentGap)[];
+  /** Диалог (Tests 47): приложению уровня 3 */
+  speaker?: string;
+  translation?: string;
+  context?: boolean;
+};
 /** «Собери» у ученика: мест столько, сколько слов; плитки уже перемешаны */
 export type StudentOrderItem = {
   id: string;
@@ -136,6 +157,8 @@ export type StudentExercise = {
   /** Банк слов (Tests 29): плитки в порядке ученика; 'order' — «Собери» (Tests 30); 'tf' —
    * «True / False» (Tests 42), варианты в постоянном порядке */
   mode?: 'bank' | 'order' | 'tf';
+  /** Вид «Диалог» (Tests 47) */
+  layout?: 'dialog';
   bank?: { id: string; text: string }[];
   hasExtra?: boolean;
 };
@@ -158,6 +181,9 @@ export const LIMITS = M.LIMITS as unknown as {
   comment: number;
   sentence: number;
   answer: number;
+  bankAnswer: number;
+  speaker: number;
+  translation: number;
   hint: number;
   title: number;
   instruction: number;
@@ -187,7 +213,8 @@ export const nextVariantId = M.nextVariantId as unknown as (content: Content) =>
 export const validate = M.validate as unknown as (content: Content) => ValidationError[];
 export const studentView = M.studentView as unknown as (
   variant: Variant,
-  seed: number
+  seed: number,
+  opts?: { v?: number }
 ) => StudentVariant;
 export const copyVariant = M.copyVariant as unknown as (
   content: Content,
@@ -228,6 +255,8 @@ export const tfToMarkup = M.tfToMarkup as unknown as (item: Item) => string;
 export const TF_LABELS = M.TF_LABELS as unknown as Record<Lang, string[]>;
 export const tfOptions = M.tfOptions as unknown as (lang: Lang, notGiven?: boolean) => string[];
 export const isTf = M.isTf as unknown as (exercise: Exercise | null | undefined) => boolean;
+export const isContext = M.isContext as unknown as (item: AnyItem | null | undefined) => boolean;
+export const DIALOG_APP_LEVEL = M.DIALOG_APP_LEVEL as unknown as number;
 export const isBank = M.isBank as unknown as (exercise: Exercise | null | undefined) => boolean;
 export const bankWords = M.bankWords as unknown as (exercise: Exercise) => string[];
 export const scoreAnswers = C.scoreAnswers as unknown as (

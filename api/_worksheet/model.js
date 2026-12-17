@@ -53,6 +53,21 @@
  *   Язык теста после создания не меняется (worksheet-save), поэтому подписи хранятся в документе.
  */
 
+/*
+ * Диалог (Tests 47, этап 11):
+ *   Строка без пропуска — { id, parts: ['текст'], context: true }: не нумеруется, баллов не даёт,
+ *   в итогах не видна. Разрешена в любом упражнении, кроме «Собери»; хотя бы один вопрос в
+ *   упражнении должен остаться.
+ *   Вид «Диалог» — exercise.layout: 'dialog' (только оформление, способ ответа любой): у реплики
+ *   speaker — имя говорящего (без «:»), необязательный translation — перевод реплики;
+ *   exercise.showTranslation: true — перевод виден ученику (по умолчанию нет).
+ *   Разметка: «Kellner: Guten Abend!» — реплика; включается сама, если строки «Имя: …» — больше
+ *   половины, и хотя бы два говорящих встречаются по 2 раза. Строка целиком «*…*» или «(…)» сразу
+ *   после реплики — её перевод; «*(später)*» — ремарка (строка без имени). «**» убираются.
+ *   Банк: ответ пропуска и лишняя фраза — до LIMITS.bankAnswer (150) знаков, «пишет» — до 60.
+ *   Старое приложение (v < 3) получает имя в тексте реплики и перевод подсказкой (studentView).
+ */
+
 import { makeRng, shuffleWith } from '../_exam/rng.js';
 
 export const LANGS = ['en', 'de'];
@@ -71,6 +86,9 @@ export const LIMITS = {
   comment: 300,
   sentence: 500, // символов текста в предложении (без ответов)
   answer: 60,
+  bankAnswer: 150, // ответ-фраза и лишняя фраза в банке (Tests 47)
+  speaker: 24, // имя говорящего в диалоге
+  translation: 200, // перевод реплики
   hint: 60,
   title: 120,
   instruction: 300,
@@ -97,6 +115,14 @@ export function isTf(exercise) {
 }
 
 /** Упражнение «Собери предложение» (Tests 30) */
+/** Строка без пропуска (Tests 47): текст для понимания, не вопрос */
+export function isContext(item) {
+  return !!item?.context;
+}
+
+/** Уровень приложения ученика, который умеет диалог: имя, перевод, строки без пропуска */
+export const DIALOG_APP_LEVEL = 3;
+
 export function isOrder(exercise) {
   return exercise?.mode === 'order';
 }
@@ -316,10 +342,8 @@ function parseSentence(raw, lineNo, ids) {
     i = end + 1;
   }
   if (buf) parts.push(buf);
-  if (!parts.some(isGap)) {
-    return { error: lineError(lineNo, 'no_gap', 'в предложении нет пропуска') };
-  }
-  return { parts, hint };
+  // Строка без пропуска (Tests 47) — решает parseMarkup: в «Собери» это ошибка
+  return { parts, hint, context: !parts.some(isGap) };
 }
 
 /** «habt / gehören» → ['habt', 'gehören'] */
@@ -407,6 +431,71 @@ function parseOrderLine(raw, lineNo, ids) {
   return { item };
 }
 
+/** «Kellner: …» — имя с большой буквы, до 24 знаков, без цифр и скобок */
+const SPEAKER_RE = /^(\p{Lu}[\p{L}\p{M}'’.\- ]{0,23}?)\s*:\s+(?=\S|$)/u;
+const ITALIC_RE = /^\*([^*](?:.*[^*])?)\*$/;
+const PAREN_RE = /^\(([^()]+)\)$/;
+
+/** Имя говорящего в начале строки или null */
+function speakerOf(item) {
+  const first = item.parts?.[0];
+  if (typeof first !== 'string') return null;
+  const m = SPEAKER_RE.exec(first);
+  return m && m[1].trim().length <= LIMITS.speaker ? { name: m[1].trim(), cut: m[0].length } : null;
+}
+
+/**
+ * Строка целиком «*…*» или «(…)» (Tests 47): кандидат в перевод реплики над ней. Вернёт
+ * { tr, text } (text — строка без пропуска, если перевода не выйдет) или { remark } для
+ * «*(später)*», или null.
+ */
+function translationLine(line) {
+  const it = ITALIC_RE.exec(line);
+  if (it) {
+    const inner = it[1].trim();
+    return PAREN_RE.test(inner) ? { remark: inner } : { tr: inner, text: inner };
+  }
+  const pa = PAREN_RE.exec(line);
+  return pa ? { tr: pa[1].trim(), text: line } : null;
+}
+
+/**
+ * Диалог (Tests 47): строки «Имя: …» — больше половины, и хотя бы два говорящих — по 2 раза и
+ * больше. Тогда имя уходит в speaker, «*перевод*» под репликой — в translation. Иначе кандидаты
+ * в перевод остаются строками без пропуска.
+ */
+function finishDialog(ex) {
+  const lines = ex.items.filter((it) => !it._tr && !it._remark);
+  const names = lines.map(speakerOf);
+  const count = new Map();
+  for (const n of names) if (n) count.set(n.name, (count.get(n.name) || 0) + 1);
+  const often = [...count].filter(([, c]) => c >= 2).map(([name]) => name);
+  const spoken = names.filter((n) => n && often.includes(n.name)).length;
+  const dialog = !isOrder(ex) && !isTf(ex) && often.length >= 2 && spoken * 2 > lines.length;
+  const out = [];
+  for (const it of ex.items) {
+    if (it._tr !== undefined) {
+      const prev = out[out.length - 1];
+      if (dialog && prev && prev.speaker && !prev.translation) {
+        prev.translation = it._tr;
+        continue;
+      }
+    }
+    if (dialog && !it._tr && !it._remark) {
+      const sp = speakerOf(it);
+      if (sp) {
+        it.speaker = sp.name;
+        const rest = it.parts[0].slice(sp.cut);
+        if (rest) it.parts[0] = rest;
+        else it.parts.shift();
+      }
+    }
+    out.push(it);
+  }
+  ex.items = out;
+  if (dialog) ex.layout = 'dialog';
+}
+
 /**
  * Текст в разметке → упражнения одного варианта.
  * @param text — разметка (см. шапку файла)
@@ -432,11 +521,14 @@ export function parseMarkup(text, opts = {}) {
     exercises.push(current);
   };
 
+  const NO_GAP = (lineNo) => lineError(lineNo, 'no_gap', 'в предложении нет пропуска');
+
   String(text ?? '')
     .split(/\r?\n/)
     .forEach((rawLine, index) => {
       const lineNo = index + 1;
-      const line = rawLine.trim();
+      // «**жирный**» из ChatGPT — просто текст (Tests 47)
+      const line = rawLine.replace(/\*\*/g, '').trim();
       if (!line) return;
       if (line.startsWith('#')) {
         startExercise(line.replace(/^#+/, '').trim());
@@ -479,9 +571,26 @@ export function parseMarkup(text, opts = {}) {
         current.bank = { distractors: splitSlash(line.slice(1)) };
         return;
       }
+      const tr = translationLine(line);
+      if (tr) {
+        if (isOrder(current)) {
+          errors.push(NO_GAP(lineNo));
+          return;
+        }
+        if (!current) startExercise('');
+        current.items.push({
+          id: ids.next('i'),
+          parts: [tr.remark ?? tr.text],
+          context: true,
+          _line: lineNo,
+          ...(tr.remark ? { _remark: true } : { _tr: tr.tr }),
+        });
+        return;
+      }
       const tf = parseTfLine(line);
       if (tf) {
-        if ((current?.items.length && !isTf(current)) || isBank(current) || isOrder(current)) {
+        const questions = current?.items.some((it) => !isContext(it));
+        if ((questions && !isTf(current)) || isBank(current) || isOrder(current)) {
           errors.push(MIXED_TF(lineNo));
           return;
         }
@@ -504,11 +613,11 @@ export function parseMarkup(text, opts = {}) {
         });
         return;
       }
-      if (isTf(current)) {
-        errors.push(MIXED_TF(lineNo));
-        return;
-      }
       if (isOrderLine(line)) {
+        if (isTf(current)) {
+          errors.push(MIXED_TF(lineNo));
+          return;
+        }
         if (current?.items.some((it) => !isOrderItem(it)) || isBank(current)) {
           errors.push(MIXED(lineNo));
           return;
@@ -529,16 +638,35 @@ export function parseMarkup(text, opts = {}) {
         return;
       }
       if (isOrder(current)) {
-        errors.push(MIXED(lineNo));
+        errors.push(res.context ? NO_GAP(lineNo) : MIXED(lineNo));
+        return;
+      }
+      if (isTf(current) && !res.context) {
+        errors.push(MIXED_TF(lineNo));
         return;
       }
       if (!current) startExercise('');
       const item = { id: ids.next('i'), parts: res.parts };
       if (res.hint) item.hint = res.hint;
+      if (res.context) {
+        item.context = true;
+        item._line = lineNo;
+      }
       current.items.push(item);
     });
 
   for (const ex of exercises) {
+    finishDialog(ex);
+    // Упражнение из одних строк без пропуска — не упражнение: строки — ошибки, как раньше
+    if (ex.items.length && ex.items.every(isContext)) {
+      for (const it of ex.items) errors.push(NO_GAP(it._line));
+      ex.items = [];
+    }
+    for (const it of ex.items) {
+      delete it._line;
+      delete it._tr;
+      delete it._remark;
+    }
     // Подписи вариантов «True / False» — когда известно, есть ли «?» хоть в одной строке
     if (isTf(ex)) {
       const options = tfOptions(lang, ex.notGiven);
@@ -553,6 +681,7 @@ export function parseMarkup(text, opts = {}) {
     const gaps = ex.items.flatMap((it) => (it.parts || []).filter(isGap));
     if (gaps.length && gaps.every((g) => g.kind === 'choice')) ex.defaultKind = 'choice';
   }
+  errors.sort((a, b) => a.line - b.line);
   return { exercises: exercises.filter((ex) => ex.items.length || ex.instruction), errors };
 }
 
@@ -607,7 +736,13 @@ export function toMarkup(exercises) {
           continue;
         }
         const body = item.parts.map((p) => (isGap(p) ? gapToMarkup(p) : p)).join('');
-        lines.push(item.hint ? `${body} (${item.hint})` : body);
+        const line = item.hint ? `${body} (${item.hint})` : body;
+        // Диалог (Tests 47): «Имя: реплика», перевод — строкой «*…*», ремарка «(…)» — «*(…)*»
+        if (item.speaker) lines.push(`${item.speaker}: ${line}`);
+        else if (ex.layout === 'dialog' && isContext(item) && PAREN_RE.test(line.trim())) {
+          lines.push(`*${line.trim()}*`);
+        } else lines.push(line);
+        if (item.translation) lines.push(`*${item.translation}*`);
       }
       return lines.join('\n');
     })
@@ -702,8 +837,8 @@ function validateBank(ex, where, push, lang) {
     push('too_many_distractors', where, `лишних слов больше ${LIMITS.bankDistractors}`);
   }
   if (extra.some((d) => !d)) push('empty_distractor', where, 'пустое лишнее слово');
-  if (extra.some((d) => d.length > LIMITS.answer)) {
-    push('long_answer', where, 'слишком длинное лишнее слово');
+  if (extra.some((d) => d.length > LIMITS.bankAnswer)) {
+    push('long_answer', where, `лишняя фраза длиннее ${LIMITS.bankAnswer} знаков`);
   }
   if (extra.some((d, i) => d && extra.findIndex((x) => sameText(x, d)) !== i)) {
     push('dup_distractor', where, 'лишние слова повторяются');
@@ -803,7 +938,7 @@ function validateTf(ex, items, w, push, lang) {
   const want = tfOptions(lang, ex.notGiven);
   items.forEach((item, ii) => {
     const wi = { ...w, item: ii + 1 };
-    if (isOrderItem(item)) return; // скажет общая часть
+    if (isOrderItem(item) || isContext(item)) return; // скажет общая часть
     const parts = Array.isArray(item?.parts) ? item.parts : [];
     const gaps = parts.filter(isGap);
     const text = parts
@@ -820,8 +955,9 @@ function validateTf(ex, items, w, push, lang) {
     if (options.length !== want.length || options.some((o, i) => o !== want[i])) {
       push('tf_options', wi, `варианты ответа должны быть «${want.join(' / ')}»`);
     }
-    if (gap.shuffle !== false)
+    if (gap.shuffle !== false) {
       push('tf_shuffle', wi, 'у «верно / неверно» порядок не перемешивается');
+    }
   });
 }
 
@@ -885,6 +1021,9 @@ export function validate(content) {
       if (ex?.mode !== undefined && !['bank', 'order', 'tf'].includes(ex.mode)) {
         push('bad_mode', w, 'неизвестный способ ответа');
       }
+      if (ex?.layout !== undefined && (ex.layout !== 'dialog' || isOrder(ex))) {
+        push('bad_layout', w, 'вид «Диалог» — только для упражнений с пропусками');
+      }
       if (isTf(ex)) validateTf(ex, items, w, push, content.lang);
       if (isBank(ex)) validateBank(ex, w, push, content.lang);
       if (isOrder(ex)) {
@@ -912,8 +1051,25 @@ export function validate(content) {
           push('long_hint', wi, 'слишком длинная подсказка');
         }
 
+        if (item.speaker !== undefined) {
+          const sp = String(item.speaker ?? '').trim();
+          if (!sp) push('empty_speaker', wi, 'пустое имя говорящего');
+          if (sp.length > LIMITS.speaker) {
+            push('long_speaker', wi, 'слишком длинное имя говорящего');
+          }
+        }
+        if (String(item?.translation ?? '').length > LIMITS.translation) {
+          push('long_translation', wi, 'слишком длинный перевод реплики');
+        }
+
         const gaps = parts.filter(isGap);
-        if (!gaps.length) push('no_gap', wi, 'в предложении нет пропуска');
+        if (isContext(item)) {
+          if (gaps.length) push('context_gap', wi, 'в строке без пропуска есть пропуск');
+          if (!parts.join('').trim()) push('empty_line', wi, 'пустая строка');
+        } else if (!gaps.length) {
+          push('no_gap', wi, 'в предложении нет пропуска');
+        }
+        const answerMax = isBank(ex) ? LIMITS.bankAnswer : LIMITS.answer;
         for (const gap of gaps) {
           gapCount++;
           const wg = { ...wi, gap: gap.gap };
@@ -927,8 +1083,8 @@ export function validate(content) {
             if (!answers.length || answers.some((a) => !a)) {
               push('no_answer', wg, 'у пропуска нет верного ответа');
             }
-            if (answers.some((a) => a.length > LIMITS.answer)) {
-              push('long_answer', wg, 'слишком длинный ответ');
+            if (answers.some((a) => a.length > answerMax)) {
+              push('long_answer', wg, `ответ длиннее ${answerMax} знаков`);
             }
           } else if (gap.kind === 'choice') {
             const options = Array.isArray(gap.options)
@@ -960,6 +1116,9 @@ export function validate(content) {
           }
         }
       });
+      if (items.length && items.every(isContext)) {
+        push('no_questions', w, 'в упражнении нет ни одного пропуска — только строки без пропуска');
+      }
     });
     if (gapCount > LIMITS.gaps) {
       push('too_many_gaps', { variant: v }, `пропусков больше ${LIMITS.gaps}`);
@@ -976,7 +1135,8 @@ export function validate(content) {
  * где i — исходный номер варианта (его ученик и присылает), порядок — свой у каждого ученика
  * (seed попытки + id пропуска), если shuffle не выключен. Верный вариант не отмечается.
  */
-export function studentView(variant, seed) {
+export function studentView(variant, seed, opts = {}) {
+  const v = Number(opts.v ?? DIALOG_APP_LEVEL);
   return {
     id: variant.id,
     exercises: (variant.exercises || []).map((ex) => ({
@@ -997,24 +1157,51 @@ export function studentView(variant, seed) {
       ...(isOrder(ex) ? { mode: 'order' } : {}),
       // «True / False» (Tests 42): варианты уже в постоянном порядке; старое приложение рисует выбор
       ...(isTf(ex) ? { mode: 'tf' } : {}),
+      ...(ex.layout === 'dialog' && v >= DIALOG_APP_LEVEL ? { layout: 'dialog' } : {}),
       items: (ex.items || []).map((item) =>
         isOrderItem(item)
           ? orderView(item, ex, seed)
-          : {
-              id: item.id,
-              ...(item.hint ? { hint: item.hint } : {}),
-              parts: item.parts.map((p) => {
+          : dialogLine(
+              item,
+              ex,
+              v,
+              item.parts.map((p) => {
                 if (!isGap(p)) return p;
                 if (p.kind !== 'choice') return { gap: p.gap, kind: 'write' };
                 const options = p.options.map((text, i) => ({ i, text }));
                 const shuffled =
                   p.shuffle === false ? options : shuffleWith(makeRng(`${seed}:${p.gap}`), options);
                 return { gap: p.gap, kind: 'choice', options: shuffled };
-              }),
-            }
+              })
+            )
       ),
     })),
   };
+}
+
+/**
+ * Предложение ученику (и в разборе) с диалогом (Tests 47): speaker, перевод (если учитель
+ * показывает), context. Старому приложению (v < 3) — имя в начале текста, перевод подсказкой.
+ */
+export function dialogLine(item, ex, v, parts) {
+  const translation = ex.showTranslation && item.translation ? item.translation : null;
+  if (v >= DIALOG_APP_LEVEL) {
+    return {
+      id: item.id,
+      ...(item.hint ? { hint: item.hint } : {}),
+      ...(item.speaker ? { speaker: item.speaker } : {}),
+      ...(translation ? { translation } : {}),
+      ...(isContext(item) ? { context: true } : {}),
+      parts,
+    };
+  }
+  const out = [...parts];
+  if (item.speaker) {
+    if (typeof out[0] === 'string') out[0] = `${item.speaker}: ${out[0]}`;
+    else out.unshift(`${item.speaker}: `);
+  }
+  const hint = [item.hint, translation].filter(Boolean).join(' — ');
+  return { id: item.id, ...(hint ? { hint } : {}), parts: out };
 }
 
 /**

@@ -8,6 +8,8 @@
 
 import { checkGap, checkOrder, clean, orderWordsOf, scoreAnswers } from './check.js';
 import {
+  DIALOG_APP_LEVEL,
+  dialogLine,
   findVariant,
   isGap,
   isOrder,
@@ -341,7 +343,8 @@ export function attemptReview(snapshot, attempt) {
  * Разбор для телефона ученика (Tests 19): упражнения и предложения как в тесте, а в каждом
  * пропуске — его ответ, верный ответ и вердикт. Номера пропусков сквозные.
  */
-export function studentReview(snapshot, attempt) {
+export function studentReview(snapshot, attempt, opts = {}) {
+  const v = Number(opts.v ?? DIALOG_APP_LEVEL);
   const variant = findVariant(snapshot, attempt.variant_id) || { exercises: [] };
   const scored = scoreAttempt(snapshot, attempt);
   let number = 0;
@@ -353,13 +356,15 @@ export function studentReview(snapshot, attempt) {
       title: ex.title,
       instruction: ex.instruction || '',
       ...(isOrder(ex) ? { mode: 'order' } : isTf(ex) ? { mode: 'tf' } : {}),
+      ...(ex.layout === 'dialog' && v >= DIALOG_APP_LEVEL ? { layout: 'dialog' } : {}),
       items: ex.items.map((item) =>
         isOrderItem(item)
           ? orderReview(item, ex, attempt, scored, ++number)
-          : {
-              id: item.id,
-              ...(item.hint ? { hint: item.hint } : {}),
-              parts: item.parts.map((p) => {
+          : dialogLine(
+              item,
+              ex,
+              v,
+              item.parts.map((p) => {
                 if (!isGap(p)) {
                   return p;
                 }
@@ -373,8 +378,8 @@ export function studentReview(snapshot, attempt) {
                   verdict: res.verdict,
                   points: res.points,
                 };
-              }),
-            }
+              })
+            )
       ),
     })),
   };

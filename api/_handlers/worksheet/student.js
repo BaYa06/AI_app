@@ -77,7 +77,8 @@ async function settleIfExpired(sql, hw, attempt, now = Date.now()) {
 }
 
 /** Что отдаём телефону о попытке и тесте */
-function attemptPayload(hw, attempt) {
+/** v — уровень приложения: старому (v < 3) диалог отдаём обычными строками (Tests 47) */
+function attemptPayload(hw, attempt, v) {
   const s = hw.settings || {};
   const snapshot = hw.worksheet_snapshot;
   const submitted = !!attempt.submitted_at;
@@ -103,7 +104,10 @@ function attemptPayload(hw, attempt) {
       // Вопросов: пропуски и предложения-сборки (Tests 31)
       gaps: variant ? listUnits(variant).length : 0,
       // Сданному тесту вариант не нужен: результат и разбор — worksheet-result (Tests 19)
-      view: submitted || !variant ? null : studentView(variant, attempt.option_seed),
+      view:
+        submitted || !variant
+          ? null
+          : studentView(variant, attempt.option_seed, { v: Number(v) || 1 }),
     },
     serverNow: new Date().toISOString(),
   };
@@ -149,7 +153,7 @@ export async function worksheetStart(sql, me, body) {
     // Два нажатия сразу: вторая вставка ничего не сделала — берём первую попытку
     attempt = inserted[0] || (await myAttempt(sql, me, hw.id));
   }
-  return attemptPayload(hw, attempt);
+  return attemptPayload(hw, attempt, body?.v);
 }
 
 /**
@@ -300,7 +304,7 @@ export async function worksheetRetake(sql, me, body) {
     RETURNING id, user_id, variant_id, option_seed, answers, started_at, deadline_at,
       submitted_at, score, away_count, away_at
   `;
-  return attemptPayload(hw, rows[0] || (await myAttempt(sql, me, hw.id)));
+  return attemptPayload(hw, rows[0] || (await myAttempt(sql, me, hw.id)), body?.v);
 }
 
 /**
@@ -320,7 +324,9 @@ export async function worksheetResult(sql, me, query) {
     WHERE homework_id = ${hw.id}::uuid AND user_id = ${me}::uuid
   `;
   const show = resultVisibility(hw);
-  const review = show.review ? studentReview(hw.worksheet_snapshot, attempt) : null;
+  const review = show.review
+    ? studentReview(hw.worksheet_snapshot, attempt, { v: Number(query?.v) || 1 })
+    : null;
   return {
     title: hw.title,
     lang: hw.worksheet_snapshot?.lang ?? null,

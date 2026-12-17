@@ -66,7 +66,8 @@ describe('банк слов: модель (Tests 29)', () => {
     expect(codes(bankDoc(['a', 'b', 'c', 'd', 'e', 'f', 'g']))).toEqual(['too_many_distractors']);
     expect(codes(bankDoc(['habt', ' ']))).toEqual(['empty_distractor']);
     expect(codes(bankDoc(['habt', 'Habt']))).toEqual(['dup_distractor']);
-    expect(codes(bankDoc(['x'.repeat(61)]))).toEqual(['long_answer']);
+    expect(codes(bankDoc(['x'.repeat(61)]))).toEqual([]); // фраза банка до 150 (Tests 47)
+    expect(codes(bankDoc(['x'.repeat(151)]))).toEqual(['long_answer']);
     const broken = bankDoc();
     broken.variants[0].exercises[0].bank = { distractors: 'habt' };
     expect(codes(broken)).toEqual(['bad_bank']);

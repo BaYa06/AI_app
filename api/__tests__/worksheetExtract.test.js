@@ -137,10 +137,12 @@ describe('readExtract', () => {
   });
 
   it('нет данных о пропуске — без ответа ИИ, в «Проверь»; плохие строки разметки — в errors', () => {
-    const out = readExtract({ markup: 'A [b] c.\nNo gap here\nD [e] f.', gaps: [] }, 'en');
-    expect(out.gaps.map((g) => g.reason)).toEqual(['no_answer', 'no_answer']);
+    const out = readExtract({ markup: 'A [b] c.\nNo gap here\nD [e f.', gaps: [] }, 'en');
+    expect(out.gaps.map((g) => g.reason)).toEqual(['no_answer']);
     expect(out.exercises[0].items[0].parts[1].answers).toEqual(['b']);
-    expect(out.errors.map((e) => e.code)).toEqual(['no_gap']);
+    // Строка без пропуска — строка контекста (Tests 47), ошибка — только битая
+    expect(out.exercises[0].items[1]).toMatchObject({ context: true });
+    expect(out.errors.map((e) => e.code)).toEqual(['unclosed']);
   });
 
   it('мусор вместо ответа — пусто', () => {

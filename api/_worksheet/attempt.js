@@ -35,7 +35,7 @@ export function cannotStart(hw, now = Date.now()) {
 
 /**
  * Ответы от телефона → только известные пропуски варианта: «пишет» — строка ≤ LIMITS.answer
- * (обрезаем), «выбор» — исходный номер варианта; пустое и чужое отбрасываем.
+ * (в банке — ≤ LIMITS.bankAnswer; обрезаем), «выбор» — исходный номер варианта; пустое и чужое отбрасываем.
  * «Собери предложение» (Tests 30) — по id предложения { w, done }: слова только из плиток этого
  * предложения (каждая плитка — один раз), не больше мест; иначе ответ не принимаем.
  * @returns { answers, dropped } — dropped: сколько ключей не приняли
@@ -43,6 +43,14 @@ export function cannotStart(hw, now = Date.now()) {
 export function cleanAnswers(snapshot, variantId, input) {
   const variant = findVariant(snapshot, variantId);
   const gaps = new Map(variant ? listGaps(variant).map(({ gap }) => [gap.gap, gap]) : []);
+  // Ответ-фраза в банке (Tests 47) — до 150 знаков, «пишет» — до 60
+  const bankGaps = new Set(
+    variant
+      ? listGaps(variant)
+          .filter((g) => g.bank)
+          .map(({ gap }) => gap.gap)
+      : []
+  );
   const orders = new Map(variant ? listOrderItems(variant).map(({ item }) => [item.id, item]) : []);
   const answers = {};
   let dropped = 0;
@@ -67,7 +75,7 @@ export function cleanAnswers(snapshot, variantId, input) {
         dropped++;
       }
     } else if (typeof value === 'string') {
-      const text = value.slice(0, LIMITS.answer);
+      const text = value.slice(0, bankGaps.has(key) ? LIMITS.bankAnswer : LIMITS.answer);
       if (text.trim() !== '') {
         answers[key] = text;
       }

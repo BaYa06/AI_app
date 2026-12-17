@@ -124,14 +124,15 @@ describe('parseMarkup', () => {
     );
     expect(errs.map((e) => [e.line, e.code])).toEqual([
       [1, 'unclosed'],
-      [2, 'no_gap'],
       [3, 'empty_gap'],
       [4, 'few_options'],
       [5, 'stray_close'],
       [6, 'nested'],
     ]);
     expect(errs[0].message).toMatch(/^Строка 1: /);
-    expect(ex[0].items).toHaveLength(1);
+    // «Ohne Lücke.» — строка без пропуска (Tests 47), а не ошибка: в упражнении есть вопрос
+    expect(ex[0].items).toHaveLength(2);
+    expect(ex[0].items[0]).toMatchObject({ parts: ['Ohne Lücke.'], context: true });
   });
 });
 

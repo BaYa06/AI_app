@@ -15,6 +15,10 @@ export interface ViewItem {
   id: string;
   hint?: string;
   parts: ViewPart[];
+  /** Диалог (Tests 47, сервер шлёт при v ≥ 3): имя говорящего, перевод, строка без пропуска */
+  speaker?: string;
+  translation?: string;
+  context?: boolean;
 }
 /** «Собери предложение»: мест = slots, плитки уже перемешаны (одинаковые слова — свой id) */
 export interface ViewOrderItem {
@@ -33,6 +37,8 @@ export interface ViewExercise {
    *  'order' — «Собери предложение» (Tests 30): items — ViewOrderItem (экраны 7–8, Tests 35).
    *  'tf' — «Верно / неверно» (Tests 42): в предложении текст и один выбор, кнопки — TfStatement */
   mode?: 'bank' | 'order' | 'tf';
+  /** Вид «Диалог» (Tests 47): реплики с именами */
+  layout?: 'dialog';
   /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
   bank?: { id: string; text: string }[];
   /** В банке есть лишние слова — «Есть лишние» */
@@ -516,6 +522,9 @@ export interface ReviewItem {
   id: string;
   hint?: string;
   parts: (string | ReviewGap)[];
+  speaker?: string;
+  translation?: string;
+  context?: boolean;
 }
 /**
  * Сборка в разборе (Tests 30, сервер studentReview): слова ученика с отметкой «на месте», верный
@@ -537,6 +546,7 @@ export interface ReviewExercise {
   title: string;
   instruction: string;
   mode?: 'bank' | 'order' | 'tf';
+  layout?: 'dialog';
   items: (ReviewItem | ReviewOrderItem)[];
 }
 
