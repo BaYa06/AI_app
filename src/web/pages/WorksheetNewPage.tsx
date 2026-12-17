@@ -113,8 +113,8 @@ export function WorksheetNewPage() {
     ? 'Напиши название теста'
     : start === 'photo' && !photo
       ? 'Добавь фото листа и нажми «Распознать»'
-      : start === 'paste' && parsedStats.gaps === 0
-        ? 'Вставь текст с пропусками в квадратных или фигурных скобках'
+      : start === 'paste' && parsedStats.gaps + parsedStats.order === 0
+        ? 'Вставь текст с пропусками в скобках или предложения «перевод = слова»'
         : null;
 
   const create = () =>
@@ -297,7 +297,7 @@ export function WorksheetNewPage() {
           <Card style={{ gap: spacing.s }}>
             <Text variant="h3">Что получится</Text>
             {start !== 'scratch' && (start === 'paste' || photo) ? (
-              parsedStats.gaps > 0 ? (
+              parsedStats.gaps + parsedStats.order > 0 ? (
                 <>
                   <Text variant="body" color="secondary">
                     {summaryText({

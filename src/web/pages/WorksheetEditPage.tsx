@@ -220,7 +220,7 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
               draft.flush().catch(() => undefined);
               navigate(`/worksheets/${worksheet.id}/preview?variant=${variant.id}`);
             }}
-            disabled={s.gaps === 0}
+            disabled={s.gaps + s.order === 0}
           />
           <Button
             size="s"

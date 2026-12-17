@@ -403,7 +403,8 @@ function PickWorksheetDialog({ courseId, onClose }: { courseId: string; onClose:
   const rows = useMemo(
     () =>
       filterRows(list.data ?? [], { query, status: 'all', courseId: null }).filter(
-        (r) => (r.summary?.gaps ?? 0) > 0
+        // Тест только из «Собери предложение» — без пропусков, но с вопросами
+        (r) => (r.summary?.gaps ?? 0) + (r.summary?.order ?? 0) > 0
       ),
     [list.data, query]
   );
