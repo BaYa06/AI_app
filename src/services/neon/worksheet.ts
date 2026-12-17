@@ -1,9 +1,10 @@
 /**
  * Тест с пропусками у ученика (plan/new/test_builder.md, этап 4): api/progress.js?action=worksheet-*
  * v: 2 — приложение умеет банк слов и «Собери предложение» (Tests 35); без него сервер такой тест
- * не открывает (426 update).
+ * не открывает (426 update). v: 3 — диалог (Tests 49): имя, перевод, строки без пропуска; старому
+ * приложению сервер отдаёт диалог обычными строками («Kellner: …»).
  */
-const APP_LEVEL = 2;
+const APP_LEVEL = 3;
 import { callProgressApiResult, type TeacherApiReason } from './core';
 import type {
   WorksheetAnswers,
@@ -81,7 +82,8 @@ export const worksheetApi = {
   ): Promise<{ ok: true; session: WorksheetSession } | WorksheetFail> {
     const res = await callProgressApiResult<WorksheetSession>('worksheet-retake', {
       method: 'POST',
-      body: { homeworkId },
+      // v — чтобы новая попытка пришла с диалогом, а не старым видом (Tests 49)
+      body: { homeworkId, v: APP_LEVEL },
     });
     if (res.ok) return { ok: true, session: res.data };
     return {

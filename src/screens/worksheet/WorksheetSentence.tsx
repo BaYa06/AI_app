@@ -37,6 +37,8 @@ interface Props {
   bank?: boolean;
   /** Пропуск банка, куда встанет следующая плитка */
   activeBank?: string | null;
+  /** Банк фраз (Tests 49): пропуск-фраза — отдельной строкой во всю ширину */
+  phrase?: boolean;
   onBankPress?: (gapId: string) => void;
 }
 
@@ -59,10 +61,17 @@ export const WorksheetSentence = memo(function WorksheetSentence({
   bank,
   activeBank,
   onBankPress,
+  phrase,
 }: Props) {
   const colors = useThemeColors();
   return (
     <View style={st.line}>
+      {/* Реплика диалога (Tests 49): имя жирным перед текстом */}
+      {item.speaker ? (
+        <Text variant="bodyLarge" style={[st.word, st.speaker]}>
+          {`${item.speaker}: `}
+        </Text>
+      ) : null}
       {item.parts.map((p, k) => {
         if (!isViewGap(p)) {
           return words(p).map((w, j) => (
@@ -79,7 +88,7 @@ export const WorksheetSentence = memo(function WorksheetSentence({
             <Pressable
               key={p.gap}
               accessibilityRole="button"
-              accessibilityLabel={bankGapLabel(n, value)}
+              accessibilityLabel={bankGapLabel(n, value, item.speaker)}
               accessibilityState={{ selected: active }}
               disabled={disabled}
               onPress={() => onBankPress?.(p.gap)}
@@ -95,6 +104,7 @@ export const WorksheetSentence = memo(function WorksheetSentence({
                   backgroundColor: active ? alpha(colors.primary, 10) : colors.surface,
                   minWidth: 64,
                 },
+                phrase && st.phraseGap,
                 pressed && { opacity: 0.8 },
               ]}
             >
@@ -136,7 +146,9 @@ export const WorksheetSentence = memo(function WorksheetSentence({
           <Pressable
             key={p.gap}
             accessibilityRole="button"
-            accessibilityLabel={`Пропуск ${n}: ${picked ? picked.text : 'выбрать вариант'}`}
+            accessibilityLabel={`${item.speaker ? `${item.speaker}: п` : 'П'}ропуск ${n}: ${
+              picked ? picked.text : 'выбрать вариант'
+            }`}
             disabled={disabled}
             onPress={() => onChoose(p)}
             style={({ pressed }) => [
@@ -239,6 +251,9 @@ const GapInput = forwardRef<TextInput, GapInputProps>(function GapInput(
 });
 
 const st = StyleSheet.create({
+  speaker: { fontWeight: '700' },
+  // Фраза — своя строка: в ряду с переносом элемент во всю ширину уходит вниз
+  phraseGap: { flexBasis: '100%', marginTop: spacing.xxs },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', rowGap: spacing.xs },
   word: { lineHeight: 32 },
   num: { marginRight: 2 },

@@ -75,7 +75,9 @@ import {
   exerciseProgress,
   filledCount,
   insertAt,
+  isPhraseBank,
   isViewOrder,
+  lineNumbers,
   tfGapOf,
   listViewGaps,
   listViewOrders,
@@ -752,7 +754,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
                 {ex.instruction}
               </Text>
             ) : null}
-            {ex.items.map((item, i) => (
+            {ex.items.map((item, i, all) => (
               <View
                 key={item.id}
                 style={st.item}
@@ -764,10 +766,11 @@ export function WorksheetScreen({ navigation, route }: Props) {
                 }
               >
                 <Text variant="bodyLarge" color="secondary" style={st.itemNum}>
-                  {`${i + 1}.`}
+                  {/* Строка без пропуска (Tests 49) — без номера */}
+                  {lineNumbers(all)[i] === null ? '' : `${lineNumbers(all)[i]}.`}
                 </Text>
                 <View style={st.flex}>
-                  {ex.mode === 'tf' && !isViewOrder(item) ? (
+                  {ex.mode === 'tf' && !isViewOrder(item) && !item.context ? (
                     <TfStatement
                       item={item}
                       number={numbers[tfGapOf(item)?.gap ?? ''] ?? i + 1}
@@ -798,8 +801,14 @@ export function WorksheetScreen({ navigation, route }: Props) {
                       bank={ex.mode === 'bank'}
                       activeBank={activeBank}
                       onBankPress={onBankPress}
+                      phrase={isPhraseBank(ex)}
                     />
                   )}
+                  {!isViewOrder(item) && item.translation ? (
+                    <Text variant="bodySmall" color="secondary" style={st.translation}>
+                      {item.translation}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             ))}
@@ -840,6 +849,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
           numbers={numbers}
           activeNumber={numbers[activeBank] ?? null}
           hasExtra={!!bankEx.hasExtra}
+          phrases={isPhraseBank(bankEx)}
           bottomInset={insets.bottom}
           onTile={onTile}
           onDone={() => setActiveBank(null)}
@@ -1034,6 +1044,7 @@ const st = StyleSheet.create({
   exercise: { gap: spacing.m },
   item: { flexDirection: 'row', gap: spacing.xs },
   itemNum: { lineHeight: 32, minWidth: 24 },
+  translation: { fontStyle: 'italic', marginTop: spacing.xxs },
   keys: {
     flexDirection: 'row',
     alignItems: 'center',

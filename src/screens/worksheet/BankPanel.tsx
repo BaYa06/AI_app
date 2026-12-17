@@ -21,6 +21,8 @@ interface Props {
   bottomInset: number;
   onTile: (tile: BankTile) => void;
   onDone: () => void;
+  /** Банк фраз (Tests 49): плитки списком во всю ширину */
+  phrases?: boolean;
 }
 
 export function BankPanel({
@@ -31,7 +33,9 @@ export function BankPanel({
   bottomInset,
   onTile,
   onDone,
+  phrases,
 }: Props) {
+  const what = phrases ? 'Фраза' : 'Слово';
   const colors = useThemeColors();
   const { height } = useWindowDimensions();
   return (
@@ -49,17 +53,26 @@ export function BankPanel({
       <View style={st.head}>
         <View style={st.flex}>
           <Text variant="label">
-            {activeNumber ? `Слово в пропуск ${activeNumber}` : 'Банк слов'}
+            {activeNumber
+              ? `${what} в пропуск ${activeNumber}`
+              : phrases
+                ? 'Банк фраз'
+                : 'Банк слов'}
           </Text>
           {hasExtra ? (
             <Text variant="caption" color="secondary">
-              Есть лишние — не все слова понадобятся
+              {phrases
+                ? 'Есть лишние — не все фразы понадобятся'
+                : 'Есть лишние — не все слова понадобятся'}
             </Text>
           ) : null}
         </View>
         <Button title="Готово" size="s" variant="quiet" onPress={onDone} />
       </View>
-      <ScrollView contentContainerStyle={st.tiles} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[st.tiles, phrases && st.list]}
+        keyboardShouldPersistTaps="handled"
+      >
         {tiles.map((t) => {
           const used = t.usedBy !== null;
           return (
@@ -68,12 +81,13 @@ export function BankPanel({
               accessibilityRole="button"
               accessibilityLabel={
                 used
-                  ? `Слово ${t.text}, стоит в пропуске ${numbers[t.usedBy as string]}. Нажми, чтобы вернуть`
-                  : `Слово ${t.text}`
+                  ? `${what} ${t.text}, стоит в пропуске ${numbers[t.usedBy as string]}. Нажми, чтобы вернуть`
+                  : `${what} ${t.text}`
               }
               onPress={() => onTile(t)}
               style={({ pressed }) => [
                 st.tile,
+                phrases && st.phrase,
                 {
                   borderColor: used ? colors.border : alpha(colors.primary, 40),
                   backgroundColor: used ? colors.surfaceMuted : alpha(colors.primary, 10),
@@ -103,6 +117,8 @@ const st = StyleSheet.create({
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingBottom: spacing.xs },
+  list: { flexDirection: 'column', flexWrap: 'nowrap' },
+  phrase: { alignSelf: 'stretch', paddingVertical: spacing.s },
   tile: {
     minHeight: 44,
     justifyContent: 'center',

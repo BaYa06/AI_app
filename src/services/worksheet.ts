@@ -354,10 +354,29 @@ export function placeTile(
 }
 
 /** Подпись пропуска банка для VoiceOver: «Пропуск 3, пустой» / «Пропуск 3: haben» */
-export function bankGapLabel(number: number, value: string | number | undefined): string {
+export function bankGapLabel(
+  number: number,
+  value: string | number | undefined,
+  speaker?: string
+): string {
+  const gap = speaker ? `${speaker}: пропуск ${number}` : `Пропуск ${number}`;
   return typeof value === 'string' && value
-    ? `Пропуск ${number}: ${value}. Нажми, чтобы вернуть слово`
-    : `Пропуск ${number}, пустой`;
+    ? `${gap}: ${value}. Нажми, чтобы вернуть слово`
+    : `${gap}, пустой`;
+}
+
+/**
+ * Банк фраз (Tests 49): есть плитка длиннее 2 слов — банк списком во всю ширину, пропуск-фраза
+ * отдельной строкой. Короткие слова — как раньше, рядом плиток.
+ */
+export function isPhraseBank(ex: Pick<ViewExercise, 'mode' | 'bank'> | null | undefined): boolean {
+  return ex?.mode === 'bank' && (ex.bank ?? []).some((t) => t.text.trim().split(/\s+/).length > 2);
+}
+
+/** Номера строк задания: у строк без пропуска (Tests 49) номера нет — null */
+export function lineNumbers(items: ViewExercise['items']): (number | null)[] {
+  let n = 0;
+  return items.map((it) => (!isViewOrder(it) && it.context ? null : ++n));
 }
 
 // ─── «Собери предложение» (Tests 35, экраны 7–8) ───
