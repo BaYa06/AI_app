@@ -19,8 +19,10 @@ import { InlineInput, SentenceArea } from './inputs';
 import { SentenceText } from './SentenceText';
 import { BankEditor, OrderEditor, OrderRow } from './OrderBlocks';
 import { TfEditor, TfRow } from './TfBlocks';
+import { PairEditor, PairRow } from './MatchBlocks';
 import {
   bankMixNote,
+  pairDupNote,
   EXERCISE_TYPES,
   exerciseType,
   itemToLine,
@@ -63,6 +65,8 @@ export function ExerciseBlock({
   onEdit,
   onCommit,
   onSetDialog,
+  onSavePair,
+  onPastePairs,
   onSaveOrder,
   onSaveTf,
   onPickTf,
@@ -93,6 +97,10 @@ export function ExerciseBlock({
   onCommit: (itemId: string | 'new', text: string, translation?: string) => MarkupError[];
   /** Вид «Диалог» вкл / выкл */
   onSetDialog: (on: boolean) => void;
+  /** Сопоставление (Tests 54): сохранить пару (новая — в конец) */
+  onSavePair: (itemId: string | 'new', left: string, right: string) => void;
+  /** Вставка нескольких пар; ошибка — если пар не нашлось */
+  onPastePairs: (text: string) => string | null;
   /** Сохранить предложение-сборку из формы (новое — в конец) */
   onSaveOrder: (itemId: string | 'new', item: OrderItem) => void;
   /** «Верно / неверно» (Tests 43): сохранить текст утверждения (новое — в конец) */
@@ -116,7 +124,9 @@ export function ExerciseBlock({
   const order = type === 'order';
   const tf = type === 'tf';
   const dialog = exercise.layout === 'dialog';
+  const match = type === 'match';
   const mixNote = bankMixNote(exercise);
+  const dupNote = pairDupNote(exercise);
   const [tfNote, setTfNote] = useState<string | null>(null);
   const adding = editing?.exId === exercise.id && editing.itemId === 'new';
   const [typeNote, setTypeNote] = useState<string | null>(null);
@@ -191,13 +201,20 @@ export function ExerciseBlock({
           {typeNote}
         </Text>
       ) : null}
-      {type === 'bank' ? <BankEditor exercise={exercise} lang={lang} onChange={onSetBank} /> : null}
+      {type === 'bank' || match ? (
+        <BankEditor exercise={exercise} lang={lang} onChange={onSetBank} />
+      ) : null}
+      {dupNote ? (
+        <Text variant="caption" color="secondary">
+          {dupNote}
+        </Text>
+      ) : null}
       {mixNote ? (
         <Text variant="bodySmall" style={{ color: colors.warningText }}>
           {mixNote}
         </Text>
       ) : null}
-      {!order && !tf ? (
+      {!order && !tf && !match ? (
         <View style={styles.switches}>
           <SwitchRow
             label="Диалог"
@@ -260,6 +277,30 @@ export function ExerciseBlock({
         {exercise.items.map((item, i) => {
           const isEditing = editing?.exId === exercise.id && editing.itemId === item.id;
           const problems = errorPlaces.get(placeKey(variantId, index + 1, i + 1)) ?? [];
+          if (match && !isOrderItem(item)) {
+            return isEditing ? (
+              <PairEditor
+                key={item.id}
+                item={item}
+                number={i + 1}
+                onSave={(l, r) => onSavePair(item.id, l, r)}
+                onPasteMany={onPastePairs}
+                onCancel={() => onEdit(null)}
+              />
+            ) : (
+              <PairRow
+                key={item.id}
+                item={item}
+                number={i + 1}
+                first={i === 0}
+                last={i === exercise.items.length - 1}
+                problems={problems}
+                onEdit={() => onEdit({ exId: exercise.id, itemId: item.id })}
+                onMove={(d) => onMoveItem(item.id, d)}
+                onRemove={() => onRemoveItem(item.id)}
+              />
+            );
+          }
           // Строка без пропуска в «Верно / неверно» (Tests 48) — обычной строкой ниже
           if (tf && !isOrderItem(item) && !item.context) {
             return isEditing ? (
@@ -346,7 +387,15 @@ export function ExerciseBlock({
         })}
       </View>
 
-      {adding && tf ? (
+      {adding && match ? (
+        <PairEditor
+          item={null}
+          number={exercise.items.length + 1}
+          onSave={(l, r) => onSavePair('new', l, r)}
+          onPasteMany={onPastePairs}
+          onCancel={() => onEdit(null)}
+        />
+      ) : adding && tf ? (
         <TfEditor
           item={null}
           number={exercise.items.length + 1}
@@ -380,7 +429,7 @@ export function ExerciseBlock({
             variant="quiet"
             size="s"
             icon={Plus}
-            title={tf ? 'Утверждение' : 'Предложение'}
+            title={tf ? 'Утверждение' : match ? 'Пара' : 'Предложение'}
             onPress={() => onEdit({ exId: exercise.id, itemId: 'new' })}
           />
         </View>

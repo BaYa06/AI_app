@@ -553,7 +553,7 @@ export function distractorErrorText(serverError: string | undefined, status: num
  * Типы упражнения в редакторе: пишет сам, банк слов, выбирает, собрать предложение,
  * верно / неверно (Tests 43)
  */
-export type ExerciseType = 'write' | 'bank' | 'choice' | 'order' | 'tf';
+export type ExerciseType = 'write' | 'bank' | 'choice' | 'order' | 'tf' | 'match';
 
 export const EXERCISE_TYPES: { type: ExerciseType; label: string }[] = [
   { type: 'write', label: 'Пишет сам' },
@@ -561,12 +561,13 @@ export const EXERCISE_TYPES: { type: ExerciseType; label: string }[] = [
   { type: 'choice', label: 'Выбирает' },
   { type: 'order', label: 'Собрать предложение' },
   { type: 'tf', label: 'Верно / неверно' },
+  { type: 'match', label: 'Сопоставление' },
 ];
 
 export function exerciseType(ex: Exercise): ExerciseType {
   if (ex.mode === 'tf') return 'tf';
   if (ex.mode === 'order') return 'order';
-  if (ex.mode === 'bank') return 'bank';
+  if (ex.mode === 'bank') return ex.layout === 'match' ? 'match' : 'bank';
   return ex.defaultKind === 'choice' ? 'choice' : 'write';
 }
 
@@ -586,6 +587,103 @@ export function typeBlocked(ex: Exercise, to: ExerciseType): string | null {
     return from === 'tf'
       ? 'Сначала удали утверждения — в пропуски они не превращаются.'
       : 'Сначала удали предложения — или добавь «Верно / неверно» отдельным упражнением.';
+  }
+  // Сопоставление (Tests 54): каждая строка — пара «слово → один ответ «пишет» в конце»
+  if (to === 'match' && !ex.items.every((it) => !isOrderItem(it) && isPairShape(it))) {
+    return 'В сопоставлении каждая строка — пара: слово и один ответ в конце («der Hund [собака]»). Поправь строки или добавь «Сопоставление» отдельным упражнением.';
+  }
+  return null;
+}
+
+// ---------- сопоставление (Tests 54) ----------
+
+/** Строка подходит как пара: текст слева и один пропуск «пишет» в конце */
+export function isPairShape(item: Item): boolean {
+  const gaps = item.parts.filter(isGap);
+  const last = item.parts[item.parts.length - 1];
+  return (
+    !item.context &&
+    gaps.length === 1 &&
+    isGap(last) &&
+    last.kind === 'write' &&
+    pairLeft(item) !== ''
+  );
+}
+
+/** Левая часть пары */
+export const pairLeft = (item: Item): string =>
+  item.parts
+    .filter((p): p is string => typeof p === 'string')
+    .join('')
+    .trim();
+
+/** Правая часть пары — основной ответ */
+export function pairRight(item: Item): string {
+  const gap = item.parts.find(isGap);
+  return gap && gap.kind === 'write' ? (gap.answers[0] ?? '') : '';
+}
+
+/** Новая пара «left → right» */
+export function newPairItem(content: Content, left: string, right: string): Item {
+  const ids = makeIdFactory(content);
+  const id = ids.next('i');
+  return {
+    id,
+    parts: [`${left.trim()} `, { gap: ids.next('g'), kind: 'write', answers: [right.trim()] }],
+  };
+}
+
+/** Поправить пару: id пропуска (ключ ответов) и другие верные ответы сохраняются */
+export function updatePairItem(
+  content: Content,
+  variantId: string,
+  exId: string,
+  itemId: string,
+  left: string,
+  right: string
+): Content {
+  return mapExercise(content, variantId, exId, (ex) => ({
+    ...ex,
+    items: ex.items.map((it) => {
+      if (it.id !== itemId || isOrderItem(it)) return it;
+      const old = it.parts.find(isGap);
+      const gap: WriteGap =
+        old && old.kind === 'write'
+          ? { ...old, answers: [right.trim(), ...old.answers.slice(1)] }
+          : { gap: makeIdFactory(content).next('g'), kind: 'write', answers: [right.trim()] };
+      return { ...it, parts: [`${left.trim()} `, gap] };
+    }),
+  }));
+}
+
+/**
+ * Вставка нескольких пар (Tests 54): две колонки из Excel (табуляция) или строки «a -> b».
+ * → { items } или { error } — когда ни одной пары не нашлось.
+ */
+export function pairsFromText(
+  text: string,
+  content: Content
+): { items: Item[] } | { error: string } {
+  const parsed = parseMarkup(text, { ids: makeIdFactory(content), lang: content.lang });
+  const ex = parsed.exercises.find((e) => e.layout === 'match');
+  const items = (ex?.items ?? []).filter((it): it is Item => !isOrderItem(it));
+  if (!items.length) {
+    return { error: 'Не нашёл пар: нужны две колонки (из Excel) или строки «слово -> перевод».' };
+  }
+  return { items };
+}
+
+/** Одинаковые ответы у пар — подсказка учителю (в банке будет две плитки) */
+export function pairDupNote(ex: Exercise): string | null {
+  if (ex.layout !== 'match') return null;
+  const seen = new Set<string>();
+  for (const it of ex.items) {
+    if (isOrderItem(it)) continue;
+    const r = pairRight(it).trim().toLowerCase();
+    if (r && seen.has(r)) {
+      return `Ответ «${pairRight(it)}» у нескольких пар — в банке будет столько же одинаковых плиток, засчитается любая.`;
+    }
+    seen.add(r);
   }
   return null;
 }
@@ -612,10 +710,21 @@ export function setExerciseType(
     if (to === 'order') {
       return { ...plain, defaultKind: 'write', mode: 'order' };
     }
-    if (to === 'bank') {
-      return { ...rest, defaultKind: 'write', mode: 'bank', bank: bank ?? { distractors: [] } };
+    if (to === 'match') {
+      return {
+        ...plain,
+        defaultKind: 'write',
+        mode: 'bank',
+        layout: 'match',
+        bank: bank ?? { distractors: [] },
+      };
     }
-    return { ...rest, defaultKind: to };
+    // Из сопоставления — обычные пропуски: вид «match» снимаем
+    const base = rest.layout === 'match' ? plain : rest;
+    if (to === 'bank') {
+      return { ...base, defaultKind: 'write', mode: 'bank', bank: bank ?? { distractors: [] } };
+    }
+    return { ...base, defaultKind: to };
   });
 }
 

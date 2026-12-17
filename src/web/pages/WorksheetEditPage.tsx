@@ -45,8 +45,11 @@ import {
   removeVariant,
   replaceItem,
   setBankDistractors,
+  newPairItem,
+  pairsFromText,
   setDialog,
   setExerciseType,
+  updatePairItem,
   setTfNotGiven,
   updateExercise,
   updateGap,
@@ -382,6 +385,22 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
               newOrderId={newItemId}
               onCommit={(itemId, text, tr) => commitItem(ex.id, itemId, text, tr)}
               onSetDialog={(on) => setContent((c) => setDialog(c, variant.id, ex.id, on))}
+              onSavePair={(itemId, left, right) => {
+                setContent((c) =>
+                  itemId === 'new'
+                    ? insertItems(c, variant.id, ex.id, [newPairItem(c, left, right)])
+                    : updatePairItem(c, variant.id, ex.id, itemId, left, right)
+                );
+                // После новой пары — сразу следующая
+                setEditing(itemId === 'new' ? { exId: ex.id, itemId: 'new' } : null);
+              }}
+              onPastePairs={(text) => {
+                const res = pairsFromText(text, content);
+                if ('error' in res) return res.error;
+                setContent((c) => insertItems(c, variant.id, ex.id, res.items));
+                setEditing(null);
+                return null;
+              }}
               onSaveOrder={(itemId, item) => {
                 setContent((c) =>
                   itemId === 'new'

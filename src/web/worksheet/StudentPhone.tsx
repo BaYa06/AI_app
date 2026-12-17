@@ -94,6 +94,32 @@ export function StudentPhone({
                 (p): p is Extract<StudentGap, { kind: 'choice' }> =>
                   typeof p !== 'string' && p.kind === 'choice'
               );
+              const matchRow = ex.layout === 'match';
+              const renderPart = (p: string | StudentGap, pi: number) => {
+                if (typeof p === 'string') return matchRow ? null : <Text key={pi}>{p}</Text>;
+                number += 1;
+                // «Верно / неверно» (Tests 43): поля в тексте нет, только кнопки под ним
+                if (ex.mode === 'tf') return null;
+                const gap = gaps.get(p.gap);
+                const result = checked && gap ? checkGap(gap, answers[p.gap], lang) : null;
+                const typed = answers[p.gap];
+                return p.kind === 'write' ? (
+                  <WriteBlank
+                    key={p.gap}
+                    number={number}
+                    value={typeof typed === 'object' ? '' : String(typed ?? '')}
+                    result={result}
+                    onChange={(v) => onAnswer(p.gap, v)}
+                  />
+                ) : (
+                  <ChoiceBlank
+                    key={p.gap}
+                    picked={typeof typed === 'number' ? typed : undefined}
+                    options={p.options}
+                    result={result}
+                  />
+                );
+              };
               return (
                 <View
                   key={item.id}
@@ -107,33 +133,23 @@ export function StudentPhone({
                     {item.speaker ? (
                       <Text style={{ fontWeight: '700' }}>{`${item.speaker}: `}</Text>
                     ) : null}
-                    {item.parts.map((p, pi) => {
-                      if (typeof p === 'string') return <Text key={pi}>{p}</Text>;
-                      number += 1;
-                      // «Верно / неверно» (Tests 43): поля в тексте нет, только кнопки под ним
-                      if (ex.mode === 'tf') return null;
-                      const gap = gaps.get(p.gap);
-                      const result = checked && gap ? checkGap(gap, answers[p.gap], lang) : null;
-                      const typed = answers[p.gap];
-                      return p.kind === 'write' ? (
-                        <WriteBlank
-                          key={p.gap}
-                          number={number}
-                          value={typeof typed === 'object' ? '' : String(typed ?? '')}
-                          result={result}
-                          onChange={(v) => onAnswer(p.gap, v)}
-                        />
-                      ) : (
-                        <ChoiceBlank
-                          key={p.gap}
-                          picked={typeof typed === 'number' ? typed : undefined}
-                          options={p.options}
-                          result={result}
-                        />
-                      );
-                    })}
+                    {matchRow ? null : item.parts.map(renderPart)}
                     {item.hint ? <Text color="secondary">{` (${item.hint})`}</Text> : null}
                   </Text>
+                  {matchRow ? (
+                    // Сопоставление (Tests 54): слева слово, справа место — две колонки
+                    <View style={styles.matchRow}>
+                      <Text variant="body" style={{ flex: 1 }}>
+                        {item.parts
+                          .filter((p) => typeof p === 'string')
+                          .join('')
+                          .trim()}
+                      </Text>
+                      <Text variant="body" style={{ lineHeight: 30 }}>
+                        {item.parts.map(renderPart)}
+                      </Text>
+                    </View>
+                  ) : null}
                   {item.translation ? (
                     <Text variant="caption" color="secondary" style={{ fontStyle: 'italic' }}>
                       {item.translation}
@@ -415,6 +431,7 @@ function ChoiceOptions({
 }
 
 const styles = StyleSheet.create({
+  matchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   phone: {
     width: 390,
     height: 780,
