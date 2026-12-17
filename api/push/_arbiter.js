@@ -30,7 +30,7 @@ import {
   sendNotification,
 } from './_send.js';
 import { log } from '../_log.js';
-import { NEW_MODES_PATH } from '../_worksheet/paths.js';
+import { AUDIO_PATH, NEW_MODES_PATH } from '../_worksheet/paths.js';
 import { formatInZone } from '../_timezone.js';
 
 const FCM_BATCH = 500;
@@ -193,6 +193,7 @@ async function sendHomeworkDue(sql, { dryRun }) {
       (cand.settings->>'timeLimitMin')::int AS time_limit_min,
       -- Тест с банком или сборкой (Tests 37): напоминание только версиям, которые его видят
       COALESCE(cand.worksheet_snapshot @? ${NEW_MODES_PATH}::jsonpath, false) AS new_app,
+      COALESCE(cand.worksheet_snapshot @? ${AUDIO_PATH}::jsonpath, false) AS has_audio,
       (SELECT COUNT(*)::int FROM cards WHERE id = ANY(cand.card_ids)) -
       (SELECT COUNT(*)::int FROM homework_credits hc
         WHERE hc.homework_id = cand.homework_id AND hc.user_id = cand.user_id
@@ -221,6 +222,7 @@ async function sendHomeworkDue(sql, { dryRun }) {
           dueText: formatInZone(r.due_at, r.course_tz),
           homeworkId: r.homework_id,
           ...(r.new_app ? { newApp: true } : {}),
+          ...(r.has_audio ? { audio: true } : {}),
         }
       : {
           title: r.title,

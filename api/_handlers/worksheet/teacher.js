@@ -12,6 +12,8 @@ import {
   listUnits,
   makeIdFactory,
   needsNewApp,
+  requiredLevel,
+  APP_LEVELS,
   parseMarkup,
   summarize,
   validate,
@@ -620,6 +622,8 @@ async function issueToCourse(sql, userId, w, plan, courses) {
     // Банк или сборка (Tests 37): пуш только версиям, которые такой тест видят; со сборкой —
     // «вопросов», а не «пропусков»
     newApp: needsNewApp(w.content),
+    // Аудио (Tests 58): пуш только версиям, которые его играют
+    ...(requiredLevel(w.content) >= APP_LEVELS.audio ? { audio: true } : {}),
     unit: listUnits(w.content.variants[0]).some((u) => u.kind === 'order') ? 'question' : 'gap',
     minutes: parsed.settings.timeLimitMin,
     dueText: live ? null : formatInZone(created[0].due_at, course?.timezone || DEFAULT_TIMEZONE),

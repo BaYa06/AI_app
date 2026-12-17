@@ -39,6 +39,8 @@ export interface ViewExercise {
   mode?: 'bank' | 'order' | 'tf';
   /** Вид «Диалог» (Tests 47): реплики с именами */
   layout?: 'dialog' | 'match';
+  /** Аудио задания (Tests 58): ключ R2, длительность, сколько раз слушать (null — без ограничений) */
+  audio?: { key: string; durationSec: number; plays: 1 | 2 | null; liveOnly?: boolean };
   /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
   bank?: { id: string; text: string }[];
   /** В банке есть лишние слова — «Есть лишние» */
@@ -573,6 +575,8 @@ export interface ReviewExercise {
   instruction: string;
   mode?: 'bank' | 'order' | 'tf';
   layout?: 'dialog' | 'match';
+  /** Текст аудио — если учитель показывает его в разборе (Tests 58) */
+  audioScript?: string;
   items: (ReviewItem | ReviewOrderItem)[];
 }
 

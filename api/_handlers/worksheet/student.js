@@ -14,7 +14,7 @@
  */
 import { HttpError, UUID_RE } from '../../_access.js';
 import { myHomeworkSql } from '../homework/student.js';
-import { findVariant, listUnits, needsNewApp, studentView } from '../../_worksheet/model.js';
+import { findVariant, listUnits, requiredLevel, studentView } from '../../_worksheet/model.js';
 import {
   AWAY_GRACE_MS,
   attemptDeadline,
@@ -51,7 +51,8 @@ async function myIssue(sql, me, homeworkId) {
  * старый экран теста упал бы на сборке. Список заданий такие тесты старым и не отдаёт (Tests 31).
  */
 function requireApp(hw, v) {
-  if (needsNewApp(hw.worksheet_snapshot) && !(Number(v) >= 2)) {
+  // Уровень приложения (общее правило 1): аудио — 4, банк и сборка — 2
+  if (requiredLevel(hw.worksheet_snapshot) > Math.max(1, Number(v) || 1)) {
     throw new HttpError(426, 'update');
   }
 }

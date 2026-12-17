@@ -555,25 +555,22 @@ describe('совместимость: банк и сборка только но
     expect(res.statusCode).not.toBe(426);
   });
 
-  it('my-homework: 1 — без новых способов, 2 — все, без флага — без тестов', async () => {
+  it('my-homework: 4 — все, 2 — без аудио, 1 — без новых способов и аудио, без флага — без тестов', async () => {
     const levelOf = async (query) => {
       mockQueries = [];
       await call('GET', 'my-homework', {}, query);
       const q = mockQueries.find((x) => /kind <> 'worksheet'/.test(x.text));
-      // значения: me, level >= 2, level >= 1, путь jsonpath
+      // значения: level >= 4, level >= 2, путь аудио, level >= 1, путь банка/сборки, путь аудио
       const i = q.values.findIndex((v) => typeof v === 'boolean');
-      return [q.values[i], q.values[i + 1], q.values[i + 2]];
+      return q.values.slice(i, i + 6);
     };
-    expect(await levelOf({ worksheets: '2' })).toEqual([
-      true,
-      true,
-      expect.stringContaining('order'),
-    ]);
-    expect(await levelOf({ worksheets: '1' })).toEqual([
-      false,
-      true,
-      expect.stringContaining('bank'),
-    ]);
-    expect(await levelOf({})).toEqual([false, false, expect.any(String)]);
+    const AUDIO = expect.stringContaining('audio');
+    const MODES = expect.stringContaining('order');
+    expect(await levelOf({ worksheets: '4' })).toEqual([true, true, AUDIO, true, MODES, AUDIO]);
+    expect(await levelOf({ worksheets: '2' })).toEqual([false, true, AUDIO, true, MODES, AUDIO]);
+    // Уровень 3 (диалог, сопоставление) прячет то же, что 2
+    expect(await levelOf({ worksheets: '3' })).toEqual([false, true, AUDIO, true, MODES, AUDIO]);
+    expect(await levelOf({ worksheets: '1' })).toEqual([false, false, AUDIO, true, MODES, AUDIO]);
+    expect((await levelOf({})).slice(0, 2)).toEqual([false, false]);
   });
 });

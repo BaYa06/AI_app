@@ -8,6 +8,9 @@
 export const NEW_MODES_PATH =
   '$.variants[*].exercises[*] ? (@.mode == "bank" || @.mode == "order")';
 
+/** Тест с аудио (как requiredLevel = 4 в model.js) — только для worksheets=4 (Tests 58) */
+export const AUDIO_PATH = '$.variants[*].exercises[*] ? (exists(@.audio))';
+
 /** Пропусков в варианте A снимка (у вариантов поровну — в вебе это предупреждение, не ошибка) */
 export const GAPS_PATH = '$.variants[0].exercises[*].items[*].parts[*] ? (exists(@.gap))';
 

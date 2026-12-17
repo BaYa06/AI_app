@@ -5,6 +5,14 @@
 export const PHOTO_KEY_RE =
   /^p\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
 
+/** Аудио задания (plan/new/test_builder.md, Tests 58): a/<uuid>.mp3 или .m4a */
+export const AUDIO_KEY_RE =
+  /^a\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp3|m4a)$/;
+
+export function isAudioKey(value) {
+  return typeof value === 'string' && AUDIO_KEY_RE.test(value);
+}
+
 export function isPhotoKey(value) {
   return typeof value === 'string' && PHOTO_KEY_RE.test(value);
 }

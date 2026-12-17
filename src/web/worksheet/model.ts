@@ -85,8 +85,19 @@ export type Exercise = {
   layout?: 'dialog' | 'match';
   /** Диалог: перевод реплик виден ученику (по умолчанию нет) */
   showTranslation?: boolean;
+  /** Аудио задания (Tests 58) */
+  audio?: ExerciseAudio;
   /** Пропуски или (в mode 'order') предложения-сборки */
   items: AnyItem[];
+};
+/** Аудио задания (Tests 58): plays — сколько раз слушать (null — без ограничений) */
+export type ExerciseAudio = {
+  key: string;
+  durationSec: number;
+  plays: 1 | 2 | null;
+  script?: string;
+  showScript?: boolean;
+  liveOnly?: boolean;
 };
 export type Variant = { id: string; exercises: Exercise[] };
 export type Content = { v: 1; lang: Lang; variants: Variant[] };
@@ -159,6 +170,8 @@ export type StudentExercise = {
   mode?: 'bank' | 'order' | 'tf';
   /** Вид «Диалог» (Tests 47) */
   layout?: 'dialog' | 'match';
+  /** Аудио задания (Tests 58): без текста */
+  audio?: { key: string; durationSec: number; plays: 1 | 2 | null; liveOnly?: boolean };
   bank?: { id: string; text: string }[];
   hasExtra?: boolean;
 };
@@ -182,6 +195,8 @@ export const LIMITS = M.LIMITS as unknown as {
   sentence: number;
   answer: number;
   bankAnswer: number;
+  audioSec: number;
+  audioScript: number;
   matchMin: number;
   matchMax: number;
   speaker: number;

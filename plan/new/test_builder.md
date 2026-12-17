@@ -933,6 +933,18 @@ L1–L3 (ученик) и LT1–LT2 (учитель) на холсте.
   «На уроке»), `studentView` без `script`, `studentReview` со `script` при `showScript`; снимок,
   копия варианта и дубликат теста сохраняют `audio` (общее правило 2); уровень совместимости
   (правило 1). Миграция: `worksheet_attempts.plays`, `worksheet-prepare` (правило 4). TS-типы, тесты.
+  - ✅ **58.1 (17.12.2026): модель и уровни.** `audio` у упражнения, `validateAudio` (ключ
+    `a/<uuid>.mp3|m4a` — `isAudioKey`, ≤ 600 с, `plays` 1/2/null, `script` ≤ 3 000),
+    `studentView` — без текста, `studentReview` — `audioScript` при `showScript`; копия варианта
+    и снимок сохраняют `audio` (JSON-копия). **Уровни (правило 1):** `requiredLevel` — 1 / 2 /
+    4 (`APP_LEVELS`; 3 — диалог и сопоставление, без блокировки); `AUDIO_PATH` в
+    `paths.js`; список заданий: `worksheets=4` — все, 2–3 — без аудио, 1 — без банка, сборки и
+    аудио; 426 в `worksheet-start` / `-result`, если `v` ниже уровня теста; пуш о тесте с
+    аудио — `WORKSHEET_V4_MIN_APP_VERSION = '99.0.0'` (не уходит никому, пока Tests 62 не
+    поставит номер). Приложение пока шлёт `worksheets=2`, `v=3` — тесты с аудио ему не видны.
+    `toMarkup` аудио не несёт: «Вставить текст» поверх — сохранить `audio` в редакторе (Tests 61).
+    Тесты `worksheetAudio.test.js`.
+  - [ ] 58.2: миграция `worksheet_attempts.plays`, `worksheet-prepare` (правило 4).
 - [ ] **Tests 59. Хранилище.** Подписанная ссылка на загрузку аудио (тип `audio/mpeg` или
   `audio/mp4`, размер ≤ 10 МБ, лимит в день), ключ `a/<uuid>.mp3|m4a`; `photo-gc` смотрит `a/` и
   ссылки из тестов и снимков; `worksheet-play` (счётчик). Тесты на лимиты, уборщика и счётчик.

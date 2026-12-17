@@ -77,7 +77,21 @@
  *   Старое приложение (v < 3) видит обычный банк «der Hund [ ]».
  */
 
+/*
+ * Аудио задания (Tests 58, этап 13): у упражнения необязательное
+ *   audio: { key: 'a/<uuid>.mp3|m4a', durationSec, plays: 1 | 2 | null, script?, showScript?,
+ *            liveOnly? }
+ *   plays — сколько раз можно слушать (null — без ограничений); script — текст аудио (ученик видит
+ *   только в разборе и только при showScript); liveOnly — «На уроке включаю сам» (только выдача
+ *   «На уроке»). Ученику до сдачи script не отдаём.
+ *
+ * Уровни приложения (общее правило 1): 1 — пропуски, 2 — банк и «Собери», 3 — диалог и
+ *   сопоставление (без блокировки: старым отдаём упрощённый вид), 4 — аудио. requiredLevel —
+ *   какой нужен тесту; приложение шлёт свой уровень (v, worksheets).
+ */
+
 import { makeRng, shuffleWith } from '../_exam/rng.js';
+import { isAudioKey } from '../_photoKey.js';
 
 export const LANGS = ['en', 'de'];
 
@@ -96,6 +110,8 @@ export const LIMITS = {
   sentence: 500, // символов текста в предложении (без ответов)
   answer: 60,
   bankAnswer: 150, // ответ-фраза и лишняя фраза в банке (Tests 47)
+  audioSec: 600, // длительность аудио задания (Tests 58)
+  audioScript: 3000, // текст аудио
   matchMin: 3, // пар в сопоставлении (Tests 53)
   matchMax: 12,
   speaker: 24, // имя говорящего в диалоге
@@ -199,14 +215,36 @@ export function listUnits(variant) {
   return out;
 }
 
+/** Уровни приложения (см. шапку): какой номер у какой возможности */
+export const APP_LEVELS = { base: 1, bank: 2, dialog: 3, audio: 4 };
+
 /**
- * Тесту нужно приложение с банком и сборкой (Tests 31): есть упражнение mode 'bank' или 'order'.
- * Такой тест ученику отдаём только по worksheets=2.
+ * Какой уровень приложения нужен тесту (общее правило 1): аудио — 4, банк или «Собери» — 2,
+ * иначе 1. Диалог и сопоставление уровень не поднимают: старому приложению — упрощённый вид.
  */
+export function requiredLevel(content) {
+  let level = APP_LEVELS.base;
+  for (const v of content?.variants || []) {
+    for (const ex of v.exercises || []) {
+      if (ex.audio) return APP_LEVELS.audio;
+      if (ex.mode === 'bank' || ex.mode === 'order') level = APP_LEVELS.bank;
+    }
+  }
+  return level;
+}
+
+/** Тесту нужно приложение новее первого (Tests 31): банк, сборка или аудио */
 export function needsNewApp(content) {
-  return (content?.variants || []).some((v) =>
-    (v.exercises || []).some((ex) => ex.mode === 'bank' || ex.mode === 'order')
-  );
+  return requiredLevel(content) > APP_LEVELS.base;
+}
+
+/** Ключи аудио документа (Tests 59): для уборщика и списка файлов варианта */
+export function audioKeys(content) {
+  const keys = [];
+  for (const v of content?.variants || []) {
+    for (const ex of v.exercises || []) if (ex.audio?.key) keys.push(ex.audio.key);
+  }
+  return keys;
 }
 
 /** Упражнение «банк слов» (Tests 29) */
@@ -1063,6 +1101,36 @@ function validateTf(ex, items, w, push, lang) {
   });
 }
 
+/** Аудио задания (Tests 58): ключ R2, длительность, сколько раз слушать, текст */
+function validateAudio(audio, w, push) {
+  if (!audio || typeof audio !== 'object') {
+    push('bad_audio', w, 'повреждено аудио задания');
+    return;
+  }
+  if (!isAudioKey(audio.key)) push('bad_audio', w, 'аудио не загружено');
+  const sec = Number(audio.durationSec);
+  if (!Number.isFinite(sec) || sec <= 0) push('bad_audio', w, 'неизвестна длительность аудио');
+  else if (sec > LIMITS.audioSec) {
+    push('long_audio', w, `аудио длиннее ${LIMITS.audioSec / 60} минут`);
+  }
+  if (![1, 2, null].includes(audio.plays ?? null)) {
+    push('bad_plays', w, 'слушать можно 1 раз, 2 раза или без ограничений');
+  }
+  if (String(audio.script ?? '').length > LIMITS.audioScript) {
+    push('long_script', w, `текст аудио длиннее ${LIMITS.audioScript} знаков`);
+  }
+}
+
+/** Аудио ученику (Tests 58): без текста — он только в разборе */
+function audioView(audio) {
+  return {
+    key: audio.key,
+    durationSec: audio.durationSec,
+    plays: audio.plays ?? null,
+    ...(audio.liveOnly ? { liveOnly: true } : {}),
+  };
+}
+
 /** Сопоставление (Tests 53): 3–12 пар, в каждой — левая часть и один ответ «пишет» в конце */
 function validateMatch(items, w, push) {
   if (items.length && items.length < LIMITS.matchMin) {
@@ -1152,6 +1220,7 @@ export function validate(content) {
       } else if (ex?.layout !== undefined && (ex.layout !== 'dialog' || isOrder(ex))) {
         push('bad_layout', w, 'вид «Диалог» — только для упражнений с пропусками');
       }
+      if (ex?.audio !== undefined) validateAudio(ex.audio, w, push);
       if (isTf(ex)) validateTf(ex, items, w, push, content.lang);
       if (isBank(ex)) validateBank(ex, w, push, content.lang);
       if (isOrder(ex)) {
@@ -1285,6 +1354,7 @@ export function studentView(variant, seed, opts = {}) {
       ...(isOrder(ex) ? { mode: 'order' } : {}),
       // «True / False» (Tests 42): варианты уже в постоянном порядке; старое приложение рисует выбор
       ...(isTf(ex) ? { mode: 'tf' } : {}),
+      ...(ex.audio ? { audio: audioView(ex.audio) } : {}),
       // Диалог (Tests 47) и сопоставление (Tests 53) — только приложению, которое их рисует
       ...(ex.layout && v >= DIALOG_APP_LEVEL ? { layout: ex.layout } : {}),
       items: (ex.items || []).map((item) =>

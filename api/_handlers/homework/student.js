@@ -18,18 +18,20 @@ import { HttpError, UUID_RE } from '../../_access.js';
 import { settleHomework, MAX_HOMEWORK_WORDS } from '../../_homework.js';
 import { issueStatus } from '../../_worksheet/settings.js';
 import { finalizeMine } from '../../_worksheet/store.js';
-import { GAPS_PATH, NEW_MODES_PATH, ORDER_PATH } from '../../_worksheet/paths.js';
+import { AUDIO_PATH, GAPS_PATH, NEW_MODES_PATH, ORDER_PATH } from '../../_worksheet/paths.js';
 
 const RECENT_SUBMITTED_DAYS = 3;
 const OVERDUE_VISIBLE_DAYS = 30;
 
 /**
  * Уровень тестов, который понимает приложение (?worksheets=): 0 — никаких, 1 — пропуски «пишет»
- * и «выбор» (Tests 15), 2 — ещё банк слов и «Собери предложение» (Tests 31).
+ * и «выбор» (Tests 15), 2 — ещё банк слов и «Собери предложение» (Tests 31), 3 — то же (диалог и
+ * сопоставление не прячем), 4 — ещё аудио (Tests 58).
  */
+export const MAX_WORKSHEET_LEVEL = 4;
 export function worksheetLevel(value) {
   const n = Number(value);
-  return n >= 2 ? 2 : n === 1 ? 1 : 0;
+  return n >= 4 ? 4 : n >= 2 ? 2 : n === 1 ? 1 : 0;
 }
 
 /**
@@ -37,7 +39,7 @@ export function worksheetLevel(value) {
  * worksheets — вместе с тестами: true или 2 — все, 1 — без банка и сборки, false/0 — без тестов.
  */
 export function myHomeworkSql(sql, me, { worksheets = false } = {}) {
-  const level = worksheets === true ? 2 : worksheetLevel(worksheets);
+  const level = worksheets === true ? MAX_WORKSHEET_LEVEL : worksheetLevel(worksheets);
   return sql`
     SELECT h.id FROM homework h
     JOIN course_members cm ON cm.course_id = h.course_id
@@ -46,8 +48,11 @@ export function myHomeworkSql(sql, me, { worksheets = false } = {}) {
       -- Тест с пропусками (plan/new/test_builder.md, Tests 6 и 15): старое приложение показало бы
       -- «Изучить» с пустым списком слов, поэтому тест видит только то, что прислало worksheets=1
       -- Tests 31: банк слов и сборку старый экран теста не покажет — такие тесты только для 2
-      AND (h.kind <> 'worksheet' OR ${level >= 2}
-        OR (${level >= 1} AND NOT (h.worksheet_snapshot @? ${NEW_MODES_PATH}::jsonpath)))
+      -- Tests 58: аудио старое приложение не сыграет — такие тесты только для 4
+      AND (h.kind <> 'worksheet' OR ${level >= 4}
+        OR (${level >= 2} AND NOT (h.worksheet_snapshot @? ${AUDIO_PATH}::jsonpath))
+        OR (${level >= 1} AND NOT (h.worksheet_snapshot @? ${NEW_MODES_PATH}::jsonpath)
+          AND NOT (h.worksheet_snapshot @? ${AUDIO_PATH}::jsonpath)))
       AND (h.assign_all OR EXISTS (
         SELECT 1 FROM homework_assignees ha WHERE ha.homework_id = h.id AND ha.user_id = ${me}::uuid
       ))
