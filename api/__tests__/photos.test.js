@@ -162,7 +162,7 @@ describe('уборщик (Photo 5)', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const k = (n) => `p/00000000-0000-4000-8000-${String(n).padStart(12, '0')}.jpg`;
 
-  function setup({ objects, used = [] }) {
+  function setup({ objects, used = [], inTests = [] }) {
     const deleted = [];
     const r2 = {
       listObjects: async (_cfg, { continuationToken }) =>
@@ -179,6 +179,10 @@ describe('уборщик (Photo 5)', () => {
       calls.push({ text, values });
       if (/unnest/.test(text))
         return Promise.resolve(values[0].filter((x) => used.includes(x)).map((x) => ({ k: x })));
+      if (/jsonb_path_query/.test(text)) {
+        const keys = values[values.length - 1];
+        return Promise.resolve(keys.filter((x) => inTests.includes(x)).map((x) => ({ k: x })));
+      }
       return Promise.resolve([]);
     };
     return { r2, sql, deleted, calls };
@@ -212,6 +216,46 @@ describe('уборщик (Photo 5)', () => {
     const q = calls.find((c) => /unnest/.test(c.text));
     expect(q.text).toMatch(/c\.back_image_url = k/);
     expect(q.text).toMatch(/lc\.back_image_url = k/);
+  });
+});
+
+describe('уборщик и картинки тестов (Tests 67)', () => {
+  const NOW = Date.parse('2026-12-17T00:00:00Z');
+  const DAY = 24 * 60 * 60 * 1000;
+  const k = (n) => `p/00000000-0000-4000-8000-${String(n).padStart(12, '0')}.jpg`;
+  const run = async ({ inTests }) => {
+    const deleted = [];
+    const calls = [];
+    const r2 = {
+      listObjects: async () => ({
+        items: [
+          { key: k(1), lastModified: NOW - 3 * DAY }, // картинка вопроса в тесте
+          { key: k(2), lastModified: NOW - 3 * DAY }, // убрана из теста → удалить
+        ],
+        nextToken: null,
+      }),
+      deleteObject: async (_cfg, key) => deleted.push(key),
+    };
+    const sql = (strings, ...values) => {
+      const text = strings.join('?');
+      calls.push({ text, values });
+      if (/jsonb_path_query/.test(text)) {
+        const keys = values[values.length - 1];
+        return Promise.resolve(keys.filter((x) => inTests.includes(x)).map((x) => ({ k: x })));
+      }
+      return Promise.resolve([]);
+    };
+    await photoGc(sql, { env: { ...ENV, PHOTO_GC_DELETE: '1' }, now: NOW, r2 });
+    return { deleted, calls };
+  };
+
+  it('картинка из теста или снимка не удаляется, убранная из теста — удаляется', async () => {
+    const { deleted, calls } = await run({ inTests: [k(1)] });
+    expect(deleted).toEqual([k(2)]);
+    const q = calls.find((c) => /jsonb_path_query/.test(c.text));
+    expect(q.text).toContain('FROM worksheets');
+    expect(q.text).toContain('worksheet_snapshot');
+    expect(q.values).toContain('$.variants[*].exercises[*].items[*].image.key');
   });
 });
 

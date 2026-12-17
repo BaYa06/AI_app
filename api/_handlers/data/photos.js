@@ -10,6 +10,7 @@ import { HttpError, uuid } from '../../_access.js';
 import { submitFeedback } from './feedback.js';
 import { assertAdmin } from './admin.js';
 import { r2Config, presignPut, listObjects, deleteObject, isPhotoKey } from '../../_r2.js';
+import { IMAGE_KEYS_PATH } from '../../_worksheet/paths.js';
 
 /** Сжатое на телефоне фото (800 px, JPEG 0.6) весит ~50–80 КБ; больше 300 КБ не принимаем. */
 export const PHOTO_MAX_BYTES = 300 * 1024;
@@ -63,7 +64,8 @@ const LIST_PAGES_MAX = 50;
 
 /**
  * Какие из ключей ещё нужны: на них ссылается карточка пользователя или библиотеки — лицом
- * (image_url) или оборотом (back_image_url, plan/new/card_editor.md, Editor 3).
+ * (image_url) или оборотом (back_image_url, plan/new/card_editor.md, Editor 3), картинка вопроса
+ * в тесте (в том числе удалённом) или в снимке выданного теста (Tests 67: ключи те же, p/…).
  */
 export async function referencedKeys(sql, keys) {
   const used = new Set();
@@ -77,6 +79,20 @@ export async function referencedKeys(sql, keys) {
          OR EXISTS (SELECT 1 FROM library_cards lc WHERE lc.back_image_url = k)
     `;
     for (const r of rows) used.add(r.k);
+    const left = chunk.filter((k) => !used.has(k));
+    if (left.length) {
+      const inTests = await sql`
+        SELECT DISTINCT k FROM (
+          SELECT jsonb_path_query(content, ${IMAGE_KEYS_PATH}::jsonpath) #>> '{}' AS k
+          FROM worksheets
+          UNION ALL
+          SELECT jsonb_path_query(worksheet_snapshot, ${IMAGE_KEYS_PATH}::jsonpath) #>> '{}'
+          FROM homework WHERE worksheet_snapshot IS NOT NULL
+        ) t
+        WHERE k = ANY(${left}::text[])
+      `;
+      for (const r of inTests) used.add(r.k);
+    }
   }
   return used;
 }
