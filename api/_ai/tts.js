@@ -28,7 +28,7 @@ const VOICES = {
   tr: 'tr-TR-EmelNeural',
 };
 
-const escapeXml = (s) =>
+export const escapeXml = (s) =>
   s.replace(
     /[<>&'"]/g,
     (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]

@@ -18,6 +18,7 @@ const HANDLERS = {
   'worksheet-distractors': () => import('./_ai/worksheet-distractors.js'),
   usage: () => import('./_ai/usage.js'),
   tts: () => import('./_ai/tts.js'),
+  'worksheet-tts': () => import('./_ai/worksheet-tts.js'),
 };
 
 export default async function handler(req, res) {

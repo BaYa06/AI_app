@@ -22,7 +22,7 @@ function getSql() {
   return createSql();
 }
 
-async function ensureTable(sql) {
+export async function ensureTable(sql) {
   if (!tableReady) {
     tableReady = sql`
       CREATE TABLE IF NOT EXISTS api_rate_limits (

@@ -81,6 +81,16 @@ export function parseListXml(xml) {
   return { items, nextToken: truncated ? next || null : null };
 }
 
+/** Загрузка файла с сервера (озвучка теста, Tests 60): сервер сам кладёт готовый MP3. */
+export async function putObject(cfg, key, body, contentType) {
+  const res = await client(cfg).fetch(`${cfg.endpoint}/${key}`, {
+    method: 'PUT',
+    headers: { 'content-type': contentType },
+    body,
+  });
+  if (!res.ok) throw new Error(`R2 put failed: ${res.status}`);
+}
+
 export async function deleteObject(cfg, key) {
   const res = await client(cfg).fetch(`${cfg.endpoint}/${key}`, { method: 'DELETE' });
   if (!res.ok && res.status !== 404) throw new Error(`R2 delete failed: ${res.status}`);
