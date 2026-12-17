@@ -127,6 +127,10 @@ function unitAnswer(unit) {
   return unit.kind === 'order' ? joinWords(unit.order.words) : shownAnswer(unit.gap);
 }
 
+/** Утверждение «Верно / неверно» (Tests 45): в итогах — «утверждение N», не «пропуск N» */
+const tfFlag = (variant, unit) =>
+  unit.kind !== 'order' && isTf(variant.exercises[unit.exercise - 1]) ? { tf: true } : {};
+
 /** Строка единицы для учителя: пропуск — предложение с [ответом], сборка — перевод (или ответ) */
 function unitSentence(variant, unit) {
   if (unit.kind === 'order') {
@@ -198,6 +202,7 @@ export function gapStats(snapshot, attempts) {
         exercise: unit.exercise,
         item: unit.item,
         kind: unit.kind,
+        ...tfFlag(variant, unit),
         answer: unitAnswer(unit),
         sentence: unitSentence(variant, unit),
         accepted: unitAccepted(unit),
@@ -317,6 +322,7 @@ export function attemptReview(snapshot, attempt) {
       exercise: unit.exercise,
       item: unit.item,
       kind: unit.kind,
+      ...tfFlag(variant, unit),
       sentence: unitSentence(variant, unit),
       answer: unitAnswer(unit),
       given:
@@ -433,6 +439,7 @@ export function compareGroups(issues) {
           variant: g.variant,
           number: g.number,
           unit: g.kind,
+          ...(g.tf ? { tf: true } : {}),
           sentence: g.sentence,
           answer: g.answer,
           perGroup: {},

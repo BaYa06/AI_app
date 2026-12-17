@@ -161,6 +161,8 @@ export type CompareGap = {
   answer: string;
   /** Вид вопроса (Tests 33): пропуск или предложение-сборка; в старом ответе сервера поля нет */
   unit?: 'write' | 'choice' | 'order';
+  /** Утверждение «Верно / неверно» (Tests 45) */
+  tf?: boolean;
   /** homeworkId → доля ошибок; null — мало сданных работ; нет ключа — пропуска в той выдаче нет */
   perGroup: Record<string, CompareCell>;
   kind: 'everywhere' | 'one' | null;
@@ -211,6 +213,8 @@ export type ResultGap = {
   /** 'order' — предложение-сборка (Tests 31): gapId — id предложения, answer — порядок строкой,
    *  sentence — перевод, half — «частично» */
   kind: 'write' | 'choice' | 'order';
+  /** Утверждение «Верно / неверно» (Tests 45): «утверждение N» */
+  tf?: boolean;
   answer: string;
   sentence: string;
   accepted: string[];
@@ -255,6 +259,7 @@ export type AttemptGap = {
   exercise: number;
   item: number;
   kind: 'write' | 'choice' | 'order';
+  tf?: boolean;
   sentence: string;
   answer: string;
   given: string | null;

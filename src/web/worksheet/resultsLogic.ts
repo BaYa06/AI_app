@@ -71,11 +71,12 @@ export function hardGaps(gaps: ResultGap[]): ResultGap[] {
 
 // ---------- сборка в итогах (Tests 33) ----------
 
-type UnitLike = { kind: string; number: number };
+type UnitLike = { kind: string; number: number; tf?: boolean };
 
-/** «пропуск 3» или «предложение 3» (сборка) — номер вопроса в итогах */
+/** «пропуск 3», «предложение 3» (сборка) или «утверждение 3» (верно / неверно) — номер вопроса */
 export function unitLabel(g: UnitLike): string {
-  return g.kind === 'order' ? `предложение ${g.number}` : `пропуск ${g.number}`;
+  if (g.kind === 'order') return `предложение ${g.number}`;
+  return g.tf ? `утверждение ${g.number}` : `пропуск ${g.number}`;
 }
 
 /** «Верно: …»: у сборки порядки через « · » (в предложениях бывают запятые) */

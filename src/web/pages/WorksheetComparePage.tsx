@@ -181,7 +181,7 @@ function GapList({
         gaps.map((g) => (
           <View key={g.gapId} style={{ gap: spacing.xxs }}>
             <Text variant="caption" color="secondary">
-              {`Вариант ${g.variant} · ${unitLabel({ kind: g.unit ?? 'write', number: g.number })} · верно: ${g.answer}`}
+              {`Вариант ${g.variant} · ${unitLabel({ kind: g.unit ?? 'write', number: g.number, tf: g.tf })} · верно: ${g.answer}`}
               {showWho ? ` · трудно: ${groupTitle(groups, g.hardIn)}` : ''}
             </Text>
             <Sentence text={g.sentence} />

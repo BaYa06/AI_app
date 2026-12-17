@@ -5,7 +5,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { scoreAnswers } from '../_worksheet/check.js';
-import { studentReview } from '../_worksheet/results.js';
+import { attemptReview, gapStats, studentReview } from '../_worksheet/results.js';
 import {
   copyVariant,
   listUnits,
@@ -185,5 +185,17 @@ describe('ученик и баллы', () => {
       verdict: 'wrong',
     });
     expect(gapOf(ex.items[2])).toMatchObject({ given: null, verdict: 'none' });
+  });
+
+  it('итоги учителя: «утверждение», предложение с ответом подписью', () => {
+    const [g1] = exercises[0].items.map((it) => gapOf(it).gap);
+    const att = { variant_id: 'A', answers: { [g1]: 1 }, submitted_at: '2026-12-17' };
+    const stats = gapStats(doc(exercises), [att]);
+    const row = stats.find((g) => g.gapId === g1);
+    expect(row).toMatchObject({ tf: true, kind: 'choice', answer: 'Richtig' });
+    expect(row.sentence).toBe('Anna wohnt in Berlin. [Richtig]');
+    expect(row.topWrong).toMatchObject({ text: 'Falsch', value: 1 });
+    const card = attemptReview(doc(exercises), att).gaps[0];
+    expect(card).toMatchObject({ tf: true, given: 'Falsch', answer: 'Richtig', verdict: 'wrong' });
   });
 });

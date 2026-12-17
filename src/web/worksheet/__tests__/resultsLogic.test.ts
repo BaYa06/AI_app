@@ -170,6 +170,7 @@ describe('сборка в итогах (Tests 33)', () => {
   it('подписи: «предложение 4» и «частично», у пропуска — как раньше', () => {
     expect(unitLabel(order)).toBe('предложение 4');
     expect(unitLabel(writeGap)).toBe('пропуск 4');
+    expect(unitLabel({ ...writeGap, kind: 'choice', tf: true })).toBe('утверждение 4');
     expect(errorCaption(order, 'Вариант A · ')).toBe(
       'Вариант A · предложение 4 · ошибок 67 % · частично 4'
     );
