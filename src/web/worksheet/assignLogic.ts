@@ -189,6 +189,8 @@ export function assignErrorText(reason: string | undefined): string | null {
       return 'Кого-то из учеников уже нет в курсе. Обнови страницу.';
     case 'variants':
       return 'Такого варианта в тесте нет. Обнови страницу.';
+    case 'liveOnly':
+      return 'В тесте есть аудио «На уроке включаю сам» — такой тест выдаётся только «На уроке». Выключи настройку в редакторе, чтобы задать на дом.';
     default:
       return null;
   }

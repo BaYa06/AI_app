@@ -20,6 +20,9 @@ import { r2Config, putObject } from '../_r2.js';
 import { LIMITS, splitSpeaker } from '../_worksheet/model.js';
 import { escapeXml } from './tts.js';
 import { ensureTable } from './usage.js';
+import { voicesFor } from '../_worksheet/voices.js';
+
+export { WORKSHEET_VOICES, voicesFor } from '../_worksheet/voices.js';
 import { reserveAudioKey } from '../_handlers/worksheet/audio.js';
 
 export const MONTHLY_CHARS = Number(process.env.WORKSHEET_TTS_MONTHLY_CHARS) || 20000;
@@ -29,30 +32,6 @@ const TIMEOUT_MS = 60_000;
 export const MAX_VOICE_BLOCKS = 50;
 /** audio-24khz-48kbitrate-mono-mp3: 48 кбит/с = 6 000 байт в секунду */
 const MP3_BYTES_PER_SEC = 6000;
-
-/**
- * Голоса Azure Neural по языку: первый — рассказчик; дальше чередуем женский и мужской, чтобы
- * в диалоге говорящих было легко различить.
- */
-export const WORKSHEET_VOICES = {
-  en: ['en-US-AvaNeural', 'en-US-AndrewNeural', 'en-US-EmmaNeural', 'en-US-BrianNeural'],
-  de: ['de-DE-KatjaNeural', 'de-DE-ConradNeural', 'de-DE-AmalaNeural', 'de-DE-KillianNeural'],
-  ru: ['ru-RU-SvetlanaNeural', 'ru-RU-DmitryNeural', 'ru-RU-DariyaNeural'],
-  es: ['es-ES-ElviraNeural', 'es-ES-AlvaroNeural'],
-  fr: ['fr-FR-DeniseNeural', 'fr-FR-HenriNeural'],
-  it: ['it-IT-ElsaNeural', 'it-IT-DiegoNeural'],
-  zh: ['zh-CN-XiaoxiaoNeural', 'zh-CN-YunxiNeural'],
-  ja: ['ja-JP-NanamiNeural', 'ja-JP-KeitaNeural'],
-  ko: ['ko-KR-SunHiNeural', 'ko-KR-InJoonNeural'],
-  tr: ['tr-TR-EmelNeural', 'tr-TR-AhmetNeural'],
-};
-
-export function voicesFor(lang) {
-  const base = String(lang || '')
-    .toLowerCase()
-    .split('-')[0];
-  return WORKSHEET_VOICES[base] || null;
-}
 
 /**
  * Текст → блоки { voice, text } для SSML. Говорящие получают голоса по порядку появления

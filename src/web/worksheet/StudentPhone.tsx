@@ -21,6 +21,8 @@ import {
   type StudentVariant,
 } from './model';
 import { LETTERS } from './GapPanel';
+import { studentAudioCaption } from './audioLogic';
+import { Headphones } from 'lucide-react-native';
 
 export type Answers = Record<string, string | number | OrderAnswer>;
 /** Предложения-сборки варианта с ответами (из документа) и «всё или ничего» упражнения */
@@ -68,6 +70,15 @@ export function StudentPhone({
                 </Text>
               ) : null}
             </View>
+            {ex.audio ? (
+              <View
+                style={[styles.audio, { backgroundColor: colors.surfaceMuted }]}
+                accessibilityLabel={`Аудио, ${studentAudioCaption(ex.audio)}`}
+              >
+                <Headphones size={16} color={colors.primary} />
+                <Text variant="bodySmall">{studentAudioCaption(ex.audio)}</Text>
+              </View>
+            ) : null}
             {ex.items.map((item, ii, all) => {
               // Номер — только у строк с вопросом: строки без пропуска (Tests 48) не считаются
               const no = all.slice(0, ii + 1).filter((it) => isOrderView(it) || !it.context).length;
@@ -431,6 +442,13 @@ function ChoiceOptions({
 }
 
 const styles = StyleSheet.create({
+  audio: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    padding: spacing.s,
+    borderRadius: borderRadius.s,
+  },
   matchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   phone: {
     width: 390,

@@ -7,7 +7,7 @@
  */
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, Headphones, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { alpha, borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -20,6 +20,7 @@ import { SentenceText } from './SentenceText';
 import { BankEditor, OrderEditor, OrderRow } from './OrderBlocks';
 import { TfEditor, TfRow } from './TfBlocks';
 import { PairEditor, PairRow } from './MatchBlocks';
+import { AudioBlock } from './AudioBlock';
 import {
   bankMixNote,
   pairDupNote,
@@ -56,6 +57,8 @@ export function ExerciseBlock({
   count,
   variantId,
   lang,
+  worksheetId,
+  mediaBaseUrl,
   newOrderId,
   selectedGap,
   editing,
@@ -84,6 +87,9 @@ export function ExerciseBlock({
   count: number;
   variantId: string;
   lang: Lang;
+  /** Тест и адрес файлов R2 — для блока «Аудио» (Tests 61) */
+  worksheetId: string;
+  mediaBaseUrl: string | null;
   /** id для нового предложения-сборки (из фабрики документа) */
   newOrderId: string;
   selectedGap: string | null;
@@ -130,6 +136,8 @@ export function ExerciseBlock({
   const [tfNote, setTfNote] = useState<string | null>(null);
   const adding = editing?.exId === exercise.id && editing.itemId === 'new';
   const [typeNote, setTypeNote] = useState<string | null>(null);
+  // Блок «Аудио» открыт: есть аудио или учитель нажал «Аудио»
+  const [audioOpen, setAudioOpen] = useState(false);
   const pickType = (t: ExerciseType) => {
     const why = typeBlocked(exercise, t);
     setTypeNote(why);
@@ -201,6 +209,29 @@ export function ExerciseBlock({
           {typeNote}
         </Text>
       ) : null}
+      {exercise.audio || audioOpen ? (
+        <AudioBlock
+          audio={exercise.audio}
+          worksheetId={worksheetId}
+          mediaBaseUrl={mediaBaseUrl}
+          lang={lang}
+          onChange={(audio) => {
+            onChange({ audio });
+            if (!audio) setAudioOpen(false);
+          }}
+        />
+      ) : (
+        <View style={styles.kindRow}>
+          <Button
+            variant="quiet"
+            size="s"
+            icon={Headphones}
+            title="Аудио"
+            accessibilityLabel={`Добавить аудио к упражнению ${index + 1}`}
+            onPress={() => setAudioOpen(true)}
+          />
+        </View>
+      )}
       {type === 'bank' || match ? (
         <BankEditor exercise={exercise} lang={lang} onChange={onSetBank} />
       ) : null}

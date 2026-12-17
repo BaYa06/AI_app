@@ -447,6 +447,34 @@ describe('worksheet-assign', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it('аудио «На уроке включаю сам» — на дом нельзя (Tests 61)', async () => {
+    const c = content();
+    c.variants[0].exercises[0].audio = {
+      key: 's/0b6f2a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b.mp3',
+      durationSec: 60,
+      plays: 2,
+      liveOnly: true,
+    };
+    iOwn(row({ content: c }));
+    const res = await call('POST', 'worksheet-assign', {
+      worksheetId: WS,
+      mode: 'homework',
+      dueAt: new Date(Date.now() + 2 * 86400e3).toISOString(),
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.reason).toBe('liveOnly');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('worksheet-get отдаёт адрес файлов R2', async () => {
+    const prev = process.env.R2_PUBLIC_URL;
+    process.env.R2_PUBLIC_URL = 'https://img.example/';
+    iOwn();
+    const res = await call('GET', 'worksheet-get', {}, { id: WS });
+    expect(res.body.worksheet.mediaBaseUrl).toBe('https://img.example');
+    process.env.R2_PUBLIC_URL = prev;
+  });
+
   it('на уроке без времени — 400', async () => {
     iOwn();
     const res = await call('POST', 'worksheet-assign', { worksheetId: WS, mode: 'live' });

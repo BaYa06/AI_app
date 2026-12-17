@@ -382,6 +382,8 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
               }}
               onEdit={setEditing}
               lang={content.lang}
+              worksheetId={worksheet.id}
+              mediaBaseUrl={worksheet.mediaBaseUrl ?? null}
               newOrderId={newItemId}
               onCommit={(itemId, text, tr) => commitItem(ex.id, itemId, text, tr)}
               onSetDialog={(on) => setContent((c) => setDialog(c, variant.id, ex.id, on))}

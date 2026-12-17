@@ -269,6 +269,7 @@ export type ExercisePatch = Partial<
     | 'hideTranslation'
     | 'strict'
     | 'showTranslation'
+    | 'audio'
   >
 >;
 

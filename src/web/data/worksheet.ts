@@ -118,6 +118,17 @@ export type Worksheet = {
   updatedAt: string;
   errors: ValidationError[];
   issues?: WorksheetIssue[];
+  /** Адрес файлов R2 (worksheet-get): ссылка на аудио = mediaBaseUrl + '/' + ключ (Tests 61) */
+  mediaBaseUrl?: string | null;
+};
+
+/** Готовое аудио после загрузки или озвучки (Tests 61) */
+export type AudioTicket = { key: string; publicUrl: string | null };
+export type TtsResult = AudioTicket & {
+  durationSec: number;
+  voices: Record<string, string>;
+  chars: number;
+  usage: { used: number; limit: number; resetAt: string };
 };
 
 export type AssignInput = {
@@ -375,6 +386,43 @@ export const WorksheetData = {
     }
     const data = await callAi<{ options?: string[] }>('worksheet-distractors', input);
     return data.options ?? [];
+  },
+
+  /**
+   * Свой файл аудио (Tests 61): ссылка от сервера → браузер сам кладёт файл в R2. Тип и размер
+   * подписаны — R2 не примет другой файл. Ошибка загрузки — WebApiError с serverError upload_failed.
+   */
+  async uploadAudio(
+    worksheetId: string,
+    file: Blob,
+    contentType: 'audio/mpeg' | 'audio/mp4'
+  ): Promise<AudioTicket> {
+    const ticket = await call<AudioTicket & { uploadUrl: string }>('worksheet-audio-url', {
+      method: 'POST',
+      body: { worksheetId, contentType, size: file.size },
+    });
+    let res: Response;
+    try {
+      res = await fetch(ticket.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: file,
+      });
+    } catch {
+      throw new WebApiError('network', 0, 'upload_failed');
+    }
+    if (!res.ok) throw new WebApiError(classifyStatus(res.status), res.status, 'upload_failed');
+    return { key: ticket.key, publicUrl: ticket.publicUrl };
+  },
+
+  /** Озвучить текст аудио (Tests 60): сервер сам кладёт MP3 в R2 */
+  tts(input: {
+    worksheetId: string;
+    lang: Lang;
+    text: string;
+    voices?: Record<string, string>;
+  }): Promise<TtsResult> {
+    return callAi<TtsResult>('worksheet-tts', input);
   },
 
   save(input: {

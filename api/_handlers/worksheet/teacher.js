@@ -121,6 +121,13 @@ async function ownedCourse(sql, courseId, userId) {
 }
 
 /** Тест (не удалённый), если его создал текущий пользователь — «Мои тесты» (Tests 24) */
+/** Есть аудио, которое включает учитель на уроке (liveOnly) — выдать можно только «На уроке» */
+export function hasLiveOnlyAudio(content) {
+  return (content?.variants || []).some((v) =>
+    (v.exercises || []).some((ex) => ex.audio?.liveOnly)
+  );
+}
+
 async function ownedWorksheet(sql, id, userId) {
   const rows = await sql`
     SELECT w.* FROM worksheets w
@@ -257,7 +264,13 @@ export async function worksheetGet(req, res, sql, userId) {
     ORDER BY h.created_at DESC
     LIMIT 50
   `;
-  return res.status(200).json({ worksheet: worksheetJson(w, { issues: issues.map(issueJson) }) });
+  return res.status(200).json({
+    worksheet: worksheetJson(w, {
+      issues: issues.map(issueJson),
+      // Адрес файлов R2 (аудио, Tests 61): ключ s/… + этот адрес = ссылка для прослушивания
+      mediaBaseUrl: (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null,
+    }),
+  });
 }
 
 /**
@@ -558,6 +571,12 @@ export async function worksheetAssign(req, res, sql, userId) {
       return res
         .status(400)
         .json({ error: `invalid ${parsed.error}`, reason: parsed.error, courseId: g.courseId });
+    }
+    // «На уроке включаю сам» (Tests 61): дома ученик остался бы без аудио
+    if (parsed.settings.mode !== 'live' && hasLiveOnlyAudio(w.content)) {
+      return res
+        .status(400)
+        .json({ error: 'invalid liveOnly', reason: 'liveOnly', courseId: g.courseId });
     }
     plans.push({ ...g, parsed });
   }
