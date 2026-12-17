@@ -30,8 +30,9 @@ export interface ViewExercise {
   instruction: string;
   items: (ViewItem | ViewOrderItem)[];
   /** Банк слов (Tests 29): пропуски «пишет» заполняются плитками (экран 5, Tests 34).
-   *  'order' — «Собери предложение» (Tests 30): items — ViewOrderItem (экраны 7–8, Tests 35) */
-  mode?: 'bank' | 'order';
+   *  'order' — «Собери предложение» (Tests 30): items — ViewOrderItem (экраны 7–8, Tests 35).
+   *  'tf' — «Верно / неверно» (Tests 42): в предложении текст и один выбор, кнопки — TfStatement */
+  mode?: 'bank' | 'order' | 'tf';
   /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
   bank?: { id: string; text: string }[];
   /** В банке есть лишние слова — «Есть лишние» */
@@ -106,7 +107,21 @@ export interface GapRef {
   item: number;
   /** «Пишет» в упражнении-банке (Tests 34): заполняется плиткой, без клавиатуры */
   bank: boolean;
+  /** Утверждение «Верно / неверно» (Tests 44): кнопки в списке, без шторки */
+  tf?: boolean;
 }
+
+/** Утверждение «Верно / неверно»: единственный выбор предложения */
+export function tfGapOf(item: ViewItem): Extract<ViewGap, { kind: 'choice' }> | null {
+  const gap = item.parts.find(isViewGap);
+  return gap && gap.kind === 'choice' ? gap : null;
+}
+/** Текст утверждения без пропуска */
+export const tfTextOf = (item: ViewItem): string =>
+  item.parts
+    .filter((p): p is string => typeof p === 'string')
+    .join('')
+    .trim();
 
 /** Предложение-сборка по порядку: номер — сквозной вместе с пропусками */
 export interface OrderRef {
@@ -130,7 +145,8 @@ function walkUnits(view: WorksheetView) {
       it.parts.forEach((p) => {
         if (isViewGap(p)) {
           const bank = ex.mode === 'bank' && p.kind === 'write';
-          gaps.push({ gap: p, number: ++n, exercise: e, item: i, bank });
+          const tf = ex.mode === 'tf';
+          gaps.push({ gap: p, number: ++n, exercise: e, item: i, bank, ...(tf ? { tf } : {}) });
         }
       });
     })
@@ -520,7 +536,7 @@ export interface ReviewExercise {
   id: string;
   title: string;
   instruction: string;
-  mode?: 'bank' | 'order';
+  mode?: 'bank' | 'order' | 'tf';
   items: (ReviewItem | ReviewOrderItem)[];
 }
 

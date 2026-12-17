@@ -7,7 +7,16 @@
  */
 
 import { checkGap, checkOrder, clean, orderWordsOf, scoreAnswers } from './check.js';
-import { findVariant, isGap, isOrder, isOrderItem, listUnits, LIMITS, tileKey } from './model.js';
+import {
+  findVariant,
+  isGap,
+  isOrder,
+  isOrderItem,
+  isTf,
+  listUnits,
+  LIMITS,
+  tileKey,
+} from './model.js';
 import { AWAY_GRACE_MS } from './attempt.js';
 import { exitLocked } from './settings.js';
 
@@ -337,7 +346,7 @@ export function studentReview(snapshot, attempt) {
       id: ex.id,
       title: ex.title,
       instruction: ex.instruction || '',
-      ...(isOrder(ex) ? { mode: 'order' } : {}),
+      ...(isOrder(ex) ? { mode: 'order' } : isTf(ex) ? { mode: 'tf' } : {}),
       items: ex.items.map((item) =>
         isOrderItem(item)
           ? orderReview(item, ex, attempt, scored, ++number)

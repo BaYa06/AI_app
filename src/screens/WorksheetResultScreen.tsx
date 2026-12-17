@@ -226,6 +226,8 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
                 {ex.items.map((item) =>
                   isReviewOrder(item) ? (
                     <ReviewOrder key={item.id} item={item} />
+                  ) : ex.mode === 'tf' ? (
+                    <ReviewTf key={item.id} item={item} />
                   ) : (
                     <ReviewSentence key={item.id} item={item} />
                   )
@@ -367,6 +369,49 @@ function ReviewOrder({ item }: { item: ReviewOrderItem }) {
   );
 }
 
+/** «Верно / неверно» в разборе (Tests 44): утверждение, «Твой ответ» и, если не верно, «Верно» */
+function ReviewTf({ item }: { item: ReviewItem }) {
+  const colors = useThemeColors();
+  const gap = item.parts.find(isReviewGap);
+  if (!gap) return null;
+  const text = item.parts
+    .filter((p): p is string => typeof p === 'string')
+    .join('')
+    .trim();
+  const ok = gap.verdict === 'correct';
+  const fg = ok ? colors.successText : gap.given ? colors.errorText : colors.textSecondary;
+  return (
+    <View
+      style={st.tf}
+      accessible
+      accessibilityLabel={`Утверждение ${gap.number}: ${text}. Твой ответ: ${gap.given ?? 'нет'}. ${
+        ok ? 'Верно' : `Неверно. Правильно: ${gap.answer}`
+      }`}
+    >
+      <Text variant="bodyLarge">{text}</Text>
+      <View style={st.tfRow}>
+        <View
+          style={[
+            st.badge,
+            { backgroundColor: ok ? alpha(colors.success, 10) : alpha(colors.error, 10) },
+          ]}
+        >
+          <Text variant="bodySmall" style={[st.pillText, { color: fg }]}>
+            {`Твой ответ: ${gap.given ?? '—'}`}
+          </Text>
+        </View>
+        {ok ? null : (
+          <View style={[st.badge, { backgroundColor: alpha(colors.success, 10) }]}>
+            <Text variant="bodySmall" style={[st.pillText, { color: colors.successText }]}>
+              {`Верно: ${gap.answer}`}
+            </Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
 function ReviewPill({ gap }: { gap: ReviewGap }) {
   const colors = useThemeColors();
   const tone =
@@ -405,6 +450,8 @@ function ReviewPill({ gap }: { gap: ReviewGap }) {
 }
 
 const st = StyleSheet.create({
+  tf: { gap: spacing.xs },
+  tfRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   exitNote: {
     flexDirection: 'row',
     alignItems: 'center',

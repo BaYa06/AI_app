@@ -76,6 +76,7 @@ import {
   filledCount,
   insertAt,
   isViewOrder,
+  tfGapOf,
   listViewGaps,
   listViewOrders,
   mergeAnswers,
@@ -103,6 +104,7 @@ import { BankPanel } from './worksheet/BankPanel';
 import { OrderSheet } from './worksheet/OrderSheet';
 import { ExerciseSteps } from './worksheet/ExerciseSteps';
 import { ChoiceSentence } from './worksheet/ChoiceSentence';
+import { TfStatement } from './worksheet/TfStatement';
 import { useWorksheetPresence } from './worksheet/useWorksheetPresence';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Worksheet'>;
@@ -418,6 +420,16 @@ export function WorksheetScreen({ navigation, route }: Props) {
     setChoosing(gap);
   }, []);
 
+  /** «Верно / неверно» (Tests 44): ответ сразу кнопкой; повторное нажатие снимает */
+  const onPickTf = useCallback(
+    (gapId: string, value: number | null) => {
+      const cur = focusedRef.current;
+      if (cur) inputs.current.get(cur)?.blur();
+      setAnswer(gapId, value);
+    },
+    [setAnswer]
+  );
+
   const pageRef = useRef<number | undefined>(undefined);
   pageRef.current = paged ? pageIdx : undefined;
   /** «Далее»: следующий пустой пропуск этого задания; «выбор» — сразу шторка */
@@ -430,7 +442,12 @@ export function WorksheetScreen({ navigation, route }: Props) {
         setFocused(null);
         return;
       }
-      if (next.bank) {
+      if (next.tf) {
+        // Утверждение: кнопки уже в списке — закрыть клавиатуру и показать его
+        inputs.current.get(from ?? '')?.blur();
+        setFocused(null);
+        scrollToGap(next.gap.gap);
+      } else if (next.bank) {
         inputs.current.get(from ?? '')?.blur();
         setFocused(null);
         openBank(next.gap.gap);
@@ -442,7 +459,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
         setChoosing(next.gap);
       }
     },
-    // openBank — обычная функция экрана: меняется только вместе с view
+    // openBank и scrollToGap — обычные функции экрана: меняются только вместе с view
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [view]
   );
@@ -750,7 +767,14 @@ export function WorksheetScreen({ navigation, route }: Props) {
                   {`${i + 1}.`}
                 </Text>
                 <View style={st.flex}>
-                  {isViewOrder(item) ? (
+                  {ex.mode === 'tf' && !isViewOrder(item) ? (
+                    <TfStatement
+                      item={item}
+                      number={numbers[tfGapOf(item)?.gap ?? ''] ?? i + 1}
+                      answers={answers}
+                      onPick={onPickTf}
+                    />
+                  ) : isViewOrder(item) ? (
                     <OrderField
                       number={numbers[item.id]}
                       prompt={item.prompt}

@@ -5,6 +5,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { scoreAnswers } from '../_worksheet/check.js';
+import { studentReview } from '../_worksheet/results.js';
 import {
   copyVariant,
   listUnits,
@@ -166,5 +167,23 @@ describe('ученик и баллы', () => {
     expect(gapOf(b.items[0]).options).toEqual(['Richtig', 'Falsch']);
     expect(gapOf(b.items[0]).gap).not.toBe(gapOf(exercises[0].items[0]).gap);
     expect(codes(copy.content)).toEqual([]);
+  });
+
+  it('разбор: mode tf, ответ ученика и верный — подписями', () => {
+    const [g1, g2] = exercises[0].items.map((it) => gapOf(it).gap);
+    const r = studentReview(doc(exercises), { variant_id: 'A', answers: { [g1]: 0, [g2]: 0 } });
+    const ex = r.exercises[0];
+    expect(ex.mode).toBe('tf');
+    expect(gapOf(ex.items[0])).toMatchObject({
+      given: 'Richtig',
+      answer: 'Richtig',
+      verdict: 'correct',
+    });
+    expect(gapOf(ex.items[1])).toMatchObject({
+      given: 'Richtig',
+      answer: 'Falsch',
+      verdict: 'wrong',
+    });
+    expect(gapOf(ex.items[2])).toMatchObject({ given: null, verdict: 'none' });
   });
 });
