@@ -53,6 +53,8 @@ export function SentenceText({
   return (
     <Text variant="body" style={{ lineHeight: 28 }}>
       {number !== undefined ? <Text variant="body" color="secondary">{`${number}. `}</Text> : null}
+      {/* Реплика диалога (Tests 48): имя жирным */}
+      {item.speaker ? <Text style={{ fontWeight: '700' }}>{`${item.speaker}: `}</Text> : null}
       {item.parts.map((part, i) => {
         if (!isGap(part)) return <Text key={i}>{part}</Text>;
         const selected = selectedGap === part.gap;
@@ -88,6 +90,11 @@ export function SentenceText({
         );
       })}
       {item.hint ? <Text variant="body" color="secondary">{` (${item.hint})`}</Text> : null}
+      {item.context ? (
+        <Text variant="caption" color="secondary">
+          {'  · без пропуска'}
+        </Text>
+      ) : null}
     </Text>
   );
 }

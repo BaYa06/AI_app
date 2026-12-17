@@ -5,6 +5,7 @@
  * настройки пропусков (правила, перемешивание) переносятся на пропуск того же вида на том же месте.
  */
 import {
+  bankWords,
   copyVariant,
   findVariant,
   isGap,
@@ -12,6 +13,7 @@ import {
   LIMITS,
   makeIdFactory,
   parseMarkup,
+  splitSpeaker,
   tfOptions,
   validate,
   type AnyItem,
@@ -43,7 +45,9 @@ export function gapToMarkup(gap: Gap): string {
 /** Предложение → строка разметки (без номера) */
 export function itemToLine(item: Item): string {
   const body = item.parts.map((p) => (isGap(p) ? gapToMarkup(p) : p)).join('');
-  return item.hint ? `${body} (${item.hint})` : body;
+  const line = item.hint ? `${body} (${item.hint})` : body;
+  // Реплика диалога (Tests 48): имя — в начале строки, как в разметке
+  return item.speaker ? `${item.speaker}: ${line}` : line;
 }
 
 // Выбор с одним вариантом («{gelesen}», «{gelesen|}») parseMarkup не принимает. В редакторе это
@@ -79,15 +83,19 @@ function keepSettings(next: Gap, old: Gap | undefined): Gap {
 export function linesToItems(
   text: string,
   content: Content,
-  old?: Item
+  old?: Item,
+  opts: { dialog?: boolean; translation?: string } = {}
 ): { items: Item[]; errors: MarkupError[] } {
   const lines = text
     .split(/\r?\n/)
     .filter((l) => !/^\s*[#>]/.test(l))
     .join('\n');
+  // Строка без пропуска (Tests 48) — строка контекста; в диалоге «Имя: …» — реплика
   const parsed = parseMarkup(padChoices(lines), {
     ids: makeIdFactory(content),
     lang: content.lang,
+    dialog: !!opts.dialog,
+    keepContext: true,
   });
   const oldGaps = old ? old.parts.filter(isGap) : [];
   const items: Item[] = [];
@@ -105,10 +113,55 @@ export function linesToItems(
         const g = unpad(p);
         return first ? keepSettings(g, oldGaps[n++]) : g;
       });
-      items.push({ ...item, id: first && old ? old.id : item.id, parts });
+      const next: Item = { ...item, id: first && old ? old.id : item.id, parts };
+      // Перевод реплики — из своего поля редактора; без поля — прежний
+      const tr = first ? (opts.translation ?? old?.translation) : item.translation;
+      if (opts.dialog && tr?.trim()) next.translation = tr.trim();
+      else delete next.translation;
+      items.push(next);
     })
   );
   return { items, errors };
+}
+
+// ---------- диалог (Tests 48) ----------
+
+/**
+ * Включить / выключить вид «Диалог». Включить: «Имя: …» в начале строки → speaker. Выключить:
+ * имя возвращается в текст строки, «Показывать перевод» снимается (перевод остаётся в документе).
+ */
+export function setDialog(content: Content, variantId: string, exId: string, on: boolean): Content {
+  return mapExercise(content, variantId, exId, (ex) => {
+    const { layout: _l, showTranslation: _s, ...rest } = ex;
+    const items = ex.items.map((it) => {
+      if (isOrderItem(it)) return it;
+      if (on) {
+        if (it.speaker || typeof it.parts[0] !== 'string') return it;
+        const sp = splitSpeaker(it.parts[0]);
+        if (!sp) return it;
+        const parts = sp.rest ? [sp.rest, ...it.parts.slice(1)] : it.parts.slice(1);
+        return { ...it, speaker: sp.name, parts };
+      }
+      if (!it.speaker) return it;
+      const { speaker, ...plain } = it;
+      const parts =
+        typeof it.parts[0] === 'string'
+          ? [`${speaker}: ${it.parts[0]}`, ...it.parts.slice(1)]
+          : [`${speaker}: `, ...it.parts];
+      return { ...plain, parts };
+    });
+    return on ? { ...rest, layout: 'dialog' as const, items } : { ...rest, items };
+  });
+}
+
+/** В банке и слова, и фразы (больше двух слов) — предупреждение учителю */
+export function bankMixNote(ex: Exercise): string | null {
+  if (ex.mode !== 'bank') return null;
+  const sizes = bankWords(ex).map((w) => w.trim().split(/\s+/).length);
+  const phrases = sizes.filter((n) => n > 2).length;
+  return phrases && phrases < sizes.length
+    ? 'В банке и слова, и фразы — ученику сложнее: фразы на телефоне идут списком, а слова — плитками.'
+    : null;
 }
 
 const ORDER_IN_GAPS =
@@ -207,7 +260,16 @@ export function addExercise(
 }
 
 export type ExercisePatch = Partial<
-  Pick<Exercise, 'title' | 'instruction' | 'defaultKind' | 'bank' | 'hideTranslation' | 'strict'>
+  Pick<
+    Exercise,
+    | 'title'
+    | 'instruction'
+    | 'defaultKind'
+    | 'bank'
+    | 'hideTranslation'
+    | 'strict'
+    | 'showTranslation'
+  >
 >;
 
 export function updateExercise(
@@ -542,11 +604,13 @@ export function setExerciseType(
   return mapExercise(content, variantId, exId, (ex) => {
     if (typeBlocked(ex, to)) return ex;
     const { mode: _m, bank, hideTranslation: _h, strict: _s, notGiven: _n, ...rest } = ex;
+    // «Диалог» — только у пропусков (Tests 48): у «Собери» и «Верно / неверно» его нет
+    const { layout: _l, showTranslation: _t, ...plain } = rest;
     if (to === 'tf') {
-      return { ...rest, defaultKind: 'choice', mode: 'tf' };
+      return { ...plain, defaultKind: 'choice', mode: 'tf' };
     }
     if (to === 'order') {
-      return { ...rest, defaultKind: 'write', mode: 'order' };
+      return { ...plain, defaultKind: 'write', mode: 'order' };
     }
     if (to === 'bank') {
       return { ...rest, defaultKind: 'write', mode: 'bank', bank: bank ?? { distractors: [] } };

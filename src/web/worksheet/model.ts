@@ -199,7 +199,7 @@ export const emptyContent = M.emptyContent as unknown as (lang?: Lang) => Conten
 export const makeIdFactory = M.makeIdFactory as unknown as (content: Content) => IdFactory;
 export const parseMarkup = M.parseMarkup as unknown as (
   text: string,
-  opts?: { ids?: IdFactory; lang?: Lang }
+  opts?: { ids?: IdFactory; lang?: Lang; dialog?: boolean; keepContext?: boolean }
 ) => { exercises: Exercise[]; errors: MarkupError[] };
 export const toMarkup = M.toMarkup as unknown as (exercises: Exercise[]) => string;
 export const listGaps = M.listGaps as unknown as (variant: Variant | null | undefined) => GapRef[];
@@ -257,6 +257,9 @@ export const tfOptions = M.tfOptions as unknown as (lang: Lang, notGiven?: boole
 export const isTf = M.isTf as unknown as (exercise: Exercise | null | undefined) => boolean;
 export const isContext = M.isContext as unknown as (item: AnyItem | null | undefined) => boolean;
 export const DIALOG_APP_LEVEL = M.DIALOG_APP_LEVEL as unknown as number;
+export const splitSpeaker = M.splitSpeaker as unknown as (
+  text: string
+) => { name: string; rest: string } | null;
 export const isBank = M.isBank as unknown as (exercise: Exercise | null | undefined) => boolean;
 export const bankWords = M.bankWords as unknown as (exercise: Exercise) => string[];
 export const scoreAnswers = C.scoreAnswers as unknown as (

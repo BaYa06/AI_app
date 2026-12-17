@@ -68,7 +68,9 @@ export function StudentPhone({
                 </Text>
               ) : null}
             </View>
-            {ex.items.map((item, ii) => {
+            {ex.items.map((item, ii, all) => {
+              // Номер — только у строк с вопросом: строки без пропуска (Tests 48) не считаются
+              const no = all.slice(0, ii + 1).filter((it) => isOrderView(it) || !it.context).length;
               if (isOrderView(item)) {
                 const ref = orders?.get(item.id);
                 const raw = answers[item.id];
@@ -77,7 +79,7 @@ export function StudentPhone({
                   <OrderPreview
                     key={item.id}
                     item={item}
-                    number={ii + 1}
+                    number={no}
                     value={value}
                     result={
                       checked && ref
@@ -101,7 +103,10 @@ export function StudentPhone({
                   ]}
                 >
                   <Text variant="body" style={{ lineHeight: 30 }}>
-                    <Text color="secondary">{`${ii + 1}. `}</Text>
+                    {item.context ? null : <Text color="secondary">{`${no}. `}</Text>}
+                    {item.speaker ? (
+                      <Text style={{ fontWeight: '700' }}>{`${item.speaker}: `}</Text>
+                    ) : null}
                     {item.parts.map((p, pi) => {
                       if (typeof p === 'string') return <Text key={pi}>{p}</Text>;
                       number += 1;
@@ -129,6 +134,11 @@ export function StudentPhone({
                     })}
                     {item.hint ? <Text color="secondary">{` (${item.hint})`}</Text> : null}
                   </Text>
+                  {item.translation ? (
+                    <Text variant="caption" color="secondary" style={{ fontStyle: 'italic' }}>
+                      {item.translation}
+                    </Text>
+                  ) : null}
                   {choices.map((c) => (
                     <ChoiceOptions
                       key={c.gap}

@@ -45,6 +45,7 @@ import {
   removeVariant,
   replaceItem,
   setBankDistractors,
+  setDialog,
   setExerciseType,
   setTfNotGiven,
   updateExercise,
@@ -137,11 +138,19 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
   // id для нового предложения-сборки: свободный в документе (Tests 32)
   const newItemId = useMemo(() => makeIdFactory(content).next('i'), [content]);
 
-  const commitItem = (exId: string, itemId: string | 'new', text: string): MarkupError[] => {
+  const commitItem = (
+    exId: string,
+    itemId: string | 'new',
+    text: string,
+    translation?: string
+  ): MarkupError[] => {
     const ex = variant.exercises.find((e) => e.id === exId);
     const current = itemId === 'new' ? undefined : ex?.items.find((it) => it.id === itemId);
     const old = current && !isOrderItem(current) ? current : undefined;
-    const out = linesToItems(text, content, old);
+    const out = linesToItems(text, content, old, {
+      dialog: ex?.layout === 'dialog',
+      translation,
+    });
     if (out.errors.length) return out.errors;
     if (!out.items.length) {
       return [{ line: 1, code: 'no_gap', message: 'в предложении нет пропуска' }];
@@ -371,7 +380,8 @@ function Editor({ worksheet, onReload }: { worksheet: Worksheet; onReload: () =>
               onEdit={setEditing}
               lang={content.lang}
               newOrderId={newItemId}
-              onCommit={(itemId, text) => commitItem(ex.id, itemId, text)}
+              onCommit={(itemId, text, tr) => commitItem(ex.id, itemId, text, tr)}
+              onSetDialog={(on) => setContent((c) => setDialog(c, variant.id, ex.id, on))}
               onSaveOrder={(itemId, item) => {
                 setContent((c) =>
                   itemId === 'new'

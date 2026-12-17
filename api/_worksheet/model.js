@@ -436,6 +436,13 @@ const SPEAKER_RE = /^(\p{Lu}[\p{L}\p{M}'’.\- ]{0,23}?)\s*:\s+(?=\S|$)/u;
 const ITALIC_RE = /^\*([^*](?:.*[^*])?)\*$/;
 const PAREN_RE = /^\(([^()]+)\)$/;
 
+/** «Kellner: Guten Abend» → { name: 'Kellner', rest: 'Guten Abend' } или null (Tests 48) */
+export function splitSpeaker(text) {
+  const m = SPEAKER_RE.exec(String(text ?? ''));
+  if (!m || m[1].trim().length > LIMITS.speaker) return null;
+  return { name: m[1].trim(), rest: String(text).slice(m[0].length) };
+}
+
 /** Имя говорящего в начале строки или null */
 function speakerOf(item) {
   const first = item.parts?.[0];
@@ -464,14 +471,15 @@ function translationLine(line) {
  * больше. Тогда имя уходит в speaker, «*перевод*» под репликой — в translation. Иначе кандидаты
  * в перевод остаются строками без пропуска.
  */
-function finishDialog(ex) {
+function finishDialog(ex, force) {
   const lines = ex.items.filter((it) => !it._tr && !it._remark);
   const names = lines.map(speakerOf);
   const count = new Map();
   for (const n of names) if (n) count.set(n.name, (count.get(n.name) || 0) + 1);
   const often = [...count].filter(([, c]) => c >= 2).map(([name]) => name);
   const spoken = names.filter((n) => n && often.includes(n.name)).length;
-  const dialog = !isOrder(ex) && !isTf(ex) && often.length >= 2 && spoken * 2 > lines.length;
+  const dialog =
+    !isOrder(ex) && !isTf(ex) && (force || (often.length >= 2 && spoken * 2 > lines.length));
   const out = [];
   for (const it of ex.items) {
     if (it._tr !== undefined) {
@@ -500,6 +508,8 @@ function finishDialog(ex) {
  * Текст в разметке → упражнения одного варианта.
  * @param text — разметка (см. шапку файла)
  * @param opts.ids — фабрика id (makeIdFactory документа, куда вставляем); по умолчанию с нуля
+ * @param opts.dialog — строки «Имя: …» — реплики без проверки «больше половины» (редактор диалога)
+ * @param opts.keepContext — строки без пропуска не считать ошибкой, даже если вопросов нет
  * @returns { exercises, errors: [{ line, code, message }] } — строки с ошибкой пропускаются
  */
 export function parseMarkup(text, opts = {}) {
@@ -656,9 +666,10 @@ export function parseMarkup(text, opts = {}) {
     });
 
   for (const ex of exercises) {
-    finishDialog(ex);
-    // Упражнение из одних строк без пропуска — не упражнение: строки — ошибки, как раньше
-    if (ex.items.length && ex.items.every(isContext)) {
+    finishDialog(ex, !!opts.dialog);
+    // Упражнение из одних строк без пропуска — не упражнение: строки — ошибки, как раньше.
+    // Редактор (opts.keepContext) добавляет строку в готовое упражнение — там это нормально
+    if (!opts.keepContext && ex.items.length && ex.items.every(isContext)) {
       for (const it of ex.items) errors.push(NO_GAP(it._line));
       ex.items = [];
     }

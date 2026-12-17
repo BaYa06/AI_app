@@ -14,11 +14,13 @@ import { Text } from '@/components/common/Text';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip, Switch } from '@/components/ui/Controls';
+import { TextField } from '@/components/ui/TextField';
 import { InlineInput, SentenceArea } from './inputs';
 import { SentenceText } from './SentenceText';
 import { BankEditor, OrderEditor, OrderRow } from './OrderBlocks';
 import { TfEditor, TfRow } from './TfBlocks';
 import {
+  bankMixNote,
   EXERCISE_TYPES,
   exerciseType,
   itemToLine,
@@ -60,6 +62,7 @@ export function ExerciseBlock({
   onSelectGap,
   onEdit,
   onCommit,
+  onSetDialog,
   onSaveOrder,
   onSaveTf,
   onPickTf,
@@ -85,8 +88,11 @@ export function ExerciseBlock({
   errorPlaces: Map<string, string[]>;
   onSelectGap: (gapId: string) => void;
   onEdit: (e: Editing) => void;
-  /** Разобрать текст предложения; ошибки разметки — оставить правку открытой */
-  onCommit: (itemId: string | 'new', text: string) => MarkupError[];
+  /** Разобрать текст предложения; ошибки разметки — оставить правку открытой. translation — перевод
+   *  реплики диалога (Tests 48) */
+  onCommit: (itemId: string | 'new', text: string, translation?: string) => MarkupError[];
+  /** Вид «Диалог» вкл / выкл */
+  onSetDialog: (on: boolean) => void;
   /** Сохранить предложение-сборку из формы (новое — в конец) */
   onSaveOrder: (itemId: string | 'new', item: OrderItem) => void;
   /** «Верно / неверно» (Tests 43): сохранить текст утверждения (новое — в конец) */
@@ -109,6 +115,8 @@ export function ExerciseBlock({
   const type = exerciseType(exercise);
   const order = type === 'order';
   const tf = type === 'tf';
+  const dialog = exercise.layout === 'dialog';
+  const mixNote = bankMixNote(exercise);
   const [tfNote, setTfNote] = useState<string | null>(null);
   const adding = editing?.exId === exercise.id && editing.itemId === 'new';
   const [typeNote, setTypeNote] = useState<string | null>(null);
@@ -184,6 +192,29 @@ export function ExerciseBlock({
         </Text>
       ) : null}
       {type === 'bank' ? <BankEditor exercise={exercise} lang={lang} onChange={onSetBank} /> : null}
+      {mixNote ? (
+        <Text variant="bodySmall" style={{ color: colors.warningText }}>
+          {mixNote}
+        </Text>
+      ) : null}
+      {!order && !tf ? (
+        <View style={styles.switches}>
+          <SwitchRow
+            label="Диалог"
+            caption="Реплики с именами: «Kellner: …». Строки без пропуска — для понимания, без балла"
+            value={dialog}
+            onChange={onSetDialog}
+          />
+          {dialog ? (
+            <SwitchRow
+              label="Показывать перевод ученику"
+              caption="Перевод мелко под репликой. Выключено — только реплики на языке теста"
+              value={!!exercise.showTranslation}
+              onChange={(v) => onChange({ showTranslation: v || undefined })}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {order ? (
         <View style={styles.switches}>
           <SwitchRow
@@ -229,7 +260,8 @@ export function ExerciseBlock({
         {exercise.items.map((item, i) => {
           const isEditing = editing?.exId === exercise.id && editing.itemId === item.id;
           const problems = errorPlaces.get(placeKey(variantId, index + 1, i + 1)) ?? [];
-          if (tf && !isOrderItem(item)) {
+          // Строка без пропуска в «Верно / неверно» (Tests 48) — обычной строкой ниже
+          if (tf && !isOrderItem(item) && !item.context) {
             return isEditing ? (
               <TfEditor
                 key={item.id}
@@ -290,7 +322,9 @@ export function ExerciseBlock({
               number={i + 1}
               initial={itemToLine(item)}
               kind={kind}
-              onCommit={(text) => onCommit(item.id, text)}
+              dialog={dialog}
+              initialTranslation={item.translation ?? ''}
+              onCommit={(text, tr) => onCommit(item.id, text, tr)}
               onCancel={() => onEdit(null)}
             />
           ) : (
@@ -336,7 +370,8 @@ export function ExerciseBlock({
           number={exercise.items.length + 1}
           initial=""
           kind={kind}
-          onCommit={(text) => onCommit('new', text)}
+          dialog={dialog}
+          onCommit={(text, tr) => onCommit('new', text, tr)}
           onCancel={() => onEdit(null)}
         />
       ) : (
@@ -426,6 +461,11 @@ function SentenceRow({
           onGapPress={onSelectGap}
           errorGaps={errorGaps}
         />
+        {item.translation ? (
+          <Text variant="bodySmall" color="secondary" style={{ fontStyle: 'italic' }}>
+            {item.translation}
+          </Text>
+        ) : null}
         {problems.map((m) => (
           <Text key={m} variant="bodySmall" style={{ color: colors.errorText }}>
             {shortMessage(m)}
@@ -476,17 +516,23 @@ function SentenceEditor({
   number,
   initial,
   kind,
+  dialog,
+  initialTranslation = '',
   onCommit,
   onCancel,
 }: {
   number: number;
   initial: string;
   kind: GapKind;
-  onCommit: (text: string) => MarkupError[];
+  /** Диалог (Tests 48): строка «Имя: реплика» и поле перевода */
+  dialog?: boolean;
+  initialTranslation?: string;
+  onCommit: (text: string, translation?: string) => MarkupError[];
   onCancel: () => void;
 }) {
   const colors = useThemeColors();
   const [text, setText] = useState(initial);
+  const [translation, setTranslation] = useState(initialTranslation);
   const [errors, setErrors] = useState<MarkupError[]>([]);
   const area = useRef<HTMLTextAreaElement | null>(null);
   const done = useRef(false);
@@ -513,11 +559,11 @@ function SentenceEditor({
 
   const commit = () => {
     if (done.current) return;
-    if (!text.trim() || text === initial) {
+    if (!text.trim() || (text === initial && translation === initialTranslation)) {
       cancel();
       return;
     }
-    const errs = onCommit(text);
+    const errs = onCommit(text, dialog ? translation : undefined);
     setErrors(errs);
     if (errs.length) area.current?.focus();
     else done.current = true;
@@ -567,10 +613,24 @@ function SentenceEditor({
         value={text}
         onChange={setText}
         onKeyDown={onKeyDown}
-        label={`Предложение ${number} в разметке`}
-        placeholder="Du [hast] zwei Jahre Englisch [gelernt]. (lernen)"
+        label={`${dialog ? 'Реплика' : 'Предложение'} ${number} в разметке`}
+        placeholder={
+          dialog
+            ? 'Gast: Ich möchte [einen Tisch] reservieren.'
+            : 'Du [hast] zwei Jahre Englisch [gelernt]. (lernen)'
+        }
         autoFocus
       />
+      {dialog ? (
+        <TextField
+          label="Перевод реплики (необязательно)"
+          value={translation}
+          onChangeText={setTranslation}
+          placeholder="Я хочу забронировать столик."
+          maxLength={LIMITS.translation}
+          onSubmitEditing={commit}
+        />
+      ) : null}
       {errors.map((er) => (
         <Text key={er.line} variant="bodySmall" style={{ color: colors.errorText }}>
           {er.message.replace(/^Строка \d+: /, '')}
@@ -597,7 +657,11 @@ function SentenceEditor({
       <Text variant="caption" color="secondary">
         {`Выдели слово и нажми [ — ученик пишет сам, { — выбирает. ${mod}+B — пропуск «${
           kind === 'write' ? 'пишет' : 'выбор'
-        }», ${mod}+Shift+B — «${other === 'write' ? 'пишет' : 'выбор'}». Подсказка — в скобках в конце.`}
+        }», ${mod}+Shift+B — «${other === 'write' ? 'пишет' : 'выбор'}». Подсказка — в скобках в конце.${
+          dialog
+            ? ' Имя говорящего — в начале: «Kellner: …». Строка без пропуска — просто текст.'
+            : ''
+        }`}
       </Text>
     </div>
   );
