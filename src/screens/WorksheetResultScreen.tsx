@@ -226,7 +226,7 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
                 {ex.items.map((item) =>
                   isReviewOrder(item) ? (
                     <ReviewOrder key={item.id} item={item} />
-                  ) : ex.mode === 'tf' ? (
+                  ) : ex.mode === 'tf' && !item.context ? (
                     <ReviewTf key={item.id} item={item} />
                   ) : (
                     <ReviewSentence key={item.id} item={item} />
@@ -270,10 +270,18 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
   );
 }
 
-/** Предложение разбора: слова и пропуски в одну строку с переносом */
+/**
+ * Предложение разбора: слова и пропуски в одну строку с переносом. Диалог (Tests 50): имя жирным,
+ * перевод курсивом под репликой, строка без пропуска — бледнее (она не вопрос).
+ */
 function ReviewSentence({ item }: { item: ReviewItem }) {
-  return (
-    <View style={st.line}>
+  const line = (
+    <View style={[st.line, item.context && st.contextLine]}>
+      {item.speaker ? (
+        <Text variant="bodyLarge" style={[st.word, st.speaker]}>
+          {`${item.speaker}: `}
+        </Text>
+      ) : null}
       {item.parts.map((p, k) =>
         isReviewGap(p) ? (
           <ReviewPill key={p.gap} gap={p} />
@@ -290,6 +298,15 @@ function ReviewSentence({ item }: { item: ReviewItem }) {
           {` (${item.hint})`}
         </Text>
       ) : null}
+    </View>
+  );
+  if (!item.translation) return line;
+  return (
+    <View>
+      {line}
+      <Text variant="bodySmall" color="secondary" style={st.translation}>
+        {item.translation}
+      </Text>
     </View>
   );
 }
@@ -450,6 +467,9 @@ function ReviewPill({ gap }: { gap: ReviewGap }) {
 }
 
 const st = StyleSheet.create({
+  speaker: { fontWeight: '700' },
+  contextLine: { opacity: 0.75 },
+  translation: { fontStyle: 'italic' },
   tf: { gap: spacing.xs },
   tfRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   exitNote: {
