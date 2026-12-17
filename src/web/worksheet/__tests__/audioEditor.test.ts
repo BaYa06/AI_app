@@ -11,6 +11,7 @@ import {
   audioUrl,
   defaultVoices,
   formatDuration,
+  liveAudioTitle,
   nextAudio,
   patchAudio,
   playsCaption,
@@ -140,5 +141,14 @@ describe('озвучка', () => {
     expect(audioErrorText('audio_limit', 429)).toContain('50 аудио');
     expect(audioErrorText(undefined, 0)).toContain('интернет');
     expect(assignErrorText('liveOnly')).toContain('только «На уроке»');
+  });
+});
+
+describe('«Урок идёт»: аудио для класса (Tests 63)', () => {
+  it('подпись задания, варианты — только если их несколько', () => {
+    const a = { key: KEY, durationSec: 90, exercise: 2, title: 'Hören', variants: ['A', 'B'] };
+    expect(liveAudioTitle(a, false)).toBe('Задание 2 · Hören');
+    expect(liveAudioTitle(a, true)).toBe('Задание 2 · Hören (вариант A, B)');
+    expect(liveAudioTitle({ ...a, title: '' }, false)).toBe('Задание 2');
   });
 });

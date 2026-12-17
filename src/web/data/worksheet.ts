@@ -262,6 +262,18 @@ export type WorksheetResults = {
   };
   students: ResultStudent[];
   gaps: ResultGap[];
+  /** Аудио «На уроке включаю сам» (Tests 63); старый сервер не присылает */
+  liveAudio?: LiveAudio[];
+  mediaBaseUrl?: string | null;
+};
+
+export type LiveAudio = {
+  key: string;
+  durationSec: number;
+  /** Номер упражнения (1…) и название */
+  exercise: number;
+  title: string;
+  variants: string[];
 };
 
 export type AttemptGap = {

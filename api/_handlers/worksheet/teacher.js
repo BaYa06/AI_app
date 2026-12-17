@@ -688,7 +688,37 @@ export async function worksheetResults(req, res, sql, userId) {
     return res.status(404).json({ error: 'Not found' });
   }
   await finalizeExpired(sql, hw);
-  return res.status(200).json(await loadResults(sql, hw));
+  return res.status(200).json({
+    ...(await loadResults(sql, hw)),
+    liveAudio: liveAudioList(hw.worksheet_snapshot),
+    mediaBaseUrl: (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null,
+  });
+}
+
+/**
+ * Аудио «На уроке включаю сам» (Tests 63): учитель включает на экране «Урок идёт». Один файл —
+ * одна строка, даже если он в нескольких вариантах (копия варианта оставляет тот же ключ).
+ */
+export function liveAudioList(snapshot) {
+  const out = new Map();
+  for (const v of snapshot?.variants || []) {
+    (v.exercises || []).forEach((ex, i) => {
+      if (!ex.audio?.liveOnly || !ex.audio.key) return;
+      const have = out.get(ex.audio.key);
+      if (have) {
+        if (!have.variants.includes(v.id)) have.variants.push(v.id);
+        return;
+      }
+      out.set(ex.audio.key, {
+        key: ex.audio.key,
+        durationSec: ex.audio.durationSec,
+        exercise: i + 1,
+        title: ex.title || '',
+        variants: [v.id],
+      });
+    });
+  }
+  return [...out.values()];
 }
 
 /** Итоги выданного теста (общие для worksheet-results и worksheet-export) */

@@ -168,3 +168,13 @@ export function audioErrorText(serverError: string | undefined, status: number):
         : 'Не получилось. Попробуй ещё раз.';
   }
 }
+
+/** «Урок идёт» (Tests 63): «Задание 2 · Hören (вариант A, B)»; варианты — если их несколько */
+export function liveAudioTitle(
+  a: { exercise: number; title: string; variants: string[] },
+  manyVariants: boolean
+): string {
+  const name = a.title ? ` · ${a.title}` : '';
+  const vars = manyVariants ? ` (вариант ${a.variants.join(', ')})` : '';
+  return `Задание ${a.exercise}${name}${vars}`;
+}

@@ -23,6 +23,7 @@ import { useSingleFlight } from '../ui/useSingleFlight';
 import { ConfirmDialog } from '../ui/dialogs';
 import { Avatar, PageHeader, SectionLabel, StatTile } from '../ui/kit';
 import { Banner, ErrorPage, LoadingPage } from '../ui/states';
+import { LiveAudioPanel } from '../worksheet/LiveAudioPanel';
 import {
   awayNow,
   formatLeft,
@@ -174,6 +175,10 @@ export function WorksheetLivePage({
         <StatTile value={totals.notStarted} label="Не открыли" />
         <StatTile value={away} label="Вне приложения" tone={away > 0 ? 'warning' : 'neutral'} />
       </View>
+
+      {!over && data.liveAudio?.length ? (
+        <LiveAudioPanel items={data.liveAudio} baseUrl={data.mediaBaseUrl ?? null} />
+      ) : null}
 
       <View style={styles.layout}>
         <View style={styles.main}>

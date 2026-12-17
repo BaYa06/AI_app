@@ -1042,3 +1042,31 @@ describe('worksheet-compare (Tests 27)', () => {
     expect(q.text).toMatch(/h\.canceled_at IS NULL/);
   });
 });
+
+describe('аудио «На уроке включаю сам» (Tests 63)', () => {
+  it('liveAudioList: один файл — одна строка, варианты собраны; без liveOnly — нет', async () => {
+    const { liveAudioList } = await import('../_handlers/worksheet/teacher.js');
+    const KEY = 's/0b6f2a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b.mp3';
+    const ex = (audio) => ({ id: 'e', title: 'Hören', items: [], audio });
+    const snap = {
+      variants: [
+        {
+          id: 'A',
+          exercises: [ex(undefined), ex({ key: KEY, durationSec: 90, plays: 1, liveOnly: true })],
+        },
+        {
+          id: 'B',
+          exercises: [ex(undefined), ex({ key: KEY, durationSec: 90, plays: 1, liveOnly: true })],
+        },
+        {
+          id: 'C',
+          exercises: [ex({ key: KEY.replace('0b6f', '1b6f'), durationSec: 5, plays: 2 })],
+        },
+      ],
+    };
+    expect(liveAudioList(snap)).toEqual([
+      { key: KEY, durationSec: 90, exercise: 2, title: 'Hören', variants: ['A', 'B'] },
+    ]);
+    expect(liveAudioList(null)).toEqual([]);
+  });
+});
