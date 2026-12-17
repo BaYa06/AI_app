@@ -92,9 +92,10 @@ export function errorCaption(g: ResultGap, variantPrefix: string): string {
 
 /** Кнопка «Засчитать всем»: у сборки последовательность длинная — без кавычек */
 export function acceptButtonText(g: ResultGap): string {
-  return g.kind === 'order'
-    ? 'Засчитать этот порядок всем'
-    : `Засчитать «${g.topWrong?.text ?? ''}» всем`;
+  if (g.kind === 'order') return 'Засчитать этот порядок всем';
+  // Фраза диалога (Tests 51) длинная — в кнопку не помещается, она видна строкой выше
+  const text = g.topWrong?.text ?? '';
+  return text.length > 30 ? 'Засчитать этот ответ всем' : `Засчитать «${text}» всем`;
 }
 
 export function acceptTitle(g: ResultGap): string {

@@ -6,7 +6,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { cleanAnswers } from '../_worksheet/attempt.js';
 import { scoreAnswers } from '../_worksheet/check.js';
-import { studentReview } from '../_worksheet/results.js';
+import { attemptReview, gapStats, studentReview } from '../_worksheet/results.js';
 import {
   listUnits,
   needsNewApp,
@@ -188,5 +188,23 @@ describe('ученик', () => {
     expect(ex.items[5].parts[0]).toMatchObject({ number: 2, verdict: 'correct' });
     const old = studentReview(doc(exercises), { variant_id: 'A', answers: {} }, { v: 2 });
     expect(old.exercises[0].items[5].parts[0]).toBe('Gast: ');
+  });
+
+  it('итоги учителя: пропуск с именем говорящего, строки без пропуска не видны', () => {
+    const [g1, g2] = listUnits(variant).map((u) => u.id);
+    const att = {
+      variant_id: 'A',
+      answers: { [g2]: 'Ich habe keinen Hunger' },
+      submitted_at: '2026-12-17',
+    };
+    const rows = gapStats(doc(exercises), [att]);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((g) => g.gapId === g2)).toMatchObject({
+      sentence: 'Gast: [Ein Glas Wasser, bitte.]',
+      topWrong: { text: 'Ich habe keinen Hunger' },
+    });
+    const card = attemptReview(doc(exercises), att).gaps;
+    expect(card.map((g) => g.number)).toEqual([1, 2, 3]);
+    expect(card.find((g) => g.gapId === g1).sentence).toBe('Gast: Ja, [auf den Namen Müller].');
   });
 });

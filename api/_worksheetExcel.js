@@ -126,8 +126,11 @@ export async function buildWorksheetWorkbook(data, { courseTitle, timeZone }) {
     ]);
   }
   const sentenceCol = several ? 3 : 2;
+  // Ответы-фразы диалога до 150 знаков (Tests 51): колонки текста шире и с переносом
+  const textCols = new Set([sentenceCol, sentenceCol + 1, sentenceCol + 7]);
   gs.columns.forEach((col, i) => {
-    col.width = i === sentenceCol ? 50 : 14;
+    col.width = i === sentenceCol ? 50 : textCols.has(i) ? 30 : 14;
+    if (textCols.has(i)) col.alignment = { wrapText: true, vertical: 'top' };
   });
 
   const buffer = await wb.xlsx.writeBuffer();

@@ -91,7 +91,10 @@ export function scoreAttempt(snapshot, attempt) {
   return scoreAnswers(variant || { exercises: [] }, attempt.answers, snapshot?.lang);
 }
 
-/** Предложение текстом: нужный пропуск — [ответ], остальные — «…», подсказка в скобках */
+/**
+ * Предложение текстом: нужный пропуск — [ответ], остальные — «…», подсказка в скобках. Реплика
+ * диалога (Tests 51) — с именем: «Gast: Ich nehme [die Suppe].»
+ */
 export function sentenceText(item, gapId) {
   const body = (item.parts || [])
     .map((p) => {
@@ -104,12 +107,17 @@ export function sentenceText(item, gapId) {
       return `[${p.kind === 'choice' ? p.options[p.correct] : p.answers[0]}]`;
     })
     .join('');
-  return item.hint ? `${body} (${item.hint})` : body;
+  const line = item.speaker ? `${item.speaker}: ${body}` : body;
+  return item.hint ? `${line} (${item.hint})` : line;
 }
 
-function wrongLabel(gap, response) {
+function wrongLabel(gap, response, bank) {
   if (gap.kind === 'choice') {
     return gap.options[Number(response)] ?? null;
+  }
+  // Банк (Tests 51): ответ — плитка как есть; фразу диалога в нижнем регистре читать неудобно
+  if (bank) {
+    return String(response ?? '').trim() || null;
   }
   return clean(response);
 }
@@ -158,7 +166,7 @@ function wrongOf(unit, response) {
     const words = orderWordsOf(response);
     return words?.length ? { label: joinWords(words), value: words } : null;
   }
-  const label = wrongLabel(unit.gap, response);
+  const label = wrongLabel(unit.gap, response, unit.bank);
   if (!label) {
     return null;
   }

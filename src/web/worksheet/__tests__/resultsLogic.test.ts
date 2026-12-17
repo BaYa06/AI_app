@@ -186,6 +186,12 @@ describe('сборка в итогах (Tests 33)', () => {
     expect(acceptButtonText(order)).toBe('Засчитать этот порядок всем');
     expect(acceptTitle(order)).toBe('Засчитать этот порядок всем?');
     expect(acceptButtonText(writeGap)).toBe('Засчитать «kann Ich gut schwimmen.» всем');
+    // Фраза диалога длиннее 30 знаков (Tests 51) — без цитаты
+    const phrase = {
+      ...writeGap,
+      topWrong: { text: 'Ich hätte gern ein Glas Wasser, bitte.', count: 2, value: 'x' },
+    };
+    expect(acceptButtonText(phrase)).toBe('Засчитать этот ответ всем');
     expect(acceptMessage({ affected: 0, changes: [] } as never, order)).toMatch(
       /^Порядок «kann Ich/
     );
