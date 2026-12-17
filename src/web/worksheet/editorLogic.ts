@@ -83,7 +83,10 @@ export function linesToItems(
     .split(/\r?\n/)
     .filter((l) => !/^\s*[#>]/.test(l))
     .join('\n');
-  const parsed = parseMarkup(padChoices(lines), { ids: makeIdFactory(content) });
+  const parsed = parseMarkup(padChoices(lines), {
+    ids: makeIdFactory(content),
+    lang: content.lang,
+  });
   const oldGaps = old ? old.parts.filter(isGap) : [];
   const items: Item[] = [];
   const errors = [...parsed.errors];

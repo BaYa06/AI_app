@@ -43,6 +43,14 @@
  *     можно писать и следующими строками (Tests 37.1): «… | Ich habe gestern …», «… + habt / hast»
  *     («...» или просто «| …» — тоже). В одном упражнении либо пропуски, либо сборка.
  *     Комментарий, «всё или ничего» и «скрыть перевод» — только в редакторе.
+ *   Anna wohnt in Berlin. = T — «True / False» (Tests 42): утверждение, после последнего « = »
+ *     одна буква: T или R — верно, F — неверно, ? — нет в тексте (включает третий вариант).
+ *
+ * «True / False» (Tests 42): у упражнения mode: 'tf' (+ notGiven?: true — третий вариант).
+ *   Утверждение — обычное предложение [текст, пропуск-выбор]: options — подписи языка теста
+ *   (TF_LABELS: True / False / Not given; Richtig / Falsch / Steht nicht im Text), порядок всегда
+ *   этот (shuffle: false), correct — номер верного. Проверка, итоги, Excel — как у выбора.
+ *   Язык теста после создания не меняется (worksheet-save), поэтому подписи хранятся в документе.
  */
 
 import { makeRng, shuffleWith } from '../_exam/rng.js';
@@ -70,6 +78,23 @@ export const LIMITS = {
 
 /** Секунды на пропуск для совета по времени (T5 «Советуем N мин»); банк — нажатие, как выбор */
 export const SECONDS_PER_GAP = { write: 30, choice: 15, bank: 15, order: 45 };
+
+/** Подписи вариантов «True / False» по языку теста (Tests 42) */
+export const TF_LABELS = {
+  en: ['True', 'False', 'Not given'],
+  de: ['Richtig', 'Falsch', 'Steht nicht im Text'],
+};
+
+/** Варианты утверждения: 2 или 3 подписи языка теста */
+export function tfOptions(lang, notGiven) {
+  const labels = TF_LABELS[lang] || TF_LABELS.en;
+  return labels.slice(0, notGiven ? 3 : 2);
+}
+
+/** Упражнение «True / False» (Tests 42) */
+export function isTf(exercise) {
+  return exercise?.mode === 'tf';
+}
 
 /** Упражнение «Собери предложение» (Tests 30) */
 export function isOrder(exercise) {
@@ -230,6 +255,8 @@ function lineError(line, code, message) {
 
 const MIXED = (line) =>
   lineError(line, 'mixed', 'в одном упражнении — либо пропуски, либо «Собери»; начни новое с «#»');
+const MIXED_TF = (line) =>
+  lineError(line, 'mixed_tf', 'утверждения «= T / F» — отдельным упражнением; начни новое с «#»');
 
 /**
  * Разбирает одну строку-предложение. Возвращает { parts, hint } или { error }.
@@ -337,6 +364,24 @@ function parseContinuation(line) {
   return { orders, distractors };
 }
 
+/** Буква ответа «True / False» → номер варианта */
+const TF_LETTER = { t: 0, r: 0, f: 1, '?': 2 };
+const TF_RE = /^(.*\S)\s*=\s*([TtRrFf?])\s*$/;
+
+/**
+ * Строка «утверждение = T / F / R / ?» (Tests 42) → { text, correct } или null. Делим по последнему
+ * «=» («2 + 2 = 4 = T»); строка со скобками пропусков или «->» — не утверждение.
+ */
+function parseTfLine(raw) {
+  const text = raw.replace(NUMBER_RE, '');
+  if (/[[\]{}]/.test(text) || /->|→/.test(text)) return null;
+  const m = TF_RE.exec(text);
+  if (!m) return null;
+  const statement = m[1].trim();
+  if (!statement || statement.endsWith('=')) return null;
+  return { text: statement, correct: TF_LETTER[m[2].toLowerCase()] };
+}
+
 /** Строка «Собери»: нет скобок пропусков, есть «=» */
 function isOrderLine(line) {
   return !/[[\]{}]/.test(line) && line.replace(NUMBER_RE, '').includes('=');
@@ -370,6 +415,8 @@ function parseOrderLine(raw, lineNo, ids) {
  */
 export function parseMarkup(text, opts = {}) {
   const ids = opts.ids || makeIdFactory(null);
+  // Подписи «True / False» — по языку теста (Tests 42); без языка — английские
+  const lang = LANGS.includes(opts.lang) ? opts.lang : 'en';
   const exercises = [];
   const errors = [];
   let current = null;
@@ -432,6 +479,35 @@ export function parseMarkup(text, opts = {}) {
         current.bank = { distractors: splitSlash(line.slice(1)) };
         return;
       }
+      const tf = parseTfLine(line);
+      if (tf) {
+        if ((current?.items.length && !isTf(current)) || isBank(current) || isOrder(current)) {
+          errors.push(MIXED_TF(lineNo));
+          return;
+        }
+        if (!current) startExercise('');
+        current.mode = 'tf';
+        current.defaultKind = 'choice';
+        if (tf.correct === 2) current.notGiven = true;
+        current.items.push({
+          id: ids.next('i'),
+          parts: [
+            `${tf.text} `,
+            {
+              gap: ids.next('g'),
+              kind: 'choice',
+              options: [],
+              correct: tf.correct,
+              shuffle: false,
+            },
+          ],
+        });
+        return;
+      }
+      if (isTf(current)) {
+        errors.push(MIXED_TF(lineNo));
+        return;
+      }
       if (isOrderLine(line)) {
         if (current?.items.some((it) => !isOrderItem(it)) || isBank(current)) {
           errors.push(MIXED(lineNo));
@@ -463,6 +539,13 @@ export function parseMarkup(text, opts = {}) {
     });
 
   for (const ex of exercises) {
+    // Подписи вариантов «True / False» — когда известно, есть ли «?» хоть в одной строке
+    if (isTf(ex)) {
+      const options = tfOptions(lang, ex.notGiven);
+      for (const it of ex.items) {
+        for (const p of it.parts) if (isGap(p)) p.options = [...options];
+      }
+    }
     // Все строки «Собери» без перевода («= …») — значит, перевод не показываем
     if (isOrder(ex) && ex.items.length && ex.items.every((it) => !it.prompt)) {
       ex.hideTranslation = true;
@@ -482,6 +565,18 @@ function gapToMarkup(gap) {
     return `{${[correct, ...opts.filter((_, i) => i !== gap.correct)].join('|')}}`;
   }
   return `[${(gap.answers || []).join('/')}]`;
+}
+
+/** Утверждение строкой разметки: «текст = T / F / ?» (немецкий — R вместо T) */
+export function tfToMarkup(item) {
+  const gap = (item.parts || []).find(isGap);
+  const text = (item.parts || [])
+    .filter((p) => typeof p === 'string')
+    .join('')
+    .trim();
+  const first = gap?.options?.[0] === TF_LABELS.de[0] ? 'R' : 'T';
+  const letter = [first, 'F', '?'][gap?.correct] ?? first;
+  return `${text} = ${letter}`;
 }
 
 /** Предложение-сборка строкой разметки: «перевод = слова | порядок + лишнее / лишнее» */
@@ -505,6 +600,10 @@ export function toMarkup(exercises) {
       for (const item of ex.items || []) {
         if (isOrderItem(item)) {
           lines.push(orderToMarkup(item));
+          continue;
+        }
+        if (isTf(ex)) {
+          lines.push(tfToMarkup(item));
           continue;
         }
         const body = item.parts.map((p) => (isGap(p) ? gapToMarkup(p) : p)).join('');
@@ -696,6 +795,37 @@ function validateOrderItem(item, ex, where, push) {
 }
 
 /**
+ * «True / False» (Tests 42): в каждом утверждении текст и ровно один выбор в конце; варианты —
+ * подписи языка теста (2 или 3 по notGiven), порядок не перемешивается. Остальное (верный отмечен,
+ * длины) проверяет общая часть validate, как у любого выбора.
+ */
+function validateTf(ex, items, w, push, lang) {
+  const want = tfOptions(lang, ex.notGiven);
+  items.forEach((item, ii) => {
+    const wi = { ...w, item: ii + 1 };
+    if (isOrderItem(item)) return; // скажет общая часть
+    const parts = Array.isArray(item?.parts) ? item.parts : [];
+    const gaps = parts.filter(isGap);
+    const text = parts
+      .filter((p) => typeof p === 'string')
+      .join('')
+      .trim();
+    if (gaps.length !== 1 || gaps[0].kind !== 'choice' || !isGap(parts[parts.length - 1])) {
+      push('tf_shape', wi, 'в утверждении нужен один ответ «верно / неверно» в конце');
+      return;
+    }
+    if (!text) push('tf_no_text', wi, 'пустое утверждение');
+    const gap = gaps[0];
+    const options = Array.isArray(gap.options) ? gap.options.map(String) : [];
+    if (options.length !== want.length || options.some((o, i) => o !== want[i])) {
+      push('tf_options', wi, `варианты ответа должны быть «${want.join(' / ')}»`);
+    }
+    if (gap.shuffle !== false)
+      push('tf_shuffle', wi, 'у «верно / неверно» порядок не перемешивается');
+  });
+}
+
+/**
  * Проверка документа перед сохранением и выдачей.
  * @returns [{ code, message, where: { variant, exercise?, item?, gap? } }] — пусто, если всё хорошо.
  *   message уже по-русски и с адресом: «Вариант A, упражнение 2, предложение 5: …».
@@ -752,9 +882,10 @@ export function validate(content) {
       }
       const items = Array.isArray(ex?.items) ? ex.items : [];
       if (!items.length) push('no_items', w, 'нет ни одного предложения');
-      if (ex?.mode !== undefined && ex.mode !== 'bank' && ex.mode !== 'order') {
+      if (ex?.mode !== undefined && !['bank', 'order', 'tf'].includes(ex.mode)) {
         push('bad_mode', w, 'неизвестный способ ответа');
       }
+      if (isTf(ex)) validateTf(ex, items, w, push, content.lang);
       if (isBank(ex)) validateBank(ex, w, push, content.lang);
       if (isOrder(ex)) {
         items.forEach((item, ii) => {
@@ -864,6 +995,8 @@ export function studentView(variant, seed) {
           }
         : {}),
       ...(isOrder(ex) ? { mode: 'order' } : {}),
+      // «True / False» (Tests 42): варианты уже в постоянном порядке; старое приложение рисует выбор
+      ...(isTf(ex) ? { mode: 'tf' } : {}),
       items: (ex.items || []).map((item) =>
         isOrderItem(item)
           ? orderView(item, ex, seed)

@@ -306,7 +306,7 @@ export async function worksheetCreate(req, res, sql, userId) {
   const content = emptyContent(lang);
   let markupErrors = [];
   if (markup) {
-    const parsed = parseMarkup(markup, { ids: makeIdFactory(content) });
+    const parsed = parseMarkup(markup, { ids: makeIdFactory(content), lang });
     content.variants[0].exercises = parsed.exercises;
     markupErrors = parsed.errors;
   } else if (exercises) {

@@ -63,8 +63,10 @@ export type Exercise = {
   title: string;
   instruction?: string;
   defaultKind?: GapKind;
-  /** Банк слов (Tests 29) или «Собери предложение» (Tests 30) */
-  mode?: 'bank' | 'order';
+  /** Банк слов (Tests 29), «Собери предложение» (Tests 30) или «True / False» (Tests 42) */
+  mode?: 'bank' | 'order' | 'tf';
+  /** «True / False»: третий вариант «нет в тексте» */
+  notGiven?: boolean;
   bank?: { distractors: string[] };
   /** «Собери»: перевод не показываем */
   hideTranslation?: boolean;
@@ -131,8 +133,9 @@ export type StudentExercise = {
   title: string;
   instruction: string;
   items: (StudentItem | StudentOrderItem)[];
-  /** Банк слов (Tests 29): плитки в порядке ученика; 'order' — «Собери» (Tests 30) */
-  mode?: 'bank' | 'order';
+  /** Банк слов (Tests 29): плитки в порядке ученика; 'order' — «Собери» (Tests 30); 'tf' —
+   * «True / False» (Tests 42), варианты в постоянном порядке */
+  mode?: 'bank' | 'order' | 'tf';
   bank?: { id: string; text: string }[];
   hasExtra?: boolean;
 };
@@ -170,7 +173,7 @@ export const emptyContent = M.emptyContent as unknown as (lang?: Lang) => Conten
 export const makeIdFactory = M.makeIdFactory as unknown as (content: Content) => IdFactory;
 export const parseMarkup = M.parseMarkup as unknown as (
   text: string,
-  opts?: { ids?: IdFactory }
+  opts?: { ids?: IdFactory; lang?: Lang }
 ) => { exercises: Exercise[]; errors: MarkupError[] };
 export const toMarkup = M.toMarkup as unknown as (exercises: Exercise[]) => string;
 export const listGaps = M.listGaps as unknown as (variant: Variant | null | undefined) => GapRef[];
@@ -221,6 +224,10 @@ export const needsNewApp = M.needsNewApp as unknown as (
   content: Content | null | undefined
 ) => boolean;
 export const orderToMarkup = M.orderToMarkup as unknown as (item: OrderItem) => string;
+export const tfToMarkup = M.tfToMarkup as unknown as (item: Item) => string;
+export const TF_LABELS = M.TF_LABELS as unknown as Record<Lang, string[]>;
+export const tfOptions = M.tfOptions as unknown as (lang: Lang, notGiven?: boolean) => string[];
+export const isTf = M.isTf as unknown as (exercise: Exercise | null | undefined) => boolean;
 export const isBank = M.isBank as unknown as (exercise: Exercise | null | undefined) => boolean;
 export const bankWords = M.bankWords as unknown as (exercise: Exercise) => string[];
 export const scoreAnswers = C.scoreAnswers as unknown as (

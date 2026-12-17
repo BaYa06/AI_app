@@ -75,7 +75,7 @@ export function WorksheetNewPage() {
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const once = useSingleFlight();
 
-  const parsedMarkup = useMemo(() => parseMarkup(markup), [markup]);
+  const parsedMarkup = useMemo(() => parseMarkup(markup, { lang }), [markup, lang]);
   const photoExercises = useMemo(
     () => (photo ? buildExercises(photo, source, decisions) : []),
     [photo, source, decisions]

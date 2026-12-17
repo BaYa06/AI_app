@@ -646,7 +646,10 @@ function PasteDialog({
 }) {
   const colors = useThemeColors();
   const [text, setText] = useState('');
-  const parsed = useMemo(() => parseMarkup(text, { ids: makeIdFactory(content) }), [text, content]);
+  const parsed = useMemo(
+    () => parseMarkup(text, { ids: makeIdFactory(content), lang: content.lang }),
+    [text, content]
+  );
   const gaps = parsed.exercises.reduce(
     (n, ex) => n + ex.items.reduce((m, it) => m + unitsOf(it), 0),
     0
