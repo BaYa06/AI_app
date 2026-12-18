@@ -179,7 +179,11 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
         const issued = await WorksheetData.assign(toAssignInput(worksheet.id, form, groups, dues));
         const out = issued[0];
         if (issued.length > 1) {
-          toast.success(`Тест выдан ${issued.length} группам`);
+          toast.success(
+            out.mode === 'live'
+              ? `Тест начался в ${issued.length} группах. Код каждой группы — на её странице «Урок идёт»`
+              : `Тест выдан ${issued.length} группам`
+          );
           navigate(`/worksheets/${worksheet.id}`, { replace: true });
           return;
         }

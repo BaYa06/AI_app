@@ -24,6 +24,7 @@ import { ConfirmDialog } from '../ui/dialogs';
 import { Avatar, PageHeader, SectionLabel, StatTile } from '../ui/kit';
 import { Banner, ErrorPage, LoadingPage } from '../ui/states';
 import { LiveAudioPanel } from '../worksheet/LiveAudioPanel';
+import { LiveCodeCard } from '../worksheet/LiveCodeCard';
 import {
   awayNow,
   formatLeft,
@@ -170,6 +171,9 @@ export function WorksheetLivePage({
             </Text>
           ) : null}
         </Card>
+        {!over && data.issue.liveCode ? (
+          <LiveCodeCard code={data.issue.liveCode} title={data.issue.title} />
+        ) : null}
         <StatTile value={totals.submitted} label="Сдали" tone="success" />
         <StatTile value={totals.writing} label="Пишут" />
         <StatTile value={totals.notStarted} label="Не открыли" />

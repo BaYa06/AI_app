@@ -253,6 +253,8 @@ export type WorksheetResults = {
     issuedAt: string;
     timeLimitMin: number | null;
     closedAt: string | null;
+    /** Код входа на уроке (Tests 80), пока урок идёт; старый сервер не присылает */
+    liveCode?: string | null;
     settings: Record<string, unknown>;
   };
   totals: {
