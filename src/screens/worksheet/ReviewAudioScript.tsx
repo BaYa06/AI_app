@@ -1,26 +1,36 @@
 /**
  * Текст аудио в разборе (plan/new/test_builder.md, Tests 64): только если учитель включил
  * «Текст аудио в разборе». Свёрнут до трёх строк — «Показать полностью».
+ * Тот же блок — текст для чтения в разборе (Tests 77): `reading` — другая подпись и заголовок.
  */
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Headphones } from 'lucide-react-native';
+import { BookOpen, Headphones } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common';
 import { borderRadius, spacing } from '@/constants';
 
-export function ReviewAudioScript({ text }: { text: string }) {
+export function ReviewAudioScript({
+  text,
+  reading,
+}: {
+  text: string;
+  /** Текст для чтения (Tests 77): подпись «Текст для чтения» и его заголовок */
+  reading?: { title?: string };
+}) {
   const colors = useThemeColors();
+  const Icon = reading ? BookOpen : Headphones;
   const [open, setOpen] = useState(false);
   const long = text.length > 160 || text.split('\n').length > 3;
   return (
     <View style={[st.box, { backgroundColor: colors.surfaceMuted }]}>
       <View style={st.head}>
-        <Headphones size={16} color={colors.textSecondary} />
+        <Icon size={16} color={colors.textSecondary} />
         <Text variant="caption" color="secondary">
-          Текст аудио
+          {reading ? 'Текст для чтения' : 'Текст аудио'}
         </Text>
       </View>
+      {reading?.title ? <Text variant="label">{reading.title}</Text> : null}
       <Text variant="bodySmall" numberOfLines={open || !long ? undefined : 3}>
         {text}
       </Text>

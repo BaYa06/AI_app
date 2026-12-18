@@ -226,6 +226,9 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
               <View key={ex.id} style={st.exercise}>
                 {ex.title ? <Text variant="label">{ex.title}</Text> : null}
                 {ex.audioScript ? <ReviewAudioScript text={ex.audioScript} /> : null}
+                {ex.text ? (
+                  <ReviewAudioScript text={ex.text.body} reading={{ title: ex.text.title }} />
+                ) : null}
                 {ex.items.map((item) =>
                   !isReviewOrder(item) && item.image && ex.layout !== 'match' ? (
                     <View key={item.id} style={st.imageRow}>
