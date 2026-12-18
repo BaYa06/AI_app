@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Badge, ProgressBar } from '@/components/ui/Controls';
 import { toast } from '@/components/ui/Toast';
-import { pluralize } from '@/utils';
 import { describeApiError } from '../api';
 import { navigate } from '../router';
 import { WorksheetData } from '../data/worksheet';
@@ -25,6 +24,7 @@ import { Avatar, PageHeader, SectionLabel, StatTile } from '../ui/kit';
 import { Banner, ErrorPage, LoadingPage } from '../ui/states';
 import { LiveAudioPanel } from '../worksheet/LiveAudioPanel';
 import { LiveCodeCard } from '../worksheet/LiveCodeCard';
+import { behaviorNote } from '../worksheet/resultsLogic';
 import {
   awayNow,
   formatLeft,
@@ -225,9 +225,9 @@ export function WorksheetLivePage({
                     </View>
                     <View style={{ width: 150, alignItems: 'flex-start', gap: 2 }}>
                       <Badge label={badge.label} tone={badge.tone} />
-                      {s.awayCount > 0 ? (
+                      {behaviorNote(s.awayCount, s.captures) ? (
                         <Text variant="caption" color="secondary">
-                          {`выходил ${s.awayCount} ${pluralize(s.awayCount, 'раз', 'раза', 'раз')}`}
+                          {behaviorNote(s.awayCount, s.captures)}
                         </Text>
                       ) : null}
                     </View>

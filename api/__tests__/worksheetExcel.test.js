@@ -65,6 +65,7 @@ const data = (gaps) => ({
       submittedAt: '2026-12-15T04:11:00Z',
       minutes: 10,
       awayCount: 2,
+      captures: 1,
     }),
     student({ name: 'Данияр', status: 'submitted', score: 75, points: 3 }),
   ],
@@ -113,6 +114,9 @@ describe('итоги теста в Excel', () => {
       '15.12.2026 10:01',
     ]);
     expect(students[header + 2][7]).toBe(2);
+    // Скриншотов (Tests 88)
+    expect(students[header][8]).toBe('Скриншотов');
+    expect(students[header + 2][8]).toBe(1);
     expect(gaps[1]).toEqual([
       1,
       1,

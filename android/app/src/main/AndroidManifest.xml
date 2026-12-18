@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Tests 88: Android 14+ сообщает о скриншоте теста (счётчик учителю), обычное разрешение -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
 
     <!-- enableOnBackInvokedCallback=false: на Android 16 при targetSdk 36 система включает
          «предиктивный назад» и перестаёт вызывать onBackPressed(), а RN 0.73 ловит кнопку «Назад»

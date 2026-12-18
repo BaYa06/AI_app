@@ -57,6 +57,14 @@ export const worksheetApi = {
     return { ok: false, reason: res.status >= 400 && res.status < 500 ? 'refused' : 'network' };
   },
 
+  /** Скриншот теста или разбора (Tests 88): +1 учителю; не дошло — не страшно, не повторяем */
+  async reportWorksheetCapture(homeworkId: string): Promise<void> {
+    await callProgressApiResult<{ captures: number }>('worksheet-capture', {
+      method: 'POST',
+      body: { homeworkId },
+    });
+  },
+
   /** Начать тест или вернуться в начатый: та же попытка и сохранённые ответы (Tests 16) */
   async startWorksheet(
     homeworkId: string

@@ -764,7 +764,7 @@ async function loadResults(sql, hw) {
   const rows = await sql`
     SELECT u.id AS user_id, COALESCE(u.display_name, u.user_name, u.email) AS name, u.avatar_key,
       a.id, a.variant_id, a.answers, a.started_at, a.deadline_at, a.submitted_at,
-      a.score, a.points, a.max_points, a.away_count, a.away_at
+      a.score, a.points, a.max_points, a.away_count, a.away_at, a.captures
     FROM (${assignedStudentsSql(sql, homeworkId)}) s
     JOIN users u ON u.id = s.user_id
     LEFT JOIN worksheet_attempts a ON a.homework_id = ${homeworkId}::uuid AND a.user_id = u.id
@@ -791,6 +791,8 @@ async function loadResults(sql, hw) {
       submittedAt: r.submitted_at || null,
       minutes: minutesBetween(r.started_at, r.submitted_at),
       awayCount: r.away_count ?? 0,
+      // Скриншотов теста и разбора (Tests 88)
+      captures: r.captures ?? 0,
       // Сданную попытку с замком «вернулся» не снимает: away тогда — «тест завершён выходом»
       away: status === 'writing' && !!r.away_at,
       exitEnded: endedByExit(hw, r),
@@ -917,7 +919,7 @@ export async function worksheetAttempt(req, res, sql, userId) {
   await finalizeExpired(sql, hw);
   const rows = await sql`
     SELECT id, user_id, variant_id, answers, started_at, deadline_at, submitted_at, score,
-      away_count, plays
+      away_count, plays, captures
     FROM worksheet_attempts
     WHERE homework_id = ${homeworkId}::uuid AND user_id = ${studentId}::uuid
   `;
@@ -936,6 +938,7 @@ export async function worksheetAttempt(req, res, sql, userId) {
       points: review.points,
       maxPoints: review.maxPoints,
       awayCount: a.away_count ?? 0,
+      captures: a.captures ?? 0,
       // Сколько раз слушал аудио заданий (Tests 64) — подсказка учителю, не балл
       listens: audioListens(hw.worksheet_snapshot, a.variant_id, a.plays),
       gaps: review.gaps,

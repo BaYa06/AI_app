@@ -53,12 +53,19 @@ describe('screenGuard', () => {
     await expect(isScreenCaptured()).resolves.toBe(false);
   });
 
-  it('подписка на события — только на iOS', () => {
-    mockRN.Platform.OS = 'android';
+  it('подписка: веб — ничего, Android — только скриншот, iOS — скриншот и запись', () => {
+    const listeners = () =>
+      (
+        mockRN.NativeEventEmitter.mock.results.at(-1)?.value as { addListener: Mock }
+      ).addListener.mock.calls.map((c) => c[0]);
+    mockRN.Platform.OS = 'web';
     subscribeScreenGuard({ onCapture: jest.fn(), onScreenshot: jest.fn() })();
     expect(mockRN.NativeEventEmitter).not.toHaveBeenCalled();
+    mockRN.Platform.OS = 'android';
+    subscribeScreenGuard({ onCapture: jest.fn(), onScreenshot: jest.fn() })();
+    expect(listeners()).toEqual(['screenshot']);
     mockRN.Platform.OS = 'ios';
     subscribeScreenGuard({ onCapture: jest.fn(), onScreenshot: jest.fn() })();
-    expect(mockRN.NativeEventEmitter).toHaveBeenCalledTimes(1);
+    expect(listeners()).toEqual(['screenshot', 'captureChanged']);
   });
 });

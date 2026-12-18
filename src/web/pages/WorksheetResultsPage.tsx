@@ -47,6 +47,7 @@ import {
   scoreTone,
   splitSentence,
   verdictLabel,
+  behaviorNote,
 } from '../worksheet/resultsLogic';
 
 const POLL_MS = 15_000;
@@ -407,9 +408,9 @@ function StudentRow({
               <Text variant="body" color="secondary">{` · ${s.variant}`}</Text>
             ) : null}
           </Text>
-          {s.awayCount > 0 ? (
+          {behaviorNote(s.awayCount, s.captures) ? (
             <Text variant="caption" color="secondary">
-              {`выходил ${s.awayCount} ${pluralize(s.awayCount, 'раз', 'раза', 'раз')}`}
+              {behaviorNote(s.awayCount, s.captures)}
             </Text>
           ) : null}
         </View>
@@ -487,9 +488,7 @@ function StudentDialog({
                 `верно ${String(a.points).replace('.', ',')} из ${a.maxPoints}`,
                 showVariant ? `вариант ${a.variant}` : null,
                 minutesText(student) || null,
-                a.awayCount > 0
-                  ? `выходил ${a.awayCount} ${pluralize(a.awayCount, 'раз', 'раза', 'раз')}`
-                  : null,
+                behaviorNote(a.awayCount, a.captures) || null,
               ]
                 .filter(Boolean)
                 .join(' · ')}

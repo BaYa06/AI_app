@@ -183,3 +183,16 @@ export function listensText(
   });
   return `Слушал аудио: ${parts.join(', ')}`;
 }
+
+/**
+ * Подпись под учеником: «выходил 2 раза · скриншот ×1» (Tests 18, 88). Пусто — нечего показать.
+ * Скриншот на iPhone приходит после снимка, на Android 14+ — попытка (кадр чёрный).
+ */
+export function behaviorNote(awayCount: number, captures = 0): string {
+  return [
+    awayCount > 0 ? `выходил ${awayCount} ${pluralize(awayCount, 'раз', 'раза', 'раз')}` : null,
+    captures > 0 ? `скриншот ×${captures}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}

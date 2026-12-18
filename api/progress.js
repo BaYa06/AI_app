@@ -7,6 +7,7 @@ import { log } from './_log.js';
 import { myHomework, sessionComplete, worksheetLevel } from './_handlers/homework/student.js';
 import {
   worksheetAway,
+  worksheetCapture,
   worksheetBack,
   worksheetResult,
   worksheetRetake,
@@ -49,6 +50,7 @@ import { platformFromRequest } from './_platform.js';
  * POST /api/progress?action=worksheet-away / worksheet-back { homeworkId } — контроль выхода (Tests 18)
  * POST /api/progress?action=worksheet-retake  { homeworkId } — пройти ещё раз (Tests 18)
  * POST /api/progress?action=worksheet-play    { homeworkId, exerciseId, v } — аудио с начала, +1 прослушивание (Tests 59)
+ * POST /api/progress?action=worksheet-capture { homeworkId } — скриншот теста или разбора, +1 учителю (Tests 88)
  * GET  /api/progress?action=worksheet-result  ?homeworkId= — результат и разбор (Tests 19)
  * POST /api/progress?action=session-complete  { cards: [{ cardId, firstTry }] } — после законченной
  *                                              сессии: зачёт слов заданий, снимок сдачи, +20 алмазов
@@ -677,6 +679,10 @@ export default async function handler(req, res) {
     'worksheet-back': { method: 'POST', run: (me) => worksheetBack(sql, me, req.body || {}) },
     'worksheet-retake': { method: 'POST', run: (me) => worksheetRetake(sql, me, req.body || {}) },
     'worksheet-play': { method: 'POST', run: (me) => worksheetPlay(sql, me, req.body || {}) },
+    'worksheet-capture': {
+      method: 'POST',
+      run: (me) => worksheetCapture(sql, me, req.body || {}),
+    },
     'worksheet-result': { method: 'GET', run: (me) => worksheetResult(sql, me, req.query) },
   };
   const route = Object.hasOwn(routes, action || '') ? routes[action] : null;

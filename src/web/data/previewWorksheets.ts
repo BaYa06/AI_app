@@ -127,6 +127,7 @@ type FakeAttempt = {
   started_at: string | null;
   submitted_at: string | null;
   away_count: number;
+  captures?: number;
   away_at: string | null;
 };
 
@@ -273,6 +274,7 @@ function addIssue(
       started_at: started ? iso(issuedAt + 20_000 * (i + 1)) : null,
       submitted_at: submitted ? iso(issuedAt + 60_000 * (mode === 'live' ? 3 + i : 8 + i)) : null,
       away_count: i === 4 ? 2 : i === 7 ? 1 : 0,
+      captures: i === 7 ? 1 : 0,
       away_at: mode === 'live' && i === 7 ? iso(now - 30_000) : null,
     };
   });
@@ -608,6 +610,7 @@ export const PreviewWorksheets = {
             ? Math.round((Date.parse(a.submitted_at) - Date.parse(a.started_at)) / 60000)
             : null,
         awayCount: a.away_count,
+        captures: a.captures ?? 0,
         away: !!a.away_at,
       };
     });
@@ -677,6 +680,7 @@ export const PreviewWorksheets = {
       points: scored.points,
       maxPoints: scored.maxPoints,
       awayCount: a.away_count,
+      captures: a.captures ?? 0,
       // Разбор — теми же правилами, что на сервере (сборка тоже, Tests 33)
       gaps: R.attemptReview(i.snapshot, a).gaps,
     });

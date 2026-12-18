@@ -150,8 +150,11 @@ export function WorksheetScreen({ navigation, route }: Props) {
   useKeepAwake();
 
   const [phase, setPhase] = useState<Phase>('loading');
-  // Tests 86–87: на Android скриншот и запись дают чёрный кадр, на iPhone запись закрывает тест
-  const { captured } = useScreenGuard(phase === 'test');
+  // Tests 86–88: на Android скриншот и запись дают чёрный кадр, на iPhone запись закрывает тест;
+  // о скриншоте (iPhone — после снимка, Android 14+ — попытка) узнаёт учитель
+  const { captured } = useScreenGuard(phase === 'test', () => {
+    NeonService.reportWorksheetCapture(homeworkId).catch(() => undefined);
+  });
   const [session, setSession] = useState<WorksheetSession | null>(null);
   const [answers, setAnswers] = useState<WorksheetAnswers>({});
   const [focused, setFocused] = useState<string | null>(null);

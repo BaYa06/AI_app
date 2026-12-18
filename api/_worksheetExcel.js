@@ -74,6 +74,7 @@ export async function buildWorksheetWorkbook(data, { courseTitle, timeZone }) {
       'Сдал',
       'Минут',
       'Выходил из теста',
+      'Скриншотов',
     ])
   );
   for (const s of worksheetExportRows(students)) {
@@ -87,6 +88,7 @@ export async function buildWorksheetWorkbook(data, { courseTitle, timeZone }) {
       formatInZone(s.submittedAt, timeZone),
       s.minutes ?? '',
       s.awayCount || '',
+      s.captures || '',
     ]);
   }
   ws.columns.forEach((col, i) => {

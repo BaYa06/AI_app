@@ -207,6 +207,8 @@ export type ResultStudent = {
   submittedAt: string | null;
   minutes: number | null;
   awayCount: number;
+  /** Скриншотов теста и разбора (Tests 88); старый сервер не присылает */
+  captures?: number;
   away: boolean;
   /** Тест закончился из-за выхода из приложения (Tests 28, «выход завершает тест») */
   exitEnded?: boolean;
@@ -317,6 +319,7 @@ export type Attempt = {
   points: number;
   maxPoints: number;
   awayCount: number;
+  captures?: number;
   gaps: AttemptGap[];
 };
 

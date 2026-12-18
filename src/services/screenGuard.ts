@@ -2,7 +2,8 @@
  * Защита теста (plan/new/test_builder.md, этап 17, Tests 86–88).
  * Android — FLAG_SECURE (ScreenGuardModule.kt): скриншот и запись дают чёрный кадр.
  * iOS — запретить скриншот нельзя (ScreenGuard.swift): узнаём о записи экрана (тест закрываем
- * заглушкой) и о скриншоте после него (счётчик учителю). Веб — ничего.
+ * заглушкой) и о скриншоте после него (счётчик учителю); Android 14+ тоже сообщает о скриншоте.
+ * Веб — ничего.
  */
 import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 
@@ -30,19 +31,23 @@ export async function isScreenCaptured(): Promise<boolean> {
   }
 }
 
-/** iOS: запись экрана началась / кончилась и скриншот; возвращает отписку */
+/**
+ * Запись экрана началась / кончилась (iOS) и скриншот (iOS; Android 14+ — Tests 88);
+ * возвращает отписку. Веб и старые сборки без модуля — ничего.
+ */
 export function subscribeScreenGuard(handlers: {
   onCapture: (captured: boolean) => void;
   onScreenshot: () => void;
 }): () => void {
-  if (Platform.OS !== 'ios' || !Native) return () => {};
+  if ((Platform.OS !== 'ios' && Platform.OS !== 'android') || !Native) return () => {};
   const emitter = new NativeEventEmitter(Native as never);
-  const a = emitter.addListener('captureChanged', (e: { captured?: boolean }) =>
-    handlers.onCapture(!!e?.captured)
-  );
-  const b = emitter.addListener('screenshot', () => handlers.onScreenshot());
-  return () => {
-    a.remove();
-    b.remove();
-  };
+  const subs = [emitter.addListener('screenshot', () => handlers.onScreenshot())];
+  if (Platform.OS === 'ios') {
+    subs.push(
+      emitter.addListener('captureChanged', (e: { captured?: boolean }) =>
+        handlers.onCapture(!!e?.captured)
+      )
+    );
+  }
+  return () => subs.forEach((s) => s.remove());
 }

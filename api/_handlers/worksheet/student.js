@@ -187,6 +187,23 @@ export async function worksheetPlay(sql, me, body) {
 }
 
 /**
+ * Скриншот теста или разбора (Tests 88): +1 к счётчику попытки — учитель видит «скриншот ×N».
+ * Сданную попытку тоже считаем: разбор с ответами снимают уже после сдачи. Нет попытки — 409.
+ */
+export async function worksheetCapture(sql, me, body) {
+  const hw = await myIssue(sql, me, body?.homeworkId);
+  const rows = await sql`
+    UPDATE worksheet_attempts SET captures = captures + 1
+    WHERE homework_id = ${hw.id}::uuid AND user_id = ${me}::uuid
+    RETURNING captures
+  `;
+  if (!rows[0]) {
+    throw new HttpError(409, 'no_attempt');
+  }
+  return { captures: rows[0].captures };
+}
+
+/**
  * Начать тест или вернуться в начатый (Tests 16). Новая попытка: вариант «поровну»
  * (pickVariant), своё зерно порядка A–D, deadline_at — attemptDeadline. Повторный вход —
  * та же попытка с сохранёнными ответами. Вариант для телефона — studentView, без ответов.

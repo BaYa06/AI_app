@@ -17,6 +17,7 @@ import {
   scoreTone,
   verdictLabel,
   listensText,
+  behaviorNote,
 } from '../resultsLogic';
 
 const at = (h: number, m: number) => new Date(2026, 11, 15, h, m).toISOString();
@@ -210,5 +211,14 @@ describe('listensText (Tests 64)', () => {
     ).toBe('Слушал аудио: задание 1 — 2 из 2, задание 3 — 4 раза');
     expect(listensText([])).toBeNull();
     expect(listensText(undefined)).toBeNull();
+  });
+});
+
+describe('behaviorNote (Tests 88)', () => {
+  it('выходы и скриншоты через точку, нули не показываем', () => {
+    expect(behaviorNote(0, 0)).toBe('');
+    expect(behaviorNote(2)).toBe('выходил 2 раза');
+    expect(behaviorNote(0, 1)).toBe('скриншот ×1');
+    expect(behaviorNote(5, 3)).toBe('выходил 5 раз · скриншот ×3');
   });
 });

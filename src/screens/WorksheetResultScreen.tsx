@@ -47,8 +47,10 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
   const [failed, setFailed] = useState(false);
   const [onlyMistakes, setOnlyMistakes] = useState(false);
   const [retaking, setRetaking] = useState(false);
-  // Tests 86–87: разбор с ответами тоже не снять скриншотом и записью
-  const { captured } = useScreenGuard(true);
+  // Tests 86–88: разбор с ответами тоже не снять скриншотом и записью; скриншот — учителю
+  const { captured } = useScreenGuard(true, () => {
+    NeonService.reportWorksheetCapture(homeworkId).catch(() => undefined);
+  });
 
   const load = useCallback(async () => {
     setFailed(false);
