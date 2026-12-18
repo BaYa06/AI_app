@@ -201,3 +201,13 @@ describe('очередь загрузки фото', () => {
     expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('putFailureReason (Tests 72)', () => {
+  it('браузер онлайн — хранилище не пустило (CORS), офлайн и телефон — сеть', () => {
+    const { putFailureReason } = require('../photos');
+    const e = new TypeError('Failed to fetch');
+    expect(putFailureReason(e, { web: true, online: true })).toBe('blocked');
+    expect(putFailureReason(e, { web: true, online: false })).toBe('network');
+    expect(putFailureReason(e, { web: false, online: true })).toBe('network');
+  });
+});

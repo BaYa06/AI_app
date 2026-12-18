@@ -91,9 +91,14 @@ export function photoUrl(value: string | null | undefined): string | null {
   return null;
 }
 
-/** Почему загрузка не удалась: network — повторить позже, остальное — повтор не поможет */
+/**
+ * Почему загрузка не удалась: network — повторить позже, остальное — повтор не поможет.
+ * blocked — браузер не пустил файл в хранилище (нет правила CORS у бакета для этого сайта).
+ */
 export class PhotoUploadError extends Error {
-  constructor(public reason: 'network' | 'missing' | 'too_large' | 'limit' | 'unavailable') {
+  constructor(
+    public reason: 'network' | 'missing' | 'too_large' | 'limit' | 'unavailable' | 'blocked'
+  ) {
     super(reason);
   }
 }
@@ -158,6 +163,21 @@ export function uploadPhoto(uri: string): Promise<string> {
 }
 
 /**
+ * PUT в бакет упал без ответа. В браузере при сети это почти всегда CORS: сервер только что
+ * выдал ссылку, значит интернет есть, а ответ бакета браузер не показал (Tests 72).
+ */
+export function putFailureReason(
+  _e: unknown,
+  env: { web: boolean; online: boolean | undefined } = {
+    // В вебе есть document; в React Native его нет (react-native тут не импортируем — тесты)
+    web: typeof document !== 'undefined',
+    online: typeof navigator !== 'undefined' ? navigator.onLine : undefined,
+  }
+): 'network' | 'blocked' {
+  return env.web && env.online !== false ? 'blocked' : 'network';
+}
+
+/**
  * Общая загрузка в R2: action выдаёт ссылку (photoUploadUrl — фото карточки, avatarUploadUrl —
  * аватарка, plan/new/avatar.md) → PUT прямо в бакет → ключ.
  */
@@ -193,8 +213,8 @@ export async function uploadToR2(
       headers: { 'Content-Type': 'image/jpeg' },
       body: blob,
     });
-  } catch {
-    throw new PhotoUploadError('network');
+  } catch (e) {
+    throw new PhotoUploadError(putFailureReason(e));
   }
   if (!put.ok) {
     log.warn('Photos', 'R2 upload failed', put.status);

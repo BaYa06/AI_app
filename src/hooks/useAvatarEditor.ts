@@ -19,6 +19,7 @@ const UPLOAD_ERRORS: Record<PhotoUploadError['reason'], string> = {
   too_large: 'Фото слишком большое. Попробуй другое',
   limit: 'Сегодня фото меняли слишком часто. Попробуй завтра',
   unavailable: 'Фото профиля пока недоступно. Попробуй позже',
+  blocked: 'Хранилище не приняло фото с этого адреса сайта. Открой Flashly в приложении',
 };
 
 export function useAvatarEditor(hasAvatar: boolean) {

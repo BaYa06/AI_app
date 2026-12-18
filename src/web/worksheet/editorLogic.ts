@@ -1077,6 +1077,8 @@ export function imageUploadErrorText(reason: string | undefined): string {
       return 'Не удалось открыть картинку. Сохрани её как JPG и попробуй ещё раз.';
     case 'unavailable':
       return 'Загрузка картинок сейчас недоступна. Попробуй позже.';
+    case 'blocked':
+      return 'Хранилище картинок не принимает загрузку с этого адреса сайта (настройка CORS). Открой кабинет на flashlycards.app/teach или напиши нам.';
     default:
       return 'Картинка не загрузилась. Проверь интернет и попробуй ещё раз.';
   }

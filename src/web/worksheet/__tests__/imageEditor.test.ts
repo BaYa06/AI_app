@@ -98,6 +98,8 @@ describe('картинки в упражнении (Tests 68)', () => {
     expect(imageFileProblem({ name: 'a.pdf', type: 'application/pdf' })).toContain('картинка');
     expect(imageFileProblem({ name: 'a.png', type: 'image/png' })).toBeNull();
     expect(imageUploadErrorText('limit')).toContain('завтра');
+    expect(imageUploadErrorText('blocked')).toContain('CORS');
+    expect(imageUploadErrorText('blocked')).not.toContain('интернет');
     expect(imageUploadErrorText(undefined)).toContain('интернет');
   });
 });
