@@ -24,5 +24,8 @@ export const AUDIO_KEYS_PATH = '$.variants[*].exercises[*].audio.key';
 export const IMAGE_PATH =
   '$.variants[*].exercises[*] ? (exists(@.imageLayout) || exists(@.items[*].image))';
 
+/** Тест с текстом для чтения (как requiredLevel = 6 в model.js) — только для worksheets=6 (Tests 73) */
+export const TEXT_PATH = '$.variants[*].exercises[*] ? (exists(@.text))';
+
 /** Ключи картинок вопросов — уборщик фото p/ (Tests 67) */
 export const IMAGE_KEYS_PATH = '$.variants[*].exercises[*].items[*].image.key';

@@ -555,33 +555,39 @@ describe('совместимость: банк и сборка только но
     expect(res.statusCode).not.toBe(426);
   });
 
-  it('my-homework: 5 — все, 4 — без картинок, 2 — ещё без аудио, 1 — ещё без новых способов, без флага — без тестов', async () => {
-    const levelOf = async (query) => {
+  it('my-homework: 6 — все, 5 — без текста, 4 — ещё без картинок, 2 — ещё без аудио, 1 — ещё без новых способов, без флага — без тестов', async () => {
+    const query = async (q) => {
       mockQueries = [];
-      await call('GET', 'my-homework', {}, query);
-      const q = mockQueries.find((x) => /kind <> 'worksheet'/.test(x.text));
-      // значения: ≥5; ≥4, картинки; ≥2, аудио, картинки; ≥1, банк/сборка, аудио, картинки
-      const i = q.values.findIndex((v) => typeof v === 'boolean');
-      const vals = q.values.slice(i, i + 10);
-      return vals.filter((v) => typeof v === 'boolean');
+      await call('GET', 'my-homework', {}, q);
+      const found = mockQueries.find((x) => /kind <> 'worksheet'/.test(x.text));
+      const i = found.values.findIndex((v) => typeof v === 'boolean');
+      return found.values.slice(i, i + 15);
     };
-    const paths = async (query) => {
-      mockQueries = [];
-      await call('GET', 'my-homework', {}, query);
-      const q = mockQueries.find((x) => /kind <> 'worksheet'/.test(x.text));
-      const i = q.values.findIndex((v) => typeof v === 'boolean');
-      return q.values.slice(i, i + 10).filter((v) => typeof v === 'string');
-    };
-    expect(await levelOf({ worksheets: '5' })).toEqual([true, true, true, true]);
-    expect(await levelOf({ worksheets: '4' })).toEqual([false, true, true, true]);
-    expect(await levelOf({ worksheets: '3' })).toEqual([false, false, true, true]);
-    expect(await levelOf({ worksheets: '2' })).toEqual([false, false, true, true]);
-    expect(await levelOf({ worksheets: '1' })).toEqual([false, false, false, true]);
-    expect(await levelOf({})).toEqual([false, false, false, false]);
+    const levelOf = async (q) => (await query(q)).filter((v) => typeof v === 'boolean');
+    const paths = async (q) => (await query(q)).filter((v) => typeof v === 'string');
+    expect(await levelOf({ worksheets: '6' })).toEqual([true, true, true, true, true]);
+    expect(await levelOf({ worksheets: '5' })).toEqual([false, true, true, true, true]);
+    expect(await levelOf({ worksheets: '4' })).toEqual([false, false, true, true, true]);
+    expect(await levelOf({ worksheets: '3' })).toEqual([false, false, false, true, true]);
+    expect(await levelOf({ worksheets: '2' })).toEqual([false, false, false, true, true]);
+    expect(await levelOf({ worksheets: '1' })).toEqual([false, false, false, false, true]);
+    expect(await levelOf({})).toEqual([false, false, false, false, false]);
+    const TEXT = expect.stringContaining('@.text');
     const IMG = expect.stringContaining('image');
     const AUDIO = expect.stringContaining('audio');
     const MODES = expect.stringContaining('order');
-    expect(await paths({ worksheets: '4' })).toEqual([IMG, AUDIO, IMG, MODES, AUDIO, IMG]);
+    expect(await paths({ worksheets: '5' })).toEqual([
+      TEXT,
+      IMG,
+      TEXT,
+      AUDIO,
+      IMG,
+      TEXT,
+      MODES,
+      AUDIO,
+      IMG,
+      TEXT,
+    ]);
   });
 });
 

@@ -17,6 +17,7 @@ import {
   isTf,
   listUnits,
   LIMITS,
+  textView,
   tileKey,
 } from './model.js';
 import { AWAY_GRACE_MS } from './attempt.js';
@@ -387,6 +388,8 @@ export function studentReview(snapshot, attempt, opts = {}) {
       ...(ex.imageLayout ? { imageLayout: ex.imageLayout } : {}),
       // Текст аудио (Tests 58) — после сдачи и только если учитель показывает
       ...(ex.audio?.showScript && ex.audio.script ? { audioScript: ex.audio.script } : {}),
+      // Текст для чтения (Tests 73) — в разборе всегда
+      ...(ex.text ? { text: textView(ex.text) } : {}),
       items: ex.items.map((item) =>
         isOrderItem(item)
           ? orderReview(item, ex, attempt, scored, ++number)

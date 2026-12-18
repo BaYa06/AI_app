@@ -30,7 +30,7 @@ import {
   sendNotification,
 } from './_send.js';
 import { log } from '../_log.js';
-import { AUDIO_PATH, IMAGE_PATH, NEW_MODES_PATH } from '../_worksheet/paths.js';
+import { AUDIO_PATH, IMAGE_PATH, NEW_MODES_PATH, TEXT_PATH } from '../_worksheet/paths.js';
 import { formatInZone } from '../_timezone.js';
 
 const FCM_BATCH = 500;
@@ -195,6 +195,7 @@ async function sendHomeworkDue(sql, { dryRun }) {
       COALESCE(cand.worksheet_snapshot @? ${NEW_MODES_PATH}::jsonpath, false) AS new_app,
       COALESCE(cand.worksheet_snapshot @? ${AUDIO_PATH}::jsonpath, false) AS has_audio,
       COALESCE(cand.worksheet_snapshot @? ${IMAGE_PATH}::jsonpath, false) AS has_image,
+      COALESCE(cand.worksheet_snapshot @? ${TEXT_PATH}::jsonpath, false) AS has_text,
       (SELECT COUNT(*)::int FROM cards WHERE id = ANY(cand.card_ids)) -
       (SELECT COUNT(*)::int FROM homework_credits hc
         WHERE hc.homework_id = cand.homework_id AND hc.user_id = cand.user_id
@@ -225,6 +226,7 @@ async function sendHomeworkDue(sql, { dryRun }) {
           ...(r.new_app ? { newApp: true } : {}),
           ...(r.has_audio ? { audio: true } : {}),
           ...(r.has_image ? { image: true } : {}),
+          ...(r.has_text ? { text: true } : {}),
         }
       : {
           title: r.title,

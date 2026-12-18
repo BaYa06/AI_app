@@ -652,6 +652,8 @@ async function issueToCourse(sql, userId, w, plan, courses) {
     ...(requiredLevel(w.content) >= APP_LEVELS.audio ? { audio: true } : {}),
     // Картинки (Tests 66): пуш только версиям, которые их показывают
     ...(requiredLevel(w.content) >= APP_LEVELS.image ? { image: true } : {}),
+    // Текст для чтения (Tests 73): пуш только версиям, которые его показывают
+    ...(requiredLevel(w.content) >= APP_LEVELS.text ? { text: true } : {}),
     unit: listUnits(w.content.variants[0]).some((u) => u.kind === 'order') ? 'question' : 'gap',
     minutes: parsed.settings.timeLimitMin,
     dueText: live ? null : formatInZone(created[0].due_at, course?.timezone || DEFAULT_TIMEZONE),

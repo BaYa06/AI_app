@@ -1134,12 +1134,18 @@ L1–L3 (ученик) и LT1–LT2 (учитель) на холсте.
   список заданий `worksheets=6`, 426 в `worksheet-start` / `-result`, пуш `data.text` и
   `WORKSHEET_V6_MIN_APP_VERSION = '99.0.0'` до шага «Телефон».
 
-- [ ] **Tests 73. Модель.** Поле `text` у упражнения в `api/_worksheet/model.js`: validate
+- [x] **Tests 73. Модель.** Поле `text` у упражнения в `api/_worksheet/model.js`: validate
   (`bad_text`, `long_text`, `long_text_title`, `audio_and_text`), `studentView` и `studentReview`
   отдают `text`; разметка `>>` в `parseMarkup` и `toMarkup` (туда и обратно без потерь); копия
   варианта, дубликат, снимок, правка строкой, «Вставить текст» поверх, `summary` — тест на каждый
   путь (правило 2). Уровень 6, `TEXT_PATH`, список `worksheets`, 426, пуш `data.text`, `99.0.0`.
-  TS-типы (`src/web/worksheet/model.ts`, `src/services/worksheet.ts`), тесты.
+  TS-типы (`src/web/worksheet/model.ts`, `src/services/worksheet.ts`), тесты. ✅ `text: { title?,
+  body }`, `validateText` (`bad_text`, `long_text` > 3 000, `long_text_title` > 100), `audio_and_text`;
+  `textView` в `studentView` и `studentReview`; разметка `>> …` / `>> # Заголовок` / пустая `>>`
+  туда и обратно (`textToMarkup`); упражнение только с текстом не теряется; совет по времени +
+  600 знаков в минуту. Уровень 6 (`APP_LEVELS.text`, `requiredLevel` больше не выходит раньше на
+  картинках), `TEXT_PATH`, список `worksheets=6` (5 — без текста), пуш `data.text` →
+  `WORKSHEET_V6_MIN_APP_VERSION = 99.0.0`. Тесты `worksheetText.test.js`.
 - [ ] **Tests 74. Веб-редактор.** Кнопка «Текст» у упражнения, поле заголовка и текста со
   счётчиком, «Убрать текст»; запрет вместе с аудио; строка `>>` в «Как размечать»; «Как у
   ученика» с вкладками «Текст / Вопрос». Логика — в `editorLogic.ts` (тесты без TSX).

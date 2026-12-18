@@ -45,6 +45,8 @@ export interface ViewExercise {
   audio?: { key: string; durationSec: number; plays: 1 | 2 | null; liveOnly?: boolean };
   /** Картинки (Tests 66): над вопросом или плитками 2 в ряд */
   imageLayout?: 'above' | 'tiles';
+  /** Текст для чтения (Tests 73): строки через «\n», пустая — между абзацами */
+  text?: { title?: string; body: string };
   /** Плитки в порядке ученика; одинаковые слова — разные плитки (свой id) */
   bank?: { id: string; text: string }[];
   /** В банке есть лишние слова — «Есть лишние» */
@@ -585,6 +587,8 @@ export interface ReviewExercise {
   imageLayout?: 'above' | 'tiles';
   /** Текст аудио — если учитель показывает его в разборе (Tests 58) */
   audioScript?: string;
+  /** Текст для чтения (Tests 73) */
+  text?: { title?: string; body: string };
   items: (ReviewItem | ReviewOrderItem)[];
 }
 

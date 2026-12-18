@@ -99,6 +99,13 @@
  *   файлы. Старое приложение (v < 5) такой тест не открывает (426).
  */
 
+/*
+ * Текст для чтения (Tests 73, этап 15): у упражнения необязательное text: { title?, body } —
+ *   материал задания, как аудио; вопросы под ним любые. body — строки через «\n» (пустая строка —
+ *   между абзацами), ≤ LIMITS.text знаков. Не секрет: ученик видит его сразу. Аудио и текст в одном
+ *   упражнении нельзя (audio_and_text). Разметка: строки «>> …», «>> # Заголовок». Уровень 6.
+ */
+
 import { makeRng, shuffleWith } from '../_exam/rng.js';
 import { isAudioKey, isPhotoKey } from '../_photoKey.js';
 
@@ -121,6 +128,8 @@ export const LIMITS = {
   bankAnswer: 150, // ответ-фраза и лишняя фраза в банке (Tests 47)
   audioSec: 600, // длительность аудио задания (Tests 58)
   audioScript: 3000, // текст аудио
+  text: 3000, // текст для чтения (Tests 73)
+  textTitle: 100,
   images: 30, // разных картинок на тест (Tests 66)
   imageAlt: 150, // описание картинки для незрячих
   matchMin: 3, // пар в сопоставлении (Tests 53)
@@ -134,6 +143,9 @@ export const LIMITS = {
 
 /** Секунды на пропуск для совета по времени (T5 «Советуем N мин»); банк — нажатие, как выбор */
 export const SECONDS_PER_GAP = { write: 30, choice: 15, bank: 15, order: 45 };
+
+/** Знаков текста для чтения в минуту — для совета по времени (Tests 73): медленно, не родной язык */
+export const TEXT_CHARS_PER_MIN = 600;
 
 /** Подписи вариантов «True / False» по языку теста (Tests 42) */
 export const TF_LABELS = {
@@ -227,17 +239,21 @@ export function listUnits(variant) {
 }
 
 /** Уровни приложения (см. шапку): какой номер у какой возможности */
-export const APP_LEVELS = { base: 1, bank: 2, dialog: 3, audio: 4, image: 5 };
+export const APP_LEVELS = { base: 1, bank: 2, dialog: 3, audio: 4, image: 5, text: 6 };
 
 /**
- * Какой уровень приложения нужен тесту (общее правило 1): картинки — 5, аудио — 4, банк или
- * «Собери» — 2, иначе 1. Диалог и сопоставление уровень не поднимают: старому — упрощённый вид.
+ * Какой уровень приложения нужен тесту (общее правило 1): текст для чтения — 6, картинки — 5,
+ * аудио — 4, банк или «Собери» — 2, иначе 1. Диалог и сопоставление уровень не поднимают: старому —
+ * упрощённый вид.
  */
 export function requiredLevel(content) {
   let level = APP_LEVELS.base;
   for (const v of content?.variants || []) {
     for (const ex of v.exercises || []) {
-      if (ex.imageLayout || (ex.items || []).some((it) => it?.image)) return APP_LEVELS.image;
+      if (ex.text) return APP_LEVELS.text;
+      if (ex.imageLayout || (ex.items || []).some((it) => it?.image)) {
+        level = Math.max(level, APP_LEVELS.image);
+      }
       if (ex.audio) level = Math.max(level, APP_LEVELS.audio);
       if (ex.mode === 'bank' || ex.mode === 'order') level = Math.max(level, APP_LEVELS.bank);
     }
@@ -661,6 +677,23 @@ export function parseMarkup(text, opts = {}) {
         startExercise(line.replace(/^#+/, '').trim());
         return;
       }
+      // Текст для чтения (Tests 73): «>> строка», «>> # Заголовок», пустая «>>» — между абзацами
+      if (line.startsWith('>>')) {
+        if (!current) startExercise('');
+        const body = rawLine
+          .trim()
+          .replace(/^>>\s?/, '')
+          .trimEnd();
+        const reading = current.text || { body: '' };
+        const head = /^#\s*(.*)$/.exec(body.trim());
+        if (head && !reading.body && !reading.title) {
+          reading.title = head[1].trim();
+        } else {
+          reading.body = reading.body ? `${reading.body}\n${body.trim()}` : body.trim();
+        }
+        current.text = reading;
+        return;
+      }
       if (line.startsWith('>')) {
         if (!current) startExercise('');
         const instr = line.replace(/^>+/, '').trim();
@@ -831,7 +864,16 @@ export function parseMarkup(text, opts = {}) {
     if (gaps.length && gaps.every((g) => g.kind === 'choice')) ex.defaultKind = 'choice';
   }
   errors.sort((a, b) => a.line - b.line);
-  return { exercises: exercises.filter((ex) => ex.items.length || ex.instruction), errors };
+  for (const ex of exercises) {
+    if (ex.text) {
+      ex.text.body = ex.text.body.trim();
+      if (!ex.text.title) delete ex.text.title;
+    }
+  }
+  return {
+    exercises: exercises.filter((ex) => ex.items.length || ex.instruction || ex.text),
+    errors,
+  };
 }
 
 // ---------- документ → разметка ----------
@@ -884,6 +926,7 @@ export function toMarkup(exercises) {
     .map((ex) => {
       const lines = [`# ${ex.title}`];
       if (ex.instruction) lines.push(`> ${ex.instruction}`);
+      if (ex.text) lines.push(...textToMarkup(ex.text));
       if (isBank(ex)) lines.push(`+ ${(ex.bank?.distractors || []).join(' / ')}`.trimEnd());
       for (const item of ex.items || []) {
         if (isOrderItem(item)) {
@@ -968,7 +1011,12 @@ export function recommendedMinutes(variant) {
     (s.write - s.bank) * SECONDS_PER_GAP.write +
     s.choice * SECONDS_PER_GAP.choice +
     s.bank * SECONDS_PER_GAP.bank +
-    s.order * SECONDS_PER_GAP.order;
+    s.order * SECONDS_PER_GAP.order +
+    // Время на чтение текста (Tests 73)
+    (variant?.exercises || []).reduce(
+      (n, ex) => n + (ex.text ? (60 * String(ex.text.body ?? '').length) / TEXT_CHARS_PER_MIN : 0),
+      0
+    );
   return Math.max(1, Math.ceil(sec / 60));
 }
 
@@ -1125,6 +1173,37 @@ function validateTf(ex, items, w, push, lang) {
 }
 
 /** Аудио задания (Tests 58): ключ R2, длительность, сколько раз слушать, текст */
+/** Текст для чтения → строки разметки «>> …» (Tests 73) */
+function textToMarkup(text) {
+  const lines = text.title ? [`>> # ${text.title}`] : [];
+  for (const l of String(text.body ?? '').split('\n')) {
+    lines.push(l.trim() ? `>> ${l.trim()}` : '>>');
+  }
+  return lines;
+}
+
+function validateText(text, w, push) {
+  if (!text || typeof text !== 'object' || typeof text.body !== 'string') {
+    push('bad_text', w, 'повреждён текст для чтения');
+    return;
+  }
+  if (!text.body.trim()) push('bad_text', w, 'пустой текст для чтения');
+  if (text.body.length > LIMITS.text) {
+    push('long_text', w, `текст для чтения длиннее ${LIMITS.text} знаков`);
+  }
+  if (text.title !== undefined && typeof text.title !== 'string') {
+    push('bad_text', w, 'повреждён заголовок текста');
+  } else if (String(text.title ?? '').length > LIMITS.textTitle) {
+    push('long_text_title', w, `заголовок текста длиннее ${LIMITS.textTitle} знаков`);
+  }
+}
+
+/** Текст ученику: заголовок, если есть, и сам текст */
+export function textView(text) {
+  const title = String(text.title ?? '').trim();
+  return { ...(title ? { title } : {}), body: String(text.body ?? '') };
+}
+
 function validateAudio(audio, w, push) {
   if (!audio || typeof audio !== 'object') {
     push('bad_audio', w, 'повреждено аудио задания');
@@ -1261,6 +1340,12 @@ export function validate(content) {
         push('bad_layout', w, 'вид «Диалог» — только для упражнений с пропусками');
       }
       if (ex?.audio !== undefined) validateAudio(ex.audio, w, push);
+      if (ex?.text !== undefined) {
+        validateText(ex.text, w, push);
+        if (ex.audio) {
+          push('audio_and_text', w, 'в одном задании аудио и текст — оставь что-то одно');
+        }
+      }
       if (ex?.imageLayout !== undefined) {
         if (!['above', 'tiles'].includes(ex.imageLayout)) {
           push('bad_image_layout', w, 'неизвестный вид картинок');
@@ -1414,6 +1499,7 @@ export function studentView(variant, seed, opts = {}) {
       // «True / False» (Tests 42): варианты уже в постоянном порядке; старое приложение рисует выбор
       ...(isTf(ex) ? { mode: 'tf' } : {}),
       ...(ex.audio ? { audio: audioView(ex.audio) } : {}),
+      ...(ex.text ? { text: textView(ex.text) } : {}),
       ...(ex.imageLayout ? { imageLayout: ex.imageLayout } : {}),
       // Диалог (Tests 47) и сопоставление (Tests 53) — только приложению, которое их рисует
       ...(ex.layout && v >= DIALOG_APP_LEVEL ? { layout: ex.layout } : {}),

@@ -22,6 +22,7 @@ import {
   AUDIO_PATH,
   GAPS_PATH,
   IMAGE_PATH,
+  TEXT_PATH,
   NEW_MODES_PATH,
   ORDER_PATH,
 } from '../../_worksheet/paths.js';
@@ -32,12 +33,13 @@ const OVERDUE_VISIBLE_DAYS = 30;
 /**
  * Уровень тестов, который понимает приложение (?worksheets=): 0 — никаких, 1 — пропуски «пишет»
  * и «выбор» (Tests 15), 2 — ещё банк слов и «Собери предложение» (Tests 31), 3 — то же (диалог и
- * сопоставление не прячем), 4 — ещё аудио (Tests 58), 5 — ещё картинки (Tests 66).
+ * сопоставление не прячем), 4 — ещё аудио (Tests 58), 5 — ещё картинки (Tests 66), 6 — ещё текст
+ * для чтения (Tests 73).
  */
-export const MAX_WORKSHEET_LEVEL = 5;
+export const MAX_WORKSHEET_LEVEL = 6;
 export function worksheetLevel(value) {
   const n = Number(value);
-  return n >= 5 ? 5 : n >= 4 ? 4 : n >= 2 ? 2 : n === 1 ? 1 : 0;
+  return n >= 6 ? 6 : n >= 5 ? 5 : n >= 4 ? 4 : n >= 2 ? 2 : n === 1 ? 1 : 0;
 }
 
 /**
@@ -56,13 +58,18 @@ export function myHomeworkSql(sql, me, { worksheets = false } = {}) {
       -- Tests 31: банк слов и сборку старый экран теста не покажет — такие тесты только для 2
       -- Tests 58: аудио старое приложение не сыграет — такие тесты только для 4
       -- Tests 66: картинки старое приложение не покажет — такие тесты только для 5
-      AND (h.kind <> 'worksheet' OR ${level >= 5}
-        OR (${level >= 4} AND NOT (h.worksheet_snapshot @? ${IMAGE_PATH}::jsonpath))
+      -- Tests 73: текст для чтения старое приложение не покажет — такие тесты только для 6
+      AND (h.kind <> 'worksheet' OR ${level >= 6}
+        OR (${level >= 5} AND NOT (h.worksheet_snapshot @? ${TEXT_PATH}::jsonpath))
+        OR (${level >= 4} AND NOT (h.worksheet_snapshot @? ${IMAGE_PATH}::jsonpath)
+          AND NOT (h.worksheet_snapshot @? ${TEXT_PATH}::jsonpath))
         OR (${level >= 2} AND NOT (h.worksheet_snapshot @? ${AUDIO_PATH}::jsonpath)
-          AND NOT (h.worksheet_snapshot @? ${IMAGE_PATH}::jsonpath))
+          AND NOT (h.worksheet_snapshot @? ${IMAGE_PATH}::jsonpath)
+          AND NOT (h.worksheet_snapshot @? ${TEXT_PATH}::jsonpath))
         OR (${level >= 1} AND NOT (h.worksheet_snapshot @? ${NEW_MODES_PATH}::jsonpath)
           AND NOT (h.worksheet_snapshot @? ${AUDIO_PATH}::jsonpath)
-          AND NOT (h.worksheet_snapshot @? ${IMAGE_PATH}::jsonpath)))
+          AND NOT (h.worksheet_snapshot @? ${IMAGE_PATH}::jsonpath)
+          AND NOT (h.worksheet_snapshot @? ${TEXT_PATH}::jsonpath)))
       AND (h.assign_all OR EXISTS (
         SELECT 1 FROM homework_assignees ha WHERE ha.homework_id = h.id AND ha.user_id = ${me}::uuid
       ))

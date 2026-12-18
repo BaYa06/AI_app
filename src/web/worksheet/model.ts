@@ -42,6 +42,9 @@ export type Item = {
   image?: ItemImage;
 };
 export type ItemImage = { key: string; alt?: string };
+/** Текст для чтения у упражнения (Tests 73) */
+export type ExerciseText = { title?: string; body: string };
+
 export type ImageLayout = 'above' | 'tiles';
 /** «Собери предложение» (Tests 30): слова по местам, допустимые порядки, лишние плитки */
 export type OrderItem = {
@@ -93,6 +96,8 @@ export type Exercise = {
   audio?: ExerciseAudio;
   /** Картинки (Tests 66): над вопросом или плитками 2 в ряд */
   imageLayout?: ImageLayout;
+  /** Текст для чтения (Tests 73): строки через «\n», пустая — между абзацами */
+  text?: ExerciseText;
   /** Пропуски или (в mode 'order') предложения-сборки */
   items: AnyItem[];
 };
@@ -180,6 +185,7 @@ export type StudentExercise = {
   /** Аудио задания (Tests 58): без текста */
   audio?: { key: string; durationSec: number; plays: 1 | 2 | null; liveOnly?: boolean };
   imageLayout?: ImageLayout;
+  text?: ExerciseText;
   bank?: { id: string; text: string }[];
   hasExtra?: boolean;
 };
@@ -205,6 +211,8 @@ export const LIMITS = M.LIMITS as unknown as {
   bankAnswer: number;
   audioSec: number;
   audioScript: number;
+  text: number;
+  textTitle: number;
   images: number;
   imageAlt: number;
   matchMin: number;

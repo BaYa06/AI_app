@@ -76,15 +76,22 @@ export const WORKSHEET_V4_MIN_APP_VERSION = '2.8.0';
  * Поднять, если картинки выйдут в другой версии.
  */
 export const WORKSHEET_V5_MIN_APP_VERSION = '2.8.1';
-/** Минимальная версия теста по данным пуша: картинки, аудио, банк или сборка — всё новее */
+/**
+ * Первая версия с текстом для чтения (Tests 73, шлёт worksheets=6). Пока в приложении текста нет —
+ * заведомо недостижимая версия: пуш о тесте с текстом не уходит никому. Номер — в Tests 75.
+ */
+export const WORKSHEET_V6_MIN_APP_VERSION = '99.0.0';
+/** Минимальная версия теста по данным пуша: текст, картинки, аудио, банк или сборка — всё новее */
 const worksheetMinVersion = (data) =>
-  data?.image
-    ? WORKSHEET_V5_MIN_APP_VERSION
-    : data?.audio
-      ? WORKSHEET_V4_MIN_APP_VERSION
-      : data?.newApp
-        ? WORKSHEET_V2_MIN_APP_VERSION
-        : WORKSHEET_MIN_APP_VERSION;
+  data?.text
+    ? WORKSHEET_V6_MIN_APP_VERSION
+    : data?.image
+      ? WORKSHEET_V5_MIN_APP_VERSION
+      : data?.audio
+        ? WORKSHEET_V4_MIN_APP_VERSION
+        : data?.newApp
+          ? WORKSHEET_V2_MIN_APP_VERSION
+          : WORKSHEET_MIN_APP_VERSION;
 /** Первая версия с экраном «Мой результат» экзамена (plan/new/live_exam.md, LiveExam 20) */
 export const EXAM_MIN_APP_VERSION = '1.9.6';
 const examLink = (data) =>
