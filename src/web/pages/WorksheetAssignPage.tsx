@@ -34,6 +34,7 @@ import {
   assignErrorText,
   assignProblem,
   assignSummary,
+  SCREEN_GUARD_NOTE,
   earlierGroups,
   initialGroups,
   parseMinutes,
@@ -541,6 +542,9 @@ function AssignForm({ worksheet }: { worksheet: Worksheet }) {
               value={form.retake}
               onChange={(retake) => set({ retake })}
             />
+            <Text variant="bodySmall" color="secondary">
+              {SCREEN_GUARD_NOTE}
+            </Text>
           </View>
         </View>
 

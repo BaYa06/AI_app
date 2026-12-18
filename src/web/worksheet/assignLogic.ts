@@ -149,6 +149,13 @@ export function assignButtonText(mode: IssueMode, students: number, groups = 1):
   return mode === 'live' ? `Начать тест · ${who}` : `Выдать ${who}`;
 }
 
+/**
+ * Защита теста (Tests 86–90) включена всегда — учителю честно, где она работает: Android
+ * закрывает кадр, iPhone прячет тест при записи и сообщает о скриншоте, браузер — ничего.
+ */
+export const SCREEN_GUARD_NOTE =
+  'Скриншоты и запись экрана: на Android кадр будет чёрным, на iPhone запись прячет тест, а о скриншоте вы узнаете в итогах. В браузере их не запретить. Разбор ученик видит один раз — сразу после сдачи.';
+
 /** Сводка справа: «На уроке · 20 мин · конец в 14:35 · варианты A и B поровну» */
 export function assignSummary(f: AssignForm, ctx: { now: Date; variantIds: string[] }): string[] {
   const lines: string[] = [];

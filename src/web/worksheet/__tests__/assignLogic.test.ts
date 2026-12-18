@@ -6,6 +6,7 @@ import {
   assignErrorText,
   assignProblem,
   assignSummary,
+  SCREEN_GUARD_NOTE,
   parseMinutes,
   toAssignInput,
   type AssignForm,
@@ -151,5 +152,12 @@ describe('несколько групп (Tests 26)', () => {
         ['c1']
       )
     ).toEqual(['B1']);
+  });
+});
+
+describe('защита теста (Tests 90)', () => {
+  it('учитель знает, что в браузере скриншоты не запретить', () => {
+    expect(SCREEN_GUARD_NOTE).toMatch(/В браузере их не запретить/);
+    expect(SCREEN_GUARD_NOTE).toMatch(/один раз/);
   });
 });
