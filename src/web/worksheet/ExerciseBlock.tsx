@@ -10,6 +10,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Headphones,
   ImagePlus,
   Pencil,
@@ -29,11 +30,14 @@ import { BankEditor, OrderEditor, OrderRow } from './OrderBlocks';
 import { TfEditor, TfRow } from './TfBlocks';
 import { PairEditor, PairRow } from './MatchBlocks';
 import { AudioBlock } from './AudioBlock';
+import { TextBlock } from './TextBlock';
 import { ExerciseImagesBar, ItemImageBar } from './ImageBlocks';
 import {
   bankMixNote,
   imagesAllowed,
   imagesOn,
+  audioBlockedNote,
+  textBlockedNote,
   pairDupNote,
   EXERCISE_TYPES,
   exerciseType,
@@ -164,6 +168,10 @@ export function ExerciseBlock({
   const [typeNote, setTypeNote] = useState<string | null>(null);
   // Блок «Аудио» открыт: есть аудио или учитель нажал «Аудио»
   const [audioOpen, setAudioOpen] = useState(false);
+  // Блок «Текст для чтения» открыт: есть текст или учитель нажал «Текст» (Tests 74)
+  const [textOpen, setTextOpen] = useState(false);
+  const noAudio = audioBlockedNote(exercise);
+  const noText = textBlockedNote(exercise);
   // Картинка под вопросом (Tests 68): у обычных вопросов, когда картинки у упражнения включены
   const showImages = imagesOn(exercise) && imagesAllowed(exercise);
   const withImage = (item: AnyItem, i: number, row: React.ReactNode) => {
@@ -273,7 +281,7 @@ export function ExerciseBlock({
             if (!audio) setAudioOpen(false);
           }}
         />
-      ) : (
+      ) : exercise.text || textOpen ? null : (
         <View style={styles.kindRow}>
           <Button
             variant="quiet"
@@ -281,10 +289,27 @@ export function ExerciseBlock({
             icon={Headphones}
             title="Аудио"
             accessibilityLabel={`Добавить аудио к упражнению ${index + 1}`}
+            disabled={!!noAudio}
             onPress={() => setAudioOpen(true)}
+          />
+          <Button
+            variant="quiet"
+            size="s"
+            icon={BookOpen}
+            title="Текст"
+            accessibilityLabel={`Добавить текст для чтения к упражнению ${index + 1}`}
+            disabled={!!noText}
+            onPress={() => setTextOpen(true)}
           />
         </View>
       )}
+      {exercise.text || textOpen ? (
+        <TextBlock
+          text={exercise.text}
+          onChange={(text) => onChange({ text })}
+          onClose={() => setTextOpen(false)}
+        />
+      ) : null}
       {imagesAllowed(exercise) && !imagesOn(exercise) ? (
         <View style={styles.kindRow}>
           <Button

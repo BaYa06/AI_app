@@ -275,6 +275,7 @@ export type ExercisePatch = Partial<
     | 'strict'
     | 'showTranslation'
     | 'audio'
+    | 'text'
   >
 >;
 
@@ -1082,4 +1083,38 @@ export function imageUploadErrorText(reason: string | undefined): string {
     default:
       return 'Картинка не загрузилась. Проверь интернет и попробуй ещё раз.';
   }
+}
+
+// ——— Текст для чтения (Tests 74) ———
+
+/** Почему к заданию нельзя добавить текст: аудио и текст вместе нельзя (Tests 73) */
+export function textBlockedNote(ex: Exercise): string | null {
+  return ex.audio ? 'У задания уже есть аудио. Текст и аудио в одном задании — нельзя.' : null;
+}
+
+/** Почему к заданию нельзя добавить аудио: уже есть текст */
+export function audioBlockedNote(ex: Exercise): string | null {
+  return ex.text ? 'У задания уже есть текст. Текст и аудио в одном задании — нельзя.' : null;
+}
+
+/** Правка текста: пустые заголовок и текст — текста нет (undefined) */
+export function nextText(
+  current: Exercise['text'],
+  patch: { title?: string; body?: string }
+): Exercise['text'] {
+  const title = patch.title ?? current?.title ?? '';
+  const body = patch.body ?? current?.body ?? '';
+  if (!title.trim() && !body.trim()) return undefined;
+  return { ...(title ? { title } : {}), body };
+}
+
+/** «1 240 из 3 000» — счётчик знаков текста */
+export function textCountText(body: string | undefined): string {
+  const fmt = (n: number) => n.toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
+  return `${fmt((body ?? '').length)} из ${fmt(LIMITS.text)}`;
+}
+
+/** Абзацы текста для показа: строки, пустая строка — разрыв (null) */
+export function textParagraphs(body: string): (string | null)[] {
+  return body.split('\n').map((l) => (l.trim() ? l.trim() : null));
 }

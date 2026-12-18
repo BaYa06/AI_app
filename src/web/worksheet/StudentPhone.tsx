@@ -22,7 +22,8 @@ import {
 } from './model';
 import { LETTERS } from './GapPanel';
 import { audioUrl, studentAudioCaption } from './audioLogic';
-import { Headphones } from 'lucide-react-native';
+import { textParagraphs } from './editorLogic';
+import { BookOpen, Headphones } from 'lucide-react-native';
 
 export type Answers = Record<string, string | number | OrderAnswer>;
 /** Предложения-сборки варианта с ответами (из документа) и «всё или ничего» упражнения */
@@ -80,6 +81,29 @@ export function StudentPhone({
               >
                 <Headphones size={16} color={colors.primary} />
                 <Text variant="bodySmall">{studentAudioCaption(ex.audio)}</Text>
+              </View>
+            ) : null}
+            {ex.text ? (
+              <View
+                style={[styles.reading, { backgroundColor: colors.surfaceMuted }]}
+                accessibilityLabel="Текст для чтения"
+              >
+                <View style={styles.readingHead}>
+                  <BookOpen size={16} color={colors.primary} />
+                  <Text variant="caption" color="secondary">
+                    Вкладка «Текст» — у ученика отдельно от вопросов
+                  </Text>
+                </View>
+                {ex.text.title ? <Text variant="label">{ex.text.title}</Text> : null}
+                {textParagraphs(ex.text.body).map((p, k) =>
+                  p ? (
+                    <Text key={k} variant="bodySmall">
+                      {p}
+                    </Text>
+                  ) : (
+                    <View key={k} style={styles.paraGap} />
+                  )
+                )}
               </View>
             ) : null}
             <View style={ex.imageLayout === 'tiles' ? styles.tiles : styles.list}>
@@ -468,6 +492,9 @@ const styles = StyleSheet.create({
   imageTile: { width: '48%' },
   aboveImage: { width: '100%', aspectRatio: 4 / 3, borderRadius: borderRadius.s },
   tileImage: { width: '100%', aspectRatio: 1, borderRadius: borderRadius.s },
+  reading: { gap: spacing.xs, padding: spacing.s, borderRadius: borderRadius.s },
+  readingHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  paraGap: { height: spacing.xs },
   audio: {
     flexDirection: 'row',
     alignItems: 'center',
