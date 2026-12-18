@@ -761,3 +761,28 @@ export function imageA11yLabel(image: { alt?: string }, number: number | null): 
   if (alt) return `Картинка: ${alt}`;
   return number ? `Картинка к вопросу ${number}` : 'Картинка';
 }
+
+// ——— Текст для чтения (Tests 75) ———
+
+/** Вкладка задания с текстом: сам текст или вопросы */
+export type ReadingTab = 'text' | 'questions';
+
+/** Абзацы текста: пустые строки — только разрыв между абзацами (gap), не пустой абзац */
+export function readingParagraphs(body: string): string[] {
+  return body
+    .split(/\n\s*\n/)
+    .map((p) =>
+      p
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join('\n')
+    )
+    .filter(Boolean);
+}
+
+/** «Вопросы · 5» — подпись второй вкладки (строки диалога без пропуска не считаем) */
+export function readingQuestionsLabel(items: object[]): string {
+  const n = items.filter((it) => !(it as { context?: boolean }).context).length;
+  return n ? `Вопросы · ${n}` : 'Вопросы';
+}

@@ -4,8 +4,9 @@
  * не открывает (426 update). v: 3 — диалог (Tests 49): имя, перевод, строки без пропуска; старому
  * приложению сервер отдаёт диалог обычными строками («Kellner: …»). v: 4 — аудио в задании
  * (Tests 62): тест с аудио сервер отдаёт только с ним. v: 5 — картинки в вопросах (Tests 69).
+ * v: 6 — текст для чтения (Tests 75).
  */
-const APP_LEVEL = 5;
+const APP_LEVEL = 6;
 import { callProgressApiResult, type TeacherApiReason } from './core';
 import type {
   WorksheetAnswers,

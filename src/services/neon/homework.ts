@@ -94,12 +94,12 @@ export const homeworkApi = {
    * Задания ученика; null — нет сети или ошибка (показываем кэш).
    * worksheets=1 — приложение умеет тесты с пропусками (Tests 15), без него сервер их не отдаёт;
    * worksheets=2 — умеет и банк слов, и «Собери предложение» (Tests 35): тесты с ними тоже в списке.
-   * worksheets=4 — умеет и аудио в задании (Tests 62); 5 — и картинки в вопросах (Tests 69).
+   * worksheets=4 — умеет и аудио в задании (Tests 62); 5 — и картинки в вопросах (Tests 69); 6 — и текст для чтения (Tests 75).
    */
   async loadMyHomework(): Promise<StudentHomework[] | null> {
     const res = await callProgressApi<{ homework: StudentHomework[] }>('my-homework', {
       method: 'GET',
-      ...(WORKSHEETS_ENABLED ? { params: { worksheets: '5' } } : null),
+      ...(WORKSHEETS_ENABLED ? { params: { worksheets: '6' } } : null),
     });
     return res ? res.homework : null;
   },

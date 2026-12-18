@@ -77,10 +77,10 @@ export const WORKSHEET_V4_MIN_APP_VERSION = '2.8.0';
  */
 export const WORKSHEET_V5_MIN_APP_VERSION = '2.8.1';
 /**
- * Первая версия с текстом для чтения (Tests 73, шлёт worksheets=6). Пока в приложении текста нет —
- * заведомо недостижимая версия: пуш о тесте с текстом не уходит никому. Номер — в Tests 75.
+ * Первая версия с текстом для чтения (Tests 75, шлёт worksheets=6): следующая после 2.8.3.
+ * Поднять, если текст выйдет в другой версии.
  */
-export const WORKSHEET_V6_MIN_APP_VERSION = '99.0.0';
+export const WORKSHEET_V6_MIN_APP_VERSION = '2.8.4';
 /** Минимальная версия теста по данным пуша: текст, картинки, аудио, банк или сборка — всё новее */
 const worksheetMinVersion = (data) =>
   data?.text
