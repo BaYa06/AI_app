@@ -1,0 +1,64 @@
+/** Обёртка защиты экрана теста (plan/new/test_builder.md, Tests 86–87) */
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import type { Mock } from 'jest-mock';
+
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  NativeModules: {
+    ScreenGuard: { setSecure: jest.fn(), isCaptured: jest.fn(async () => true as boolean) },
+  },
+  NativeEventEmitter: jest.fn(() => ({
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  })),
+}));
+
+import * as RN from 'react-native';
+import { isScreenCaptured, setScreenSecure, subscribeScreenGuard } from '../screenGuard';
+
+type MockRN = {
+  Platform: { OS: string };
+  NativeModules: { ScreenGuard: { setSecure: Mock; isCaptured: Mock } };
+  NativeEventEmitter: Mock;
+};
+const mockRN = RN as unknown as MockRN;
+
+const native = mockRN.NativeModules.ScreenGuard;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
+describe('screenGuard', () => {
+  it('Android: setSecure доходит до модуля', () => {
+    mockRN.Platform.OS = 'android';
+    setScreenSecure(true);
+    setScreenSecure(false);
+    expect(native.setSecure.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('iOS и веб: setSecure ничего не делает', () => {
+    mockRN.Platform.OS = 'ios';
+    setScreenSecure(true);
+    mockRN.Platform.OS = 'web';
+    setScreenSecure(true);
+    expect(native.setSecure).not.toHaveBeenCalled();
+  });
+
+  it('isCaptured спрашивает модуль только на iOS', async () => {
+    mockRN.Platform.OS = 'android';
+    await expect(isScreenCaptured()).resolves.toBe(false);
+    mockRN.Platform.OS = 'ios';
+    await expect(isScreenCaptured()).resolves.toBe(true);
+    native.isCaptured.mockImplementationOnce(() => Promise.reject(new Error('x')));
+    await expect(isScreenCaptured()).resolves.toBe(false);
+  });
+
+  it('подписка на события — только на iOS', () => {
+    mockRN.Platform.OS = 'android';
+    subscribeScreenGuard({ onCapture: jest.fn(), onScreenshot: jest.fn() })();
+    expect(mockRN.NativeEventEmitter).not.toHaveBeenCalled();
+    mockRN.Platform.OS = 'ios';
+    subscribeScreenGuard({ onCapture: jest.fn(), onScreenshot: jest.fn() })();
+    expect(mockRN.NativeEventEmitter).toHaveBeenCalledTimes(1);
+  });
+});

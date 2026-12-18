@@ -13,6 +13,7 @@ class AppPackage : ReactPackage {
           SystemBarsModule(reactContext),
           SfxModule(reactContext),
           PlayUpdateModule(reactContext),
+          ScreenGuardModule(reactContext),
       )
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
