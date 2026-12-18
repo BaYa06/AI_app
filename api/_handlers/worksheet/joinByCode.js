@@ -23,7 +23,11 @@ export async function joinWorksheetByCode(sql, userId, code, worksheets) {
 
   const level = Number(worksheets) || 0;
   if (level < requiredLevel(hw.worksheet_snapshot) || level < 1) {
-    return { status: 426, body: { error: 'Update required', reason: 'update', kind: 'worksheet' } };
+    // «update the app» — старые версии (до 2.8.5) узнают эти слова и пишут «обнови приложение»
+    return {
+      status: 426,
+      body: { error: 'Please update the app', reason: 'update', kind: 'worksheet' },
+    };
   }
 
   const allowed = await sql`
