@@ -120,7 +120,7 @@ export async function myHomework(sql, me, { worksheets = 0 } = {}) {
   `;
   return {
     homework: rows
-      .filter((r) => !missedWorksheet(r))
+      .filter((r) => !missedWorksheet(r) && !submittedWorksheetHidden(r))
       .map((r) => {
         const credited = r.credited_ids || [];
         const wrong = r.wrong_ids || [];
@@ -167,6 +167,22 @@ function scoreHidden(r) {
 /** Тест закончился (урок прошёл / учитель закрыл), а ученик не сдавал — в списке ему нечего делать */
 function missedWorksheet(r) {
   return r.kind === 'worksheet' && !r.submitted_at && issueStatus(r) === 'closed';
+}
+
+/**
+ * Сданный тест в списке ученика не показываем (Tests 89: без истории тестов) — итог и разбор он
+ * видел сразу после сдачи. Остаются: «Пройти ещё раз», пока тест идёт, и «Итоги после срока»
+ * (reveal none) — чтобы увидеть балл, когда его откроют.
+ */
+function submittedWorksheetHidden(r) {
+  if (r.kind !== 'worksheet' || !r.submitted_at) {
+    return false;
+  }
+  const s = r.settings || {};
+  if (s.retake && issueStatus(r) === 'running') {
+    return false;
+  }
+  return s.reveal !== 'none';
 }
 
 /**

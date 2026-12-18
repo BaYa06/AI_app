@@ -613,6 +613,8 @@ export interface WorksheetResult {
   review: { exercises: ReviewExercise[] } | null;
   /** Адрес R2 для картинок в разборе (Tests 71); старый сервер не присылает */
   mediaBaseUrl?: string | null;
+  /** Разбор уже показывали после сдачи — второй раз только балл (Tests 89); старый сервер не шлёт */
+  reviewSeen?: boolean;
 }
 
 export const isReviewGap = (p: string | ReviewGap): p is ReviewGap => typeof p !== 'string';

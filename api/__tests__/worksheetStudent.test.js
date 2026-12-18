@@ -421,6 +421,8 @@ describe('сдача, выходы, пересдача (Tests 18)', () => {
     res = await call('POST', 'worksheet-retake', { homeworkId: HW });
     expect(res.statusCode).toBe(200);
     expect(retakes()).toHaveLength(1);
+    // У новой попытки свой разбор — снова один показ (Tests 89)
+    expect(retakes()[0].text).toMatch(/review_seen_at = NULL/);
     expect(res.body.test.view.id).toBe('A');
     expect(res.body.attempt.answers).toEqual({});
   });
@@ -452,14 +454,24 @@ describe('результат и разбор (Tests 19)', () => {
     reveal,
     closedAt: null,
   });
+  // Первая выдача разбора ставит review_seen_at (Tests 89)
+  const firstView = (first = true) =>
+    mockRules.push([/SET review_seen_at = NOW\(\)/, () => (first ? [{ id: 'a1' }] : [])]);
 
   it('балл и разбор: предложение как в тесте, в пропуске ответ, верный ответ и вердикт', async () => {
     const [g1, g2, , g4] = gaps().map((g) => g.gap);
     mine(issue({ settings: homeworkSettings('full'), worksheet_snapshot: snapshot() }));
     submitted({ [g1]: 'hast', [g2]: 'gelernd', [g4]: 1 });
     mockRules.push([/FROM homework_results/, () => [{ late: false, diamonds: 20, score: 50 }]]);
+    firstView();
     const res = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
-    expect(res.body).toMatchObject({ hidden: false, score: 50, diamonds: 20, maxPoints: 4 });
+    expect(res.body).toMatchObject({
+      hidden: false,
+      score: 50,
+      diamonds: 20,
+      maxPoints: 4,
+      reviewSeen: false,
+    });
     const parts = res.body.review.exercises[0].items.flatMap((i) => i.parts).filter((p) => p.gap);
     expect(parts.map((p) => [p.number, p.given, p.answer, p.verdict])).toEqual([
       [1, 'hast', 'hast', 'correct'],
@@ -470,7 +482,17 @@ describe('результат и разбор (Tests 19)', () => {
     expect(res.body.review.exercises[0].items[0].parts[0]).toBe('Du ');
   });
 
-  it('только балл; «итоги после срока» — до срока ничего, после — всё', async () => {
+  it('разбор один раз (Tests 89): второй вход — балл без разбора', async () => {
+    mine(issue({ settings: homeworkSettings('full'), worksheet_snapshot: snapshot() }));
+    submitted({});
+    firstView(false);
+    const res = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
+    expect(res.body).toMatchObject({ hidden: false, score: 50, review: null, reviewSeen: true });
+    expect(res.body.maxPoints).toBe(4);
+    expect(res.body.mediaBaseUrl).toBeNull();
+  });
+
+  it('только балл; «итоги после срока» — до срока ничего, после — только балл', async () => {
     mine(issue({ settings: homeworkSettings('score'), worksheet_snapshot: snapshot() }));
     submitted({});
     let res = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
@@ -487,9 +509,10 @@ describe('результат и разбор (Tests 19)', () => {
     mockRules = [];
     mine({ ...hw, due_at: iso(Date.now() - 1000) });
     submitted({});
+    firstView();
     res = await call('GET', 'worksheet-result', {}, { homeworkId: HW });
-    expect(res.body.hidden).toBe(false);
-    expect(res.body.review).not.toBeNull();
+    expect(res.body).toMatchObject({ hidden: false, score: 50, review: null, reviewSeen: false });
+    expect(mockQueries.some((q) => /review_seen_at/.test(q.text))).toBe(false);
   });
 
   it('не сдан — 409', async () => {

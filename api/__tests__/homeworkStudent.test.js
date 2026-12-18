@@ -236,12 +236,49 @@ describe('my-homework: тесты с пропусками (test_builder.md, Test
         /FROM homework h JOIN courses c/,
         () => [
           wsRow({ due_at: soon(-5) }),
-          wsRow({ id: 'h2', due_at: soon(-5), submitted_at: soon(-6), result_score: 80 }),
+          wsRow({
+            id: 'h2',
+            due_at: soon(-5),
+            submitted_at: soon(-6),
+            result_score: 80,
+            settings: { mode: 'live', timeLimitMin: 20, reveal: 'none', closedAt: null },
+          }),
         ],
       ],
     ];
     const res = await call('GET', 'my-homework', {}, { worksheets: '1' });
     expect(res.body.homework.map((h) => h.id)).toEqual(['h2']);
+  });
+
+  it('сданный тест в списке не показываем (Tests 89), кроме «пройти ещё раз» и «итогов после срока»', async () => {
+    const settings = (extra) => ({
+      mode: 'homework',
+      timeLimitMin: null,
+      closedAt: null,
+      ...extra,
+    });
+    const done = { submitted_at: soon(-1), result_score: 80 };
+    mockRules = [
+      [
+        /FROM homework h JOIN courses c/,
+        () => [
+          wsRow({ id: 'full', ...done, settings: settings({ reveal: 'full' }) }),
+          wsRow({ id: 'score', ...done, settings: settings({ reveal: 'score' }) }),
+          wsRow({ id: 'retake', ...done, settings: settings({ reveal: 'full', retake: true }) }),
+          wsRow({
+            id: 'retakeClosed',
+            ...done,
+            due_at: soon(-5),
+            settings: settings({ reveal: 'full', retake: true }),
+          }),
+          wsRow({ id: 'none', ...done, settings: settings({ reveal: 'none' }) }),
+          wsRow({ id: 'writing', settings: settings({ reveal: 'full' }) }),
+          { ...wsRow({ id: 'words', ...done }), kind: 'learn' },
+        ],
+      ],
+    ];
+    const res = await call('GET', 'my-homework', {}, { worksheets: '6' });
+    expect(res.body.homework.map((h) => h.id)).toEqual(['retake', 'none', 'writing', 'words']);
   });
 
   it('время вышло, телефон молчал — сервер сдаёт сохранённое перед списком', async () => {

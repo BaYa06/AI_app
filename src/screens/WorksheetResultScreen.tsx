@@ -227,6 +227,9 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
                 />
               ) : null}
             </View>
+            <Text variant="bodySmall" color="secondary">
+              Разбор показывается один раз — после выхода с этого экрана останется только балл.
+            </Text>
             {mistakes === 0 ? <Text color="secondary">Ни одной ошибки — всё верно.</Text> : null}
             {exercises.map((ex, e) => (
               <View key={ex.id} style={st.exercise}>
@@ -275,6 +278,11 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
               </View>
             ))}
           </View>
+        ) : result.reviewSeen ? (
+          <Text color="secondary">
+            Разбор показывали сразу после сдачи — второй раз он не открывается. Ошибки разберёте на
+            уроке.
+          </Text>
         ) : !result.hidden ? (
           <Text color="secondary">Учитель показывает только балл — разбор будет на уроке.</Text>
         ) : null}

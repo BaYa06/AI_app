@@ -390,7 +390,7 @@ export async function worksheetRetake(sql, me, body) {
     SET answers = '{}'::jsonb, option_seed = ${seed}, started_at = ${startedAt.toISOString()}::timestamptz,
       deadline_at = ${deadline ? deadline.toISOString() : null}::timestamptz, saved_at = NULL,
       submitted_at = NULL, score = NULL, points = NULL, max_points = NULL, away_at = NULL,
-      plays = '{}'::jsonb
+      plays = '{}'::jsonb, review_seen_at = NULL
     WHERE id = ${attempt.id}::uuid AND submitted_at IS NOT NULL
     RETURNING id, user_id, variant_id, option_seed, answers, started_at, deadline_at,
       submitted_at, score, away_count, away_at
@@ -415,9 +415,14 @@ export async function worksheetResult(sql, me, query) {
     WHERE homework_id = ${hw.id}::uuid AND user_id = ${me}::uuid
   `;
   const show = resultVisibility(hw);
-  const review = show.review
+  // Разбор с ответами — один раз, сразу после сдачи (Tests 89). «Показать после срока» (none):
+  // после срока только балл — разбора сразу после сдачи не было, позже его не даём.
+  const reviewAllowed = show.review && (hw.settings?.reveal ?? 'full') !== 'none';
+  const full = reviewAllowed
     ? studentReview(hw.worksheet_snapshot, attempt, { v: Number(query?.v) || 1 })
     : null;
+  const firstView = full ? await markReviewSeen(sql, attempt.id) : false;
+  const review = firstView ? full : null;
   return {
     title: hw.title,
     lang: hw.worksheet_snapshot?.lang ?? null,
@@ -427,16 +432,28 @@ export async function worksheetResult(sql, me, query) {
     score: show.score ? attempt.score : null,
     /** Лучший балл в оценке задания (после пересдачи может быть выше последнего) */
     bestScore: show.score ? (mine?.score ?? attempt.score) : null,
-    points: review?.points ?? null,
-    maxPoints: review?.maxPoints ?? null,
+    points: full?.points ?? null,
+    maxPoints: full?.maxPoints ?? null,
     late: !!mine?.late,
     diamonds: mine?.diamonds ?? 0,
     retake: !cannotRetake(hw, attempt),
     exitEnded: endedByExit(hw, attempt),
     review: review ? { exercises: review.exercises } : null,
+    /** Разбор уже показывали (Tests 89): приложение пишет «разбор показывается один раз» */
+    reviewSeen: !!full && !firstView,
     /** Адрес R2 для картинок в разборе (Tests 71) */
     mediaBaseUrl: review ? (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null : null,
   };
+}
+
+/** Первая выдача разбора ставит отметку; вторая (или одновременная) — уже нет. true — первая */
+async function markReviewSeen(sql, attemptId) {
+  const rows = await sql`
+    UPDATE worksheet_attempts SET review_seen_at = NOW()
+    WHERE id = ${attemptId}::uuid AND review_seen_at IS NULL
+    RETURNING id
+  `;
+  return rows.length > 0;
 }
 
 export const __test = { attemptPayload };

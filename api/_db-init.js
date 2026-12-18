@@ -7,7 +7,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_066';
+const SCHEMA_VERSION = 'schema_067';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1503,6 +1503,14 @@ async function applyMigrations(sql) {
     await sql`ALTER TABLE worksheet_attempts ADD COLUMN IF NOT EXISTS captures INTEGER NOT NULL DEFAULT 0`;
   } catch (e) {
     log.error('db-init', 'Migration 066_worksheet_captures failed', e);
+  }
+
+  // Migration 067: разбор теста — один раз (plan/new/test_builder.md, Tests 89).
+  // Комментарии — database/migrations/067_worksheet_review_seen.sql.
+  try {
+    await sql`ALTER TABLE worksheet_attempts ADD COLUMN IF NOT EXISTS review_seen_at TIMESTAMPTZ`;
+  } catch (e) {
+    log.error('db-init', 'Migration 067_worksheet_review_seen failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)
