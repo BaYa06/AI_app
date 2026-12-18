@@ -786,3 +786,12 @@ export function readingQuestionsLabel(items: object[]): string {
   const n = items.filter((it) => !(it as { context?: boolean }).context).length;
   return n ? `Вопросы · ${n}` : 'Вопросы';
 }
+
+// ——— Вход в тест на уроке по коду (Tests 83) ———
+
+/** Текст ошибки входа по коду в тест на уроке; null — не наш случай (общий текст экзамена) */
+export function joinWorksheetError(status: number, reason: string | undefined): string | null {
+  if (status === 426) return 'Чтобы открыть этот тест, обнови Flashly.';
+  if (status === 403 && reason === 'not_assigned') return 'Этот тест выдан другой группе.';
+  return null;
+}

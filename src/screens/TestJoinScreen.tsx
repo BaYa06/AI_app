@@ -18,6 +18,9 @@ import { describeTestError } from '@/utils/testApiErrors';
 import { getAccessToken, getSession } from '@/services/auth/session';
 import { rawApiFetch } from '@/services/api/client';
 import { EXAM_FEATURES } from '@/services/exam';
+import { WORKSHEETS_ENABLED } from '@/config/features';
+import { WORKSHEET_APP_LEVEL } from '@/services/neon/worksheet';
+import { joinWorksheetError } from '@/services/worksheet';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TestJoin'>;
 
@@ -98,9 +101,43 @@ export function TestJoinScreen({ navigation, route }: Props) {
         // применяет к нему правило «повторный вход в идущий тест = выход».
         // features: приложение умеет экзамен движка 2 (plan/new/live_exam.md) — без этого сервер
         // отвечает 426 «обновите приложение».
-        body: { code, exitControl: true, features: EXAM_FEATURES },
+        // worksheets: уровень тестов — тот же код открывает тест на уроке (Tests 83); экзамена
+        // это не касается: сервер ищет тест, только если экзамена с таким кодом нет.
+        body: {
+          code,
+          exitControl: true,
+          features: EXAM_FEATURES,
+          ...(WORKSHEETS_ENABLED ? { worksheets: WORKSHEET_APP_LEVEL } : {}),
+        },
       });
       const result = await resp.json();
+
+      // Тест на уроке (plan/new/test_builder.md, Tests 83): сразу экран теста или итог
+      if (result?.kind === 'worksheet') {
+        if (!resp.ok) {
+          setError(
+            joinWorksheetError(resp.status, result.reason) ??
+              'Не удалось открыть тест. Попробуй ещё раз.'
+          );
+          setJoining(false);
+          return;
+        }
+        const params = { homeworkId: String(result.homeworkId) };
+        if (result.submitted) {
+          if (isTab) {
+            resetForm();
+            navigation.navigate('WorksheetResult', params);
+          } else {
+            navigation.replace('WorksheetResult', params);
+          }
+        } else if (isTab) {
+          resetForm();
+          navigation.navigate('Worksheet', params);
+        } else {
+          navigation.replace('Worksheet', params);
+        }
+        return;
+      }
 
       if (!resp.ok) {
         throw new Error(result.error || `Error ${resp.status}`);

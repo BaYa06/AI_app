@@ -7,6 +7,8 @@
  * v: 6 — текст для чтения (Tests 75).
  */
 const APP_LEVEL = 6;
+/** Тот же уровень — в test?action=join: вход в тест на уроке по коду (Tests 83) */
+export const WORKSHEET_APP_LEVEL = APP_LEVEL;
 import { callProgressApiResult, type TeacherApiReason } from './core';
 import type {
   WorksheetAnswers,
