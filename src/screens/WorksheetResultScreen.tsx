@@ -34,6 +34,8 @@ import {
 import type { RootStackParamList } from '@/types/navigation';
 import { ReviewAudioScript } from './worksheet/ReviewAudioScript';
 import { QuestionImage } from './worksheet/QuestionImage';
+import { CaptureCover } from './worksheet/CaptureCover';
+import { useScreenGuard } from '@/hooks/useScreenGuard';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorksheetResult'>;
 
@@ -45,6 +47,8 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
   const [failed, setFailed] = useState(false);
   const [onlyMistakes, setOnlyMistakes] = useState(false);
   const [retaking, setRetaking] = useState(false);
+  // Tests 86–87: разбор с ответами тоже не снять скриншотом и записью
+  const { captured } = useScreenGuard(true);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -297,6 +301,7 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
         ) : null}
         <Button title="Готово" onPress={done} fullWidth />
       </View>
+      {captured ? <CaptureCover duringTest={false} /> : null}
     </View>
   );
 }

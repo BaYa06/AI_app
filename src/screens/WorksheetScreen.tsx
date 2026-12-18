@@ -117,6 +117,8 @@ import { QuestionImage } from './worksheet/QuestionImage';
 import { ReadingSwitch, ReadingText } from './worksheet/ReadingText';
 import { downloadAudioFiles } from '@/services/worksheetAudio';
 import { useWorksheetPresence } from './worksheet/useWorksheetPresence';
+import { CaptureCover } from './worksheet/CaptureCover';
+import { useScreenGuard } from '@/hooks/useScreenGuard';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Worksheet'>;
 /** preparing / audioError — качаем аудио до таймера (Tests 62) */
@@ -148,6 +150,8 @@ export function WorksheetScreen({ navigation, route }: Props) {
   useKeepAwake();
 
   const [phase, setPhase] = useState<Phase>('loading');
+  // Tests 86–87: на Android скриншот и запись дают чёрный кадр, на iPhone запись закрывает тест
+  const { captured } = useScreenGuard(phase === 'test');
   const [session, setSession] = useState<WorksheetSession | null>(null);
   const [answers, setAnswers] = useState<WorksheetAnswers>({});
   const [focused, setFocused] = useState<string | null>(null);
@@ -1176,6 +1180,7 @@ export function WorksheetScreen({ navigation, route }: Props) {
           ) : null}
         </View>
       </Sheet>
+      {captured ? <CaptureCover duringTest /> : null}
     </KeyboardAvoidingView>
   );
 }

@@ -1320,9 +1320,9 @@ L1–L3 (ученик) и LT1–LT2 (учитель) на холсте.
   балл без разбора (`review: null`), чтобы старое приложение тоже не показывало ответы.
 - **Экзамены не трогаем** («Живой экзамен», `ExamResult`, «Мой результат») — только тесты.
 
-- [ ] **Tests 86. Android: FLAG_SECURE.** Kotlin-модуль `ScreenGuardModule` (`setSecure(on)`),
+- [x] **Tests 86. Android: FLAG_SECURE.** ✅ Kotlin-модуль `ScreenGuardModule` (`setSecure(on)`),
   включение на `WorksheetScreen` и `WorksheetResultScreen`, снятие при уходе. Тест на JS-обёртку.
-- [ ] **Tests 87. iOS: запись экрана.** Swift-модуль `ScreenGuard`: `isCaptured` и событие
+- [x] **Tests 87. iOS: запись экрана.** ✅ Swift-модуль `ScreenGuard`: `isCaptured` и событие
   смены → заглушка «Запись экрана — тест скрыт. Останови запись, чтобы продолжить» поверх теста
   и разбора; таймер теста идёт.
 - [ ] **Tests 88. iOS и Android: скриншот учителю.** Событие скриншота → `worksheet-capture`
