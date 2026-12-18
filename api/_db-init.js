@@ -7,7 +7,7 @@ import { log } from './_log.js';
  */
 // schema_039: в 038 (official_sets_guard) и 039 (set_kind) версию не подняли — миграции не выполнились,
 // и запросы с card_sets.kind падали на тестовом сервере (plan/new/set_kind.md, слабые места)
-const SCHEMA_VERSION = 'schema_064';
+const SCHEMA_VERSION = 'schema_065';
 
 // Один прогон на экземпляр функции (параллельные запросы ждут один и тот же промис)
 let initPromise = null;
@@ -1483,6 +1483,18 @@ async function applyMigrations(sql) {
     await sql`ALTER TABLE worksheet_attempts ADD COLUMN IF NOT EXISTS plays JSONB NOT NULL DEFAULT '{}'::jsonb`;
   } catch (e) {
     log.error('db-init', 'Migration 064_worksheet_plays failed', e);
+  }
+
+  // Migration 065: код входа в тест на уроке (plan/new/test_builder.md, Tests 80).
+  // Комментарии — database/migrations/065_worksheet_live_code.sql.
+  try {
+    await sql`ALTER TABLE homework ADD COLUMN IF NOT EXISTS live_code TEXT`;
+    await sql`
+      CREATE INDEX IF NOT EXISTS homework_live_code_idx ON homework (live_code)
+        WHERE live_code IS NOT NULL
+    `;
+  } catch (e) {
+    log.error('db-init', 'Migration 065_worksheet_live_code failed', e);
   }
 
   // Migration 019: daily challenge rewards (один claim на челлендж в день)

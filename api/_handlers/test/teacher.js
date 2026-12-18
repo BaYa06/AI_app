@@ -6,6 +6,7 @@ import { courseSetIdsSql } from '../../_course.js';
 import { finishExpired } from './exam.js';
 import { logExamEvent } from '../../_exam/events.js';
 import { closeIdleLobbies } from './lobby.js';
+import { generateUniqueCode } from '../../_joinCode.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /** Больше слов в одном тесте не бывает (защита от случайно огромного списка) */
@@ -33,18 +34,8 @@ export function mainSetId(rows) {
   return best ? best[0] : null;
 }
 
-/** Генерация уникального 4-значного кода */
-export async function generateUniqueCode(sql) {
-  for (let i = 0; i < 20; i++) {
-    const code = String(Math.floor(1000 + Math.random() * 9000));
-    const existing = await sql`
-      SELECT id FROM test_sessions
-      WHERE code = ${code} AND status IN ('waiting', 'active')
-    `;
-    if (existing.length === 0) return code;
-  }
-  throw new Error('Could not generate unique code');
-}
+/** Генерация уникального 4-значного кода — общая с тестами на уроке (Tests 80) */
+export { generateUniqueCode };
 
 /**
  * Автоматически завершить сессию, которая "зависла" в active дольше расчётного времени —

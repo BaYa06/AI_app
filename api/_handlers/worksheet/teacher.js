@@ -30,6 +30,7 @@ import {
 import { issueStatus, parseAssign } from '../../_worksheet/settings.js';
 import { finalizeExpired } from '../../_worksheet/store.js';
 import { DEFAULT_TIMEZONE, formatInZone } from '../../_timezone.js';
+import { generateUniqueCode } from '../../_joinCode.js';
 
 export const MAX_TITLE = 80;
 /** Предел документа теста: 300 пропусков × 5 вариантов с запасом */
@@ -618,13 +619,15 @@ export async function worksheetAssign(req, res, sql, userId) {
 /** Одна выдача: задание, выбранные ученики, пуш «Новый тест» ученикам этой группы */
 async function issueToCourse(sql, userId, w, plan, courses) {
   const { courseId, pick, parsed } = plan;
+  // Код входа на уроке (Tests 80): только у «На уроке, сейчас»; общий набор с экзаменами
+  const liveCode = parsed.settings.mode === 'live' ? await generateUniqueCode(sql) : null;
   const created = await sql`
     INSERT INTO homework (course_id, created_by, title, card_ids, kind, due_at, min_score,
-      assign_all, worksheet_id, worksheet_snapshot, settings)
+      assign_all, worksheet_id, worksheet_snapshot, settings, live_code)
     VALUES (${courseId}::uuid, ${userId}::uuid, ${w.title}, '{}'::uuid[], 'worksheet',
       ${parsed.dueAt.toISOString()}::timestamptz, NULL, ${pick === null}, ${w.id}::uuid,
-      ${JSON.stringify(w.content)}::jsonb, ${JSON.stringify(parsed.settings)}::jsonb)
-    RETURNING id, due_at
+      ${JSON.stringify(w.content)}::jsonb, ${JSON.stringify(parsed.settings)}::jsonb, ${liveCode})
+    RETURNING id, due_at, live_code
   `;
   const homeworkId = created[0].id;
   if (pick !== null) {
@@ -662,7 +665,13 @@ async function issueToCourse(sql, userId, w, plan, courses) {
   await Promise.allSettled(
     students.map((s) => sendNotification(sql, s.user_id, 'worksheet_assigned', data))
   );
-  return { id: homeworkId, courseId, mode: parsed.settings.mode, dueAt: created[0].due_at };
+  return {
+    id: homeworkId,
+    courseId,
+    mode: parsed.settings.mode,
+    dueAt: created[0].due_at,
+    liveCode: created[0].live_code ?? null,
+  };
 }
 
 // ---------- Tests 7: итоги, монитор урока, «засчитать всем», закрыть, +N минут ----------
@@ -801,6 +810,8 @@ async function loadResults(sql, hw) {
       issuedAt: hw.created_at,
       timeLimitMin: settings.timeLimitMin ?? null,
       closedAt: settings.closedAt ?? null,
+      // Код входа на уроке (Tests 80): только пока урок идёт
+      liveCode: issueStatus(hw) === 'running' ? (hw.live_code ?? null) : null,
       settings,
     },
     totals: {
