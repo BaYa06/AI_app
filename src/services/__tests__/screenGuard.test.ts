@@ -13,7 +13,12 @@ jest.mock('react-native', () => ({
 }));
 
 import * as RN from 'react-native';
-import { isScreenCaptured, setScreenSecure, subscribeScreenGuard } from '../screenGuard';
+import {
+  holdScreenSecure,
+  isScreenCaptured,
+  setScreenSecure,
+  subscribeScreenGuard,
+} from '../screenGuard';
 
 type MockRN = {
   Platform: { OS: string };
@@ -67,5 +72,16 @@ describe('screenGuard', () => {
     mockRN.Platform.OS = 'ios';
     subscribeScreenGuard({ onCapture: jest.fn(), onScreenshot: jest.fn() })();
     expect(listeners()).toEqual(['screenshot', 'captureChanged']);
+  });
+
+  it('тест → итог через replace: защита не снимается, пока её держит хоть один экран', () => {
+    mockRN.Platform.OS = 'android';
+    const test = holdScreenSecure();
+    const result = holdScreenSecure(); // итог смонтирован раньше, чем ушёл тест
+    test();
+    test(); // повторное «отпустить» не считается
+    expect(native.setSecure.mock.calls).toEqual([[true]]);
+    result();
+    expect(native.setSecure.mock.calls).toEqual([[true], [false]]);
   });
 });

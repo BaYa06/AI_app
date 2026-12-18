@@ -21,6 +21,24 @@ export function setScreenSecure(on: boolean): void {
   if (Platform.OS === 'android') Native?.setSecure?.(on);
 }
 
+/**
+ * Защиту держат экраны (тест, итог). replace «тест → итог» монтирует итог раньше, чем
+ * размонтирует тест: без счёта снятие от теста выключило бы защиту на разборе.
+ * Возвращает «отпустить» — повторный вызов ничего не делает.
+ */
+let holders = 0;
+export function holdScreenSecure(): () => void {
+  holders += 1;
+  if (holders === 1) setScreenSecure(true);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holders = Math.max(0, holders - 1);
+    if (holders === 0) setScreenSecure(false);
+  };
+}
+
 /** iOS: идёт ли запись экрана прямо сейчас */
 export async function isScreenCaptured(): Promise<boolean> {
   if (Platform.OS !== 'ios' || !Native?.isCaptured) return false;

@@ -3,7 +3,7 @@
  * запрещает скриншот и запись, iOS сообщает о записи (captured — закрыть заглушкой) и о скриншоте.
  */
 import { useEffect, useRef, useState } from 'react';
-import { isScreenCaptured, setScreenSecure, subscribeScreenGuard } from '@/services/screenGuard';
+import { holdScreenSecure, isScreenCaptured, subscribeScreenGuard } from '@/services/screenGuard';
 
 export function useScreenGuard(active: boolean, onScreenshot?: () => void): { captured: boolean } {
   const [captured, setCaptured] = useState(false);
@@ -16,7 +16,7 @@ export function useScreenGuard(active: boolean, onScreenshot?: () => void): { ca
       return undefined;
     }
     let alive = true;
-    setScreenSecure(true);
+    const release = holdScreenSecure();
     isScreenCaptured().then((c) => {
       if (alive) setCaptured(c);
     });
@@ -27,7 +27,7 @@ export function useScreenGuard(active: boolean, onScreenshot?: () => void): { ca
     return () => {
       alive = false;
       off();
-      setScreenSecure(false);
+      release();
     };
   }, [active]);
 
