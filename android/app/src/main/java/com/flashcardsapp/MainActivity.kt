@@ -26,7 +26,11 @@ class MainActivity : ReactActivity() {
       DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState)
+    // null, а не savedInstanceState: react-native-screens запрещает восстанавливать свои
+    // фрагменты. Когда система убила процесс в фоне (часто на MIUI), при следующем запуске
+    // приложение падало с «Screen fragments should never be restored». Состояние экранов
+    // всё равно восстанавливает JS.
+    super.onCreate(null)
     // Android 16+ при targetSdk 36 всегда рисует приложение под статус-баром, навигацией и
     // клавиатурой (edge-to-edge), отказаться нельзя, adjustResize не работает. RN 0.73 к этому
     // не готов, поэтому сами отодвигаем содержимое — экран выглядит как раньше, а
