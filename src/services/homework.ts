@@ -282,3 +282,29 @@ export function buildHomeworkSessionPlan(
   if (left.length > 0) return learn();
   return { kind: 'review', cardIds: [] };
 }
+
+/** Пуши о новом задании (Tests 84): пришёл, пока приложение открыто, — перечитать список */
+export const HOMEWORK_PUSH_TYPES = ['homework_assigned', 'worksheet_assigned'] as const;
+
+export function isHomeworkPush(data: Record<string, string> | undefined): boolean {
+  return !!data && (HOMEWORK_PUSH_TYPES as readonly string[]).includes(data.type);
+}
+
+/**
+ * Тест на уроке идёт в другом курсе (Tests 84): карточка на главной показывает его, даже если
+ * выбран другой курс, — иначе ученик не видит урок, пока не переключит курс.
+ */
+export function liveLessonElsewhere(
+  list: StudentHomework[],
+  activeCourseId: string | null
+): StudentHomework | null {
+  return (
+    activeHomeworkQueue(list).find(
+      (h) =>
+        h.courseId !== activeCourseId &&
+        isWorksheet(h) &&
+        h.worksheet.mode === 'live' &&
+        h.worksheet.status === 'running'
+    ) ?? null
+  );
+}

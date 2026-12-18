@@ -4,14 +4,15 @@
  */
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
-  View,
-  ScrollView,
-  Pressable,
-  useWindowDimensions,
-  TextInput as RNTextInput,
-  Platform,
+  AppState,
   Clipboard,
+  Platform,
+  Pressable,
   RefreshControl,
+  ScrollView,
+  TextInput as RNTextInput,
+  useWindowDimensions,
+  View,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useOverlayInsets } from '@/hooks/useOverlayInsets';
@@ -112,7 +113,12 @@ import {
 import { LessonCard } from '@/components/home/LessonCard';
 import { StudentHomeworkCard } from '@/components/home/StudentHomeworkCard';
 import { useHomeworkStore } from '@/store/homeworkStore';
-import { activeHomeworkQueue, isWorksheet, moreHomeworkText } from '@/services/homework';
+import {
+  activeHomeworkQueue,
+  isWorksheet,
+  moreHomeworkText,
+  liveLessonElsewhere,
+} from '@/services/homework';
 import { startHomeworkSession } from '@/components/study/homeworkSession';
 import { useHomeworkDoneRedirect } from '@/components/study/useHomeworkDoneRedirect';
 import { syncWidget, checkWidgetUsage } from '@/services/WidgetService';
@@ -194,6 +200,9 @@ function todayDayOf(stats: UserStats) {
 
 /** Предмет «Языки» в каталоге библиотеки (database/migrations/040_library_catalog.sql) */
 const LIBRARY_LANGUAGES_SLUG = 'languages';
+
+/** Как часто перечитывать задания, пока главная открыта (Tests 84) */
+const HOMEWORK_POLL_MS = 60_000;
 
 export function HomeScreen({ navigation, route }: any) {
   const colors = useThemeColors();
@@ -641,12 +650,26 @@ export function HomeScreen({ navigation, route }: any) {
   const homeworkItems = useHomeworkStore((s) => s.items);
   useFocusEffect(
     useCallback(() => {
-      if (TEACHER_HOMEWORK_ENABLED && isTeacher === false) {
+      if (!TEACHER_HOMEWORK_ENABLED || isTeacher !== false) return undefined;
+      const reload = () => {
         useHomeworkStore
           .getState()
           .load()
           .catch(() => {});
-      }
+      };
+      reload();
+      // Tests 84: новое задание (тест на уроке) появляется, не уходя с главной — при возврате в
+      // приложение и раз в минуту, пока главная открыта и приложение активно
+      const sub = AppState.addEventListener('change', (st) => {
+        if (st === 'active') reload();
+      });
+      const timer = setInterval(() => {
+        if (AppState.currentState === 'active') reload();
+      }, HOMEWORK_POLL_MS);
+      return () => {
+        sub.remove();
+        clearInterval(timer);
+      };
     }, [isTeacher])
   );
   const courseHomework = useMemo(
@@ -656,7 +679,18 @@ export function HomeScreen({ navigation, route }: any) {
         : [],
     [homeworkItems, isTeacher, activeCourseId]
   );
-  const homeworkQueue = useMemo(() => activeHomeworkQueue(courseHomework), [courseHomework]);
+  // Тест на уроке в другом курсе — первым, даже если выбран другой курс (Tests 84)
+  const liveElsewhere = useMemo(
+    () =>
+      TEACHER_HOMEWORK_ENABLED && isTeacher === false
+        ? liveLessonElsewhere(homeworkItems, activeCourseId)
+        : null,
+    [homeworkItems, isTeacher, activeCourseId]
+  );
+  const homeworkQueue = useMemo(() => {
+    const queue = activeHomeworkQueue(courseHomework);
+    return liveElsewhere ? [liveElsewhere, ...queue] : queue;
+  }, [courseHomework, liveElsewhere]);
   const activeHomework = homeworkQueue[0] ?? null;
   // Остальные задания — строкой под карточкой, чтобы тест не терялся за словами (Tests 23.1)
   const moreHomework = homeworkQueue[1] ?? null;

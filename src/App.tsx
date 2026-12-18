@@ -70,6 +70,8 @@ import type { AboutMeAnswers } from '@/screens/AboutMeOnboardingScreen';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { log } from '@/utils/logger';
 import { type AuthStep, AppRoot } from './app/AppRoot';
+import { useHomeworkStore } from '@/store/homeworkStore';
+import { isHomeworkPush } from '@/services/homework';
 
 // Метка сервера для отчётов о падениях (plan/done/release_safety.md, Release 4)
 initCrashReporting();
@@ -464,10 +466,17 @@ export default function App() {
     };
   }, [handleSession]);
 
-  // Подписка на foreground push-сообщения (показываем alert, пока приложение открыто)
+  // Подписка на foreground push-сообщения (показываем alert, пока приложение открыто).
+  // Пуш о новом задании — сразу перечитать список, чтобы карточка на главной появилась (Tests 84)
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
     subscribeForegroundMessages((msg) => {
+      if (isHomeworkPush(msg.data)) {
+        useHomeworkStore
+          .getState()
+          .load()
+          .catch(() => {});
+      }
+      if (Platform.OS !== 'web') return;
       if (msg.title || msg.body) {
         // Показываем нативное браузерное уведомление, даже когда вкладка в фокусе
         if (

@@ -8,6 +8,8 @@ import {
   homeworkVolume,
   homeworkVolumeText,
   activeHomeworkQueue,
+  isHomeworkPush,
+  liveLessonElsewhere,
   moreHomeworkText,
   nearestActiveHomework,
   needsScoreRetry,
@@ -181,5 +183,32 @@ describe('задание «Повторить трудные» (Teacher 43)', ()
       { now: NOW }
     );
     expect(plan.cardIds).toEqual([]);
+  });
+});
+
+describe('карточка теста на главной появляется сразу (Tests 84)', () => {
+  it('пуш о новом задании — перечитать список', () => {
+    expect(isHomeworkPush({ type: 'worksheet_assigned' })).toBe(true);
+    expect(isHomeworkPush({ type: 'homework_assigned' })).toBe(true);
+    expect(isHomeworkPush({ type: 'streak_risk' })).toBe(false);
+    expect(isHomeworkPush(undefined)).toBe(false);
+  });
+
+  it('урок-тест в другом курсе показывается, даже если выбран другой курс', () => {
+    const live = hw({
+      id: 'live',
+      courseId: 'other',
+      kind: 'worksheet',
+      worksheet: { status: 'running', mode: 'live' } as StudentHomework['worksheet'],
+    });
+    const homework = hw({
+      id: 'hw',
+      courseId: 'other',
+      kind: 'worksheet',
+      worksheet: { status: 'running', mode: 'homework' } as StudentHomework['worksheet'],
+    });
+    expect(liveLessonElsewhere([homework, live], 'c')?.id).toBe('live');
+    expect(liveLessonElsewhere([live], 'other')).toBeNull();
+    expect(liveLessonElsewhere([homework], 'c')).toBeNull();
   });
 });
