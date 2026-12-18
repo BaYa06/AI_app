@@ -4,10 +4,10 @@
  * Пока тест идёт — обновляется раз в 15 с.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Dimensions, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Dimensions, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { FileSpreadsheet, Radio } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
-import { spacing } from '@/constants';
+import { borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -282,7 +282,21 @@ export function WorksheetResultsPage({
                   <Text variant="caption" color="secondary">
                     {errorCaption(g, manyVariants ? `Вариант ${g.variant} · ` : '')}
                   </Text>
-                  <Sentence text={g.sentence} />
+                  {g.image && data.mediaBaseUrl ? (
+                    <View style={styles.hardRow}>
+                      <Image
+                        source={{ uri: `${data.mediaBaseUrl}/${g.image}` }}
+                        resizeMode="cover"
+                        accessibilityLabel={`Картинка к вопросу ${g.number}`}
+                        style={[styles.thumb, { backgroundColor: colors.surfaceVariant }]}
+                      />
+                      <View style={styles.flex}>
+                        <Sentence text={g.sentence} />
+                      </View>
+                    </View>
+                  ) : (
+                    <Sentence text={g.sentence} />
+                  )}
                   <Text variant="caption" color="secondary">
                     {`Верно: ${answersText(g)}`}
                     {g.topWrong ? ` · часто «${g.topWrong.text}» (${g.topWrong.count})` : ''}
@@ -534,6 +548,9 @@ export function Sentence({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
+  hardRow: { flexDirection: 'row', gap: spacing.s, alignItems: 'flex-start' },
+  thumb: { width: 56, height: 56, borderRadius: borderRadius.s },
+  flex: { flex: 1, minWidth: 0 },
   tiles: { flexDirection: 'row', gap: spacing.s, marginBottom: spacing.l },
   layout: { flexDirection: 'row', gap: spacing.l, alignItems: 'flex-start' },
   main: { flex: 1, gap: spacing.s, minWidth: 0 },

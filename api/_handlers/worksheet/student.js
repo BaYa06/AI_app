@@ -417,6 +417,8 @@ export async function worksheetResult(sql, me, query) {
     retake: !cannotRetake(hw, attempt),
     exitEnded: endedByExit(hw, attempt),
     review: review ? { exercises: review.exercises } : null,
+    /** Адрес R2 для картинок в разборе (Tests 71) */
+    mediaBaseUrl: review ? (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '') || null : null,
   };
 }
 

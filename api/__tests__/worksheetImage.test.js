@@ -13,7 +13,7 @@ import {
   studentView,
   validate,
 } from '../_worksheet/model.js';
-import { studentReview } from '../_worksheet/results.js';
+import { gapStats, studentReview } from '../_worksheet/results.js';
 import { minAppVersionOf, PUSH_TYPES, WORKSHEET_V5_MIN_APP_VERSION } from '../push/_registry.js';
 
 const KEY = (n = 0) => `p/${String(n).padStart(8, '0')}-1c3d-4e5f-8a9b-0c1d2e3f4a5b.jpg`;
@@ -138,5 +138,15 @@ describe('пуш о тесте с картинками (Tests 66)', () => {
     const def = PUSH_TYPES.worksheet_assigned;
     expect(minAppVersionOf(def, { image: true, audio: true })).toBe(WORKSHEET_V5_MIN_APP_VERSION);
     expect(minAppVersionOf(def, { audio: true })).not.toBe(WORKSHEET_V5_MIN_APP_VERSION);
+  });
+});
+
+describe('итоги у учителя (Tests 71)', () => {
+  it('gapStats отдаёт ключ картинки вопроса, без картинки — нет поля', () => {
+    const c = content();
+    c.variants[0].exercises[0].items[0].image = { key: KEY(1) };
+    const stats = gapStats(c, []);
+    expect(stats[0].image).toBe(KEY(1));
+    expect(stats[1]).not.toHaveProperty('image');
   });
 });

@@ -228,6 +228,8 @@ export type ResultGap = {
   tf?: boolean;
   answer: string;
   sentence: string;
+  /** Ключ картинки вопроса (Tests 71) */
+  image?: string;
   accepted: string[];
   total: number;
   correct: number;
@@ -284,6 +286,8 @@ export type AttemptGap = {
   kind: 'write' | 'choice' | 'order';
   tf?: boolean;
   sentence: string;
+  /** Ключ картинки вопроса (Tests 71) */
+  image?: string;
   answer: string;
   given: string | null;
   /** 'partial' — сборка, часть слов на местах (Tests 31) */

@@ -142,6 +142,13 @@ const tfFlag = (variant, unit) =>
   unit.kind !== 'order' && isTf(variant.exercises[unit.exercise - 1]) ? { tf: true } : {};
 
 /** Строка единицы для учителя: пропуск — предложение с [ответом], сборка — перевод (или ответ) */
+/** Картинка вопроса (Tests 71): { image: ключ } для миниатюры у учителя и в разборе; нет — {} */
+function unitImage(variant, unit) {
+  if (unit.kind === 'order') return {};
+  const key = variant.exercises?.[unit.exercise - 1]?.items?.[unit.item - 1]?.image?.key;
+  return key ? { image: key } : {};
+}
+
 function unitSentence(variant, unit) {
   if (unit.kind === 'order') {
     return String(unit.order.prompt || '') || joinWords(unit.order.words);
@@ -225,6 +232,7 @@ export function gapStats(snapshot, attempts) {
         ...tfFlag(variant, unit),
         answer: unitAnswer(unit),
         sentence: unitSentence(variant, unit),
+        ...unitImage(variant, unit),
         accepted: unitAccepted(unit),
         total,
         ...counts,
@@ -344,6 +352,7 @@ export function attemptReview(snapshot, attempt) {
       kind: unit.kind,
       ...tfFlag(variant, unit),
       sentence: unitSentence(variant, unit),
+      ...unitImage(variant, unit),
       answer: unitAnswer(unit),
       given:
         unit.kind === 'order'

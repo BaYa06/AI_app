@@ -114,7 +114,8 @@ export async function buildWorksheetWorkbook(data, { courseTitle, timeZone }) {
       ...(several ? [g.variant] : []),
       g.number,
       g.exercise,
-      g.sentence,
+      // Картинок в Excel нет (Tests 71): помечаем, что у вопроса была картинка
+      g.image ? `${g.sentence} [картинка]` : g.sentence,
       // У сборки порядки через « | »: в предложениях бывают запятые (Tests 33)
       [g.answer, ...(g.accepted || [])].join(g.kind === 'order' ? ' | ' : ', '),
       g.correct,

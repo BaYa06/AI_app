@@ -33,6 +33,7 @@ import {
 } from '@/services/worksheet';
 import type { RootStackParamList } from '@/types/navigation';
 import { ReviewAudioScript } from './worksheet/ReviewAudioScript';
+import { QuestionImage } from './worksheet/QuestionImage';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorksheetResult'>;
 
@@ -226,7 +227,30 @@ export function WorksheetResultScreen({ navigation, route }: Props) {
                 {ex.title ? <Text variant="label">{ex.title}</Text> : null}
                 {ex.audioScript ? <ReviewAudioScript text={ex.audioScript} /> : null}
                 {ex.items.map((item) =>
-                  isReviewOrder(item) ? (
+                  !isReviewOrder(item) && item.image && ex.layout !== 'match' ? (
+                    <View key={item.id} style={st.imageRow}>
+                      <View style={st.reviewThumb}>
+                        <QuestionImage
+                          image={item.image}
+                          number={null}
+                          src={
+                            result.mediaBaseUrl
+                              ? `${result.mediaBaseUrl}/${item.image.key}`
+                              : undefined
+                          }
+                          tile
+                          homeworkId={homeworkId}
+                        />
+                      </View>
+                      <View style={st.flex}>
+                        {ex.mode === 'tf' && !item.context ? (
+                          <ReviewTf item={item} />
+                        ) : (
+                          <ReviewSentence item={item} />
+                        )}
+                      </View>
+                    </View>
+                  ) : isReviewOrder(item) ? (
                     <ReviewOrder key={item.id} item={item} />
                   ) : ex.layout === 'match' ? (
                     <ReviewPair key={item.id} item={item} />
@@ -488,6 +512,8 @@ function ReviewPill({ gap }: { gap: ReviewGap }) {
 }
 
 const st = StyleSheet.create({
+  imageRow: { flexDirection: 'row', gap: spacing.s, alignItems: 'flex-start' },
+  reviewThumb: { width: 88 },
   speaker: { fontWeight: '700' },
   pair: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   contextLine: { opacity: 0.75 },

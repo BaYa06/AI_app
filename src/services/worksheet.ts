@@ -607,6 +607,8 @@ export interface WorksheetResult {
   exitEnded?: boolean;
   /** null — учитель показывает только балл (или итоги скрыты) */
   review: { exercises: ReviewExercise[] } | null;
+  /** Адрес R2 для картинок в разборе (Tests 71); старый сервер не присылает */
+  mediaBaseUrl?: string | null;
 }
 
 export const isReviewGap = (p: string | ReviewGap): p is ReviewGap => typeof p !== 'string';
