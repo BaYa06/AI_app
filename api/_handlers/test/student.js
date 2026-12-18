@@ -55,7 +55,7 @@ export function shuffle(arr) {
 export async function joinTest(req, res, sql, userId) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { code, exitControl } = req.body;
+  const { code, exitControl, worksheets } = req.body;
   if (!code) {
     return res.status(400).json({ error: 'code is required' });
   }
@@ -78,6 +78,10 @@ export async function joinTest(req, res, sql, userId) {
   `;
 
   if (sessions.length === 0) {
+    // Экзамена нет — может быть, это код теста на уроке (plan/new/test_builder.md, Tests 81)
+    const { joinWorksheetByCode } = await import('../worksheet/joinByCode.js');
+    const lesson = await joinWorksheetByCode(sql, userId, String(code), worksheets);
+    if (lesson) return res.status(lesson.status).json(lesson.body);
     return res.status(404).json({ error: 'Test not found or already finished' });
   }
 
