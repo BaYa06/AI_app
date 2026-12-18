@@ -101,7 +101,14 @@ export function draftProblem(content) {
       !Array.isArray(v.exercises) ||
       v.exercises.some(
         (ex) =>
-          !ex || !Array.isArray(ex.items) || ex.items.some((it) => !it || !Array.isArray(it.parts))
+          !ex ||
+          !Array.isArray(ex.items) ||
+          ex.items.some(
+            (it) =>
+              !it ||
+              // «Собери предложение» (Tests 31) — слова вместо частей
+              !(it.kind === 'order' ? Array.isArray(it.words) : Array.isArray(it.parts))
+          )
       )
   );
   if (bad) {
