@@ -37,6 +37,7 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -166,6 +167,9 @@ export function WorksheetScreen({ navigation, route }: Props) {
   /** Аудио (Tests 62): ключ → скачанный файл; прослушивания по заданиям; ход загрузки */
   const [audioSrc, setAudioSrc] = useState<Record<string, string>>({});
   const [plays, setPlays] = useState<Record<string, number>>({});
+  // Веб ученика (Tests 76): на широком экране текст слева, вопросы справа, без вкладок
+  const { width: winW, height: winH } = useWindowDimensions();
+  const wide = Platform.OS === 'web' && winW >= 900;
   // Текст для чтения (Tests 75): вкладка у каждого задания с текстом, сначала — «Текст»
   const [readTab, setReadTab] = useState<Record<string, ReadingTab>>({});
   const tabScroll = useRef(new Map<string, number>());
@@ -909,85 +913,100 @@ export function WorksheetScreen({ navigation, route }: Props) {
                 onStart={() => startAudio(ex.id, ex.audio?.plays ?? null)}
               />
             ) : null}
-            {ex.text ? (
+            {ex.text && !wide ? (
               <ReadingSwitch
                 tab={tabOf(ex.id)}
                 questionsLabel={readingQuestionsLabel(ex.items)}
                 onTab={(t) => switchTab(ex.id, t)}
               />
             ) : null}
-            {ex.text && tabOf(ex.id) === 'text' ? (
+            {ex.text && !wide && tabOf(ex.id) === 'text' ? (
               <ReadingText text={ex.text} />
             ) : (
-              <View style={ex.imageLayout === 'tiles' ? st.tiles : st.list}>
-                {ex.items.map((item, i, all) => (
-                  <View
-                    key={item.id}
-                    style={[st.item, ex.imageLayout === 'tiles' && st.tileItem]}
-                    onLayout={(ev) =>
-                      itemY.current.set(item.id, {
-                        y: ev.nativeEvent.layout.y,
-                        h: ev.nativeEvent.layout.height,
-                      })
-                    }
+              <View style={ex.text && wide ? st.readingRow : undefined}>
+                {ex.text && wide ? (
+                  <ScrollView
+                    style={[st.readingCol, { maxHeight: Math.max(320, winH - 220) }]}
+                    accessibilityLabel="Текст для чтения"
                   >
-                    <Text variant="bodyLarge" color="secondary" style={st.itemNum}>
-                      {/* Строка без пропуска (Tests 49) — без номера */}
-                      {lineNumbers(all)[i] === null ? '' : `${lineNumbers(all)[i]}.`}
-                    </Text>
-                    <View style={[st.flex, st.itemBody]}>
-                      {!isViewOrder(item) && item.image ? (
-                        <QuestionImage
-                          image={item.image}
-                          number={lineNumbers(all)[i]}
-                          src={audioSrc[item.image.key]}
-                          tile={ex.imageLayout === 'tiles'}
-                          homeworkId={homeworkId}
-                        />
-                      ) : null}
-                      {ex.mode === 'tf' && !isViewOrder(item) && !item.context ? (
-                        <TfStatement
-                          item={item}
-                          number={numbers[tfGapOf(item)?.gap ?? ''] ?? i + 1}
-                          answers={answers}
-                          onPick={onPickTf}
-                        />
-                      ) : isViewOrder(item) ? (
-                        <OrderField
-                          number={numbers[item.id]}
-                          prompt={item.prompt}
-                          value={answers[item.id]}
-                          slots={item.slots}
-                          onPress={() => openOrder(item.id)}
-                        />
-                      ) : (
-                        <WorksheetSentence
-                          item={item}
-                          numbers={numbers}
-                          answers={answers}
-                          focused={focused}
-                          onChange={onChange}
-                          onFocus={onFocusInput}
-                          onBlur={onBlur}
-                          onSubmit={goNext}
-                          onSelection={onSelection}
-                          onChoose={onChoose}
-                          registerInput={registerInput}
-                          bank={ex.mode === 'bank'}
-                          activeBank={activeBank}
-                          onBankPress={onBankPress}
-                          phrase={isPhraseBank(ex)}
-                          match={ex.layout === 'match'}
-                        />
-                      )}
-                      {!isViewOrder(item) && item.translation ? (
-                        <Text variant="bodySmall" color="secondary" style={st.translation}>
-                          {item.translation}
-                        </Text>
-                      ) : null}
+                    <ReadingText text={ex.text} />
+                  </ScrollView>
+                ) : null}
+                <View
+                  style={[
+                    ex.imageLayout === 'tiles' ? st.tiles : st.list,
+                    ex.text && wide && st.flex,
+                  ]}
+                >
+                  {ex.items.map((item, i, all) => (
+                    <View
+                      key={item.id}
+                      style={[st.item, ex.imageLayout === 'tiles' && st.tileItem]}
+                      onLayout={(ev) =>
+                        itemY.current.set(item.id, {
+                          y: ev.nativeEvent.layout.y,
+                          h: ev.nativeEvent.layout.height,
+                        })
+                      }
+                    >
+                      <Text variant="bodyLarge" color="secondary" style={st.itemNum}>
+                        {/* Строка без пропуска (Tests 49) — без номера */}
+                        {lineNumbers(all)[i] === null ? '' : `${lineNumbers(all)[i]}.`}
+                      </Text>
+                      <View style={[st.flex, st.itemBody]}>
+                        {!isViewOrder(item) && item.image ? (
+                          <QuestionImage
+                            image={item.image}
+                            number={lineNumbers(all)[i]}
+                            src={audioSrc[item.image.key]}
+                            tile={ex.imageLayout === 'tiles'}
+                            homeworkId={homeworkId}
+                          />
+                        ) : null}
+                        {ex.mode === 'tf' && !isViewOrder(item) && !item.context ? (
+                          <TfStatement
+                            item={item}
+                            number={numbers[tfGapOf(item)?.gap ?? ''] ?? i + 1}
+                            answers={answers}
+                            onPick={onPickTf}
+                          />
+                        ) : isViewOrder(item) ? (
+                          <OrderField
+                            number={numbers[item.id]}
+                            prompt={item.prompt}
+                            value={answers[item.id]}
+                            slots={item.slots}
+                            onPress={() => openOrder(item.id)}
+                          />
+                        ) : (
+                          <WorksheetSentence
+                            item={item}
+                            numbers={numbers}
+                            answers={answers}
+                            focused={focused}
+                            onChange={onChange}
+                            onFocus={onFocusInput}
+                            onBlur={onBlur}
+                            onSubmit={goNext}
+                            onSelection={onSelection}
+                            onChoose={onChoose}
+                            registerInput={registerInput}
+                            bank={ex.mode === 'bank'}
+                            activeBank={activeBank}
+                            onBankPress={onBankPress}
+                            phrase={isPhraseBank(ex)}
+                            match={ex.layout === 'match'}
+                          />
+                        )}
+                        {!isViewOrder(item) && item.translation ? (
+                          <Text variant="bodySmall" color="secondary" style={st.translation}>
+                            {item.translation}
+                          </Text>
+                        ) : null}
+                      </View>
                     </View>
-                  </View>
-                ))}
+                  ))}
+                </View>
               </View>
             )}
           </View>
@@ -1232,6 +1251,8 @@ const st = StyleSheet.create({
   },
   content: { padding: spacing.m, gap: spacing.xl },
   exercise: { gap: spacing.m },
+  readingRow: { flexDirection: 'row', gap: spacing.l, alignItems: 'flex-start' },
+  readingCol: { flex: 1, paddingRight: spacing.s },
   item: { flexDirection: 'row', gap: spacing.xs },
   itemBody: { gap: spacing.s },
   list: { gap: spacing.m },
