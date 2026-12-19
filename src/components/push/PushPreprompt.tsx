@@ -3,6 +3,7 @@
  * @description Свой лист на итогах урока перед системным диалогом iOS: тот бывает один раз,
  * и спрашивать его стоит, когда человек понял, зачем напоминание. Время выбирают сразу —
  * после согласия оно сохраняется на сервере. Когда показывать — services/pushPrompt.ts.
+ * trigger="homework" — тот же лист на «Задание сдано!» (1.5): свой текст, без выбора времени.
  */
 import React, { useCallback, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
@@ -19,6 +20,8 @@ import {
   REMINDER_SLOTS,
   saveReminderHour,
   suggestedSlot,
+  pushPromptTexts,
+  type PushPromptTrigger,
   type ReminderSlot,
 } from '@/services/pushPrompt';
 
@@ -29,20 +32,19 @@ interface Props {
   visible: boolean;
   /** Сколько слов было в уроке — их и напомним повторить */
   wordCount: number;
+  /** Повод показа: итоги урока дня (по умолчанию) или сданное задание */
+  trigger?: PushPromptTrigger;
   onClose: (result: PushPrepromptResult) => void;
 }
 
-export function PushPreprompt({ visible, wordCount, onClose }: Props) {
+export function PushPreprompt({ visible, wordCount, trigger = 'lesson', onClose }: Props) {
   const colors = useThemeColors();
   const [slot, setSlot] = useState<ReminderSlot | 'custom'>(() =>
     suggestedSlot(new Date().getHours())
   );
   const [loading, setLoading] = useState(false);
 
-  const title =
-    wordCount > 1
-      ? `Напомнить завтра повторить эти ${wordCount} ${pluralize(wordCount, 'слово', 'слова', 'слов')}?`
-      : 'Напомнить завтра про урок?';
+  const texts = pushPromptTexts(trigger, wordCount, (n) => pluralize(n, 'слово', 'слова', 'слов'));
 
   const handleLater = useCallback(() => {
     if (loading) return;
@@ -52,8 +54,9 @@ export function PushPreprompt({ visible, wordCount, onClose }: Props) {
 
   const handleAccept = useCallback(async () => {
     if (loading) return;
-    const hour = REMINDER_SLOTS.find((s) => s.key === slot)?.hour;
-    Analytics.pushPrepromptAccepted(hour ?? 'custom');
+    // Без выбора времени (задание) час не сохраняем: время пушей о задании задаёт сервер
+    const hour = texts.showSlots ? REMINDER_SLOTS.find((s) => s.key === slot)?.hour : undefined;
+    Analytics.pushPrepromptAccepted(texts.showSlots ? (hour ?? 'custom') : 'none');
     setLoading(true);
     try {
       const authSession = await getSession();
@@ -64,6 +67,11 @@ export function PushPreprompt({ visible, wordCount, onClose }: Props) {
         return;
       }
       Analytics.pushPermissionGranted();
+      if (!texts.showSlots) {
+        toast.success('Уведомления включены');
+        onClose('granted');
+        return;
+      }
       if (hour === undefined) {
         onClose('custom');
         return;
@@ -75,7 +83,7 @@ export function PushPreprompt({ visible, wordCount, onClose }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [loading, slot, onClose]);
+  }, [loading, slot, texts.showSlots, onClose]);
 
   return (
     <Sheet visible={visible} onClose={handleLater} scroll={false}>
@@ -89,32 +97,39 @@ export function PushPreprompt({ visible, wordCount, onClose }: Props) {
           accessibilityRole="header"
           style={{ color: colors.textPrimary }}
         >
-          {title}
+          {texts.title}
         </Text>
         <Text variant="body" align="center" color="secondary" style={st.subtitle}>
           {/* Честно, зачем напоминание (plan/new/new_user_activation.md, Start 5.2) */}
-          Слова забываются через 1–2 дня. Мы напомним, когда слово начнёт забываться — одно
-          напоминание в день.
+          {texts.subtitle}
         </Text>
 
-        <Text variant="label" color="secondary" style={st.slotsLabel}>
-          Когда напомнить
-        </Text>
-        <View style={st.slots}>
-          {REMINDER_SLOTS.map((s) => (
-            <Chip
-              key={s.key}
-              label={`${s.label} · ${s.hour}:00`}
-              selected={slot === s.key}
-              onPress={() => setSlot(s.key)}
-            />
-          ))}
-          <Chip label="Своё время" selected={slot === 'custom'} onPress={() => setSlot('custom')} />
-        </View>
+        {texts.showSlots && (
+          <>
+            <Text variant="label" color="secondary" style={st.slotsLabel}>
+              Когда напомнить
+            </Text>
+            <View style={st.slots}>
+              {REMINDER_SLOTS.map((s) => (
+                <Chip
+                  key={s.key}
+                  label={`${s.label} · ${s.hour}:00`}
+                  selected={slot === s.key}
+                  onPress={() => setSlot(s.key)}
+                />
+              ))}
+              <Chip
+                label="Своё время"
+                selected={slot === 'custom'}
+                onPress={() => setSlot('custom')}
+              />
+            </View>
+          </>
+        )}
 
         <View style={st.actions}>
           <Button
-            title={loading ? 'Включаем…' : 'Напомнить'}
+            title={loading ? 'Включаем…' : texts.accept}
             icon={Bell}
             onPress={handleAccept}
             disabled={loading}

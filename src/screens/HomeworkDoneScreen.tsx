@@ -2,9 +2,11 @@
  * «Задание сдано!» (plan/done/teacher_cabinet.md, Teacher 28; макет У4).
  * Открывается после сессии, которая закрыла задание (useHomeworkDoneRedirect): сервер подтвердил
  * снимок сдачи. Слова, оценка, +20 алмазов (в срок), «учитель увидит», «Ещё путаешь N слов».
+ * Лист «Узнавать о новых заданиях сразу?» (plan/done/push_notifications.md, 1.5): ученик курса
+ * чаще учит задания, чем урок дня, и до этого видел вопрос о пушах только на итогах урока дня.
  */
-import React, { useEffect } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -16,6 +18,19 @@ import { alpha, borderRadius, spacing } from '@/constants';
 import { triggerHaptic } from '@/utils/haptic';
 import type { RootStackParamList } from '@/types/navigation';
 import { homeworkDoneTexts } from './studentHomework/homeworkDoneText';
+import { PushPreprompt } from '@/components/push/PushPreprompt';
+import { getPushStatus, isPushSupported } from '@/services/pushNotifications';
+import {
+  loadPushPromptState,
+  markPushPromptShown,
+  savePushPromptState,
+  shouldShowPushPrompt,
+} from '@/services/pushPrompt';
+import { Analytics } from '@/services/analytics';
+import { localDay } from '@/store/challengeStore';
+
+/** Пауза перед листом: сначала человек видит «Задание сдано!» и оценку */
+const PUSH_PROMPT_DELAY_MS = 1200;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HomeworkDone'>;
 
@@ -28,6 +43,35 @@ export function HomeworkDoneScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     triggerHaptic('success');
+  }, []);
+
+  // Те же правила, что на итогах урока дня (services/pushPrompt.ts): только натив, разрешение ещё
+  // не спрашивали (или тихие уведомления iOS), не больше 3 попыток, не чаще раза в 3 дня — попытки общие
+  const [pushPromptVisible, setPushPromptVisible] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    (async () => {
+      const today = localDay();
+      const state = loadPushPromptState();
+      const [supported, status] = await Promise.all([isPushSupported(), getPushStatus()]);
+      const permission = status.provisional ? 'default' : status.permission;
+      if (cancelled || !shouldShowPushPrompt(state, today, { supported, permission })) return;
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        savePushPromptState(markPushPromptShown(state, today));
+        Analytics.pushPrepromptShown({
+          attempt: state.shownDays.length + 1,
+          trigger: 'homework_done',
+        });
+        setPushPromptVisible(true);
+      }, PUSH_PROMPT_DELAY_MS);
+    })().catch(() => {});
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   const tiles = [
@@ -88,6 +132,12 @@ export function HomeworkDoneScreen({ navigation, route }: Props) {
       <View style={[st.footer, { paddingBottom: Math.max(insets.bottom, spacing.m) }]}>
         <Button title="На главную" onPress={() => navigation.popToTop()} fullWidth />
       </View>
+      <PushPreprompt
+        visible={pushPromptVisible}
+        wordCount={0}
+        trigger="homework"
+        onClose={() => setPushPromptVisible(false)}
+      />
     </View>
   );
 }

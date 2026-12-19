@@ -69,7 +69,8 @@ export const engagementEvents = {
   pushPrepromptShown: (params: { attempt: number; trigger: string }) =>
     log('push_preprompt_shown', { attempt: params.attempt, trigger: params.trigger }),
 
-  pushPrepromptAccepted: (hour: number | 'custom') =>
+  /** hour: none — лист без выбора времени (после сданного задания, 1.5) */
+  pushPrepromptAccepted: (hour: number | 'custom' | 'none') =>
     log('push_preprompt_accepted', { hour: String(hour) }),
 
   pushPrepromptLater: () => log('push_preprompt_later'),

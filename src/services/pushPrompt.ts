@@ -148,3 +148,45 @@ export function loadStreakNudgeDay(): string | undefined {
 export function saveStreakNudgeDay(day: string): void {
   writeCache(NUDGE_CACHE_NAME, day);
 }
+
+// ==================== Тексты листа по поводу показа ====================
+
+/**
+ * Повод показать лист «Напомнить?». lesson — итоги урока дня (1.2); homework — «Задание сдано!»
+ * (1.5): ученик курса чаще учит задания учителя, чем урок дня, и иначе лист не увидит.
+ */
+export type PushPromptTrigger = 'lesson' | 'homework';
+
+export interface PushPromptTexts {
+  title: string;
+  subtitle: string;
+  accept: string;
+  /** Выбор времени напоминания: у задания время пушей задаёт сервер (новое задание, срок завтра) */
+  showSlots: boolean;
+}
+
+export function pushPromptTexts(
+  trigger: PushPromptTrigger,
+  wordCount: number,
+  pluralWords: (n: number) => string
+): PushPromptTexts {
+  if (trigger === 'homework') {
+    return {
+      title: 'Узнавать о новых заданиях сразу?',
+      // Честно, только то, что сервер действительно шлёт: «Новое задание» и «срок завтра»
+      subtitle: 'Сообщим, когда учитель задаст новое задание, и напомним за день до срока.',
+      accept: 'Включить',
+      showSlots: false,
+    };
+  }
+  return {
+    title:
+      wordCount > 1
+        ? `Напомнить завтра повторить эти ${wordCount} ${pluralWords(wordCount)}?`
+        : 'Напомнить завтра про урок?',
+    subtitle:
+      'Слова забываются через 1–2 дня. Мы напомним, когда слово начнёт забываться — одно напоминание в день.',
+    accept: 'Напомнить',
+    showSlots: true,
+  };
+}

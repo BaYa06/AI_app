@@ -6,6 +6,7 @@ jest.mock('@/config/apiBase', () => ({ API_BASE: '' }));
 
 import {
   markPushPromptShown,
+  pushPromptTexts,
   shouldShowPushPrompt,
   shouldShowStreakNudge,
   suggestedSlot,
@@ -54,5 +55,26 @@ describe('pushPrompt', () => {
     ).toBe(false);
     expect(shouldShowStreakNudge('2026-10-01', '2026-10-14', denied)).toBe(false);
     expect(shouldShowStreakNudge('2026-10-01', '2026-10-15', denied)).toBe(true);
+  });
+});
+
+describe('pushPromptTexts (1.5)', () => {
+  const words = (n: number) => (n === 1 ? 'слово' : n < 5 ? 'слова' : 'слов');
+
+  it('урок дня — число слов и выбор времени', () => {
+    const t = pushPromptTexts('lesson', 10, words);
+    expect(t.title).toBe('Напомнить завтра повторить эти 10 слов?');
+    expect(t.accept).toBe('Напомнить');
+    expect(t.showSlots).toBe(true);
+    expect(pushPromptTexts('lesson', 1, words).title).toBe('Напомнить завтра про урок?');
+  });
+
+  it('сданное задание — про новые задания и срок, без выбора времени', () => {
+    const t = pushPromptTexts('homework', 0, words);
+    expect(t.title).toBe('Узнавать о новых заданиях сразу?');
+    expect(t.subtitle).toMatch(/новое задание/);
+    expect(t.subtitle).toMatch(/за день до срока/);
+    expect(t.accept).toBe('Включить');
+    expect(t.showSlots).toBe(false);
   });
 });
