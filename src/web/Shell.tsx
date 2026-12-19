@@ -1,16 +1,16 @@
 /**
- * Оболочка веб-кабинета (plan/new/web_cabinet.md, Web 2): фиксированное левое меню (белое, волосяная
- * линия справа, значок приложения, активный пункт — подложка primary 10 %, аккаунт внизу) и
- * гибкая колонка содержимого. Минимальная ширина 1024: ниже — экран «Открой на ноутбуке».
+ * Оболочка веб-кабинета (plan/new/web_cabinet.md, Web 2; вид — plan/new/web_redesign.md, WebUI 3):
+ * меню слева как в macOS — разделы с цветными квадратами (как в Настройках), курсы со своим цветом
+ * по порядку (как списки в Напоминаниях), выбранный пункт — серая подложка; аккаунт внизу.
+ * Содержимое — на сером фоне, блоки белые. Минимальная ширина 1024: ниже — «Открой на ноутбуке».
  */
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { LayoutDashboard, LogOut, Laptop, FileCheck2, NotebookPen } from 'lucide-react-native';
+import { ClipboardCheck, Home, Laptop, LogOut, Timer, Users } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
-import { alpha, borderRadius, breakpoints, spacing } from '@/constants';
+import { borderRadius, breakpoints, spacing, teachAccents } from '@/constants';
 import { Text } from '@/components/common/Text';
 import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
 import { EmptyState } from '@/components/ui/EmptyState';
 import type { IconComponent } from '@/components/ui/types';
 import { navigate, usePath } from './router';
@@ -18,14 +18,16 @@ import { useCourses } from './data/CoursesContext';
 import { signOut } from './auth/AuthPages';
 import { useOnline } from './ui/useOnline';
 import { Banner } from './ui/states';
+import { Avatar, IconSquare } from './ui/kit';
+import { courseColor } from './theme';
 
-type NavItem = { path: string; label: string; icon: IconComponent };
+type NavItem = { path: string; label: string; icon: IconComponent; color: string };
 
 // Пункты добавляются по мере готовности экранов (курсы — Web 6, экзамены — Web 12, тесты — Tests 8)
 const NAV: NavItem[] = [
-  { path: '/', label: 'Обзор', icon: LayoutDashboard },
-  { path: '/exams', label: 'Экзамены', icon: FileCheck2 },
-  { path: '/worksheets', label: 'Тесты', icon: NotebookPen },
+  { path: '/', label: 'Обзор', icon: Home, color: teachAccents.nav.today },
+  { path: '/worksheets', label: 'Тесты', icon: ClipboardCheck, color: teachAccents.nav.tests },
+  { path: '/exams', label: 'Экзамены', icon: Timer, color: teachAccents.nav.exams },
 ];
 
 function isActive(current: string, item: NavItem): boolean {
@@ -58,7 +60,7 @@ export function Shell({ email, children }: { email: string | null; children: Rea
         role="navigation"
         style={[
           styles.sidebar,
-          { backgroundColor: colors.surface, borderRightColor: colors.border },
+          { backgroundColor: colors.surface, borderRightColor: colors.borderLight },
         ]}
       >
         <View style={styles.brand}>
@@ -67,12 +69,12 @@ export function Shell({ email, children }: { email: string | null; children: Rea
             style={styles.brandIcon}
             accessibilityLabel=""
           />
-          <View>
-            <Text variant="h3">Flashly</Text>
-            <Text variant="overline" color="secondary">
-              ДЛЯ УЧИТЕЛЕЙ
-            </Text>
-          </View>
+          <Text variant="label" style={styles.brandName}>
+            Flashly
+          </Text>
+          <Text variant="bodySmall" color="secondary">
+            для учителей
+          </Text>
         </View>
 
         <ScrollView style={styles.nav} contentContainerStyle={{ gap: spacing.xxs }}>
@@ -86,17 +88,17 @@ export function Shell({ email, children }: { email: string | null; children: Rea
                 onPress={() => navigate(item.path)}
                 style={(state) => [
                   styles.navItem,
-                  active && { backgroundColor: alpha(colors.primary, 10) },
+                  active && { backgroundColor: colors.surfaceMuted },
                   !active &&
                     (state as { hovered?: boolean }).hovered && {
-                      backgroundColor: colors.surfaceMuted,
+                      backgroundColor: colors.surfaceVariant,
                     },
                 ]}
               >
-                <Icon icon={item.icon} color={active ? 'primary' : 'textSecondary'} />
+                <IconSquare icon={item.icon} color={item.color} />
                 <Text
-                  variant="label"
-                  style={{ color: active ? colors.primary : colors.textPrimary }}
+                  variant={active ? 'label' : 'bodySmall'}
+                  style={{ color: colors.textPrimary }}
                 >
                   {item.label}
                 </Text>
@@ -106,12 +108,12 @@ export function Shell({ email, children }: { email: string | null; children: Rea
 
           {courses && courses.length > 0 ? (
             <View style={styles.courseLabel}>
-              <Text variant="overline" color="secondary">
-                КУРСЫ
+              <Text variant="caption" color="secondary" style={styles.courseLabelText}>
+                Курсы
               </Text>
             </View>
           ) : null}
-          {(courses ?? []).map((course) => {
+          {(courses ?? []).map((course, index) => {
             const active =
               path === `/courses/${course.id}` ||
               path.startsWith(`/courses/${course.id}/`) ||
@@ -126,31 +128,37 @@ export function Shell({ email, children }: { email: string | null; children: Rea
                 onPress={() => navigate(`/courses/${course.id}`)}
                 style={(state) => [
                   styles.navItem,
-                  active && { backgroundColor: alpha(colors.primary, 10) },
+                  active && { backgroundColor: colors.surfaceMuted },
                   !active &&
                     (state as { hovered?: boolean }).hovered && {
-                      backgroundColor: colors.surfaceMuted,
+                      backgroundColor: colors.surfaceVariant,
                     },
                 ]}
               >
+                <View style={[styles.courseIcon, { backgroundColor: courseColor(index) }]}>
+                  <Users size={13} color={colors.onPrimary} strokeWidth={2.4} />
+                </View>
                 <Text
-                  variant="label"
+                  variant={active ? 'label' : 'bodySmall'}
                   numberOfLines={1}
-                  style={{ flex: 1, color: active ? colors.primary : colors.textPrimary }}
+                  style={{ flex: 1, color: colors.textPrimary }}
                 >
                   {course.title}
                 </Text>
-                {live ? <View style={[styles.dot, { backgroundColor: colors.primary }]} /> : null}
+                {live ? <View style={[styles.dot, { backgroundColor: colors.success }]} /> : null}
               </Pressable>
             );
           })}
         </ScrollView>
 
-        <View style={[styles.account, { borderTopColor: colors.border }]}>
+        <View style={[styles.account, { borderTopColor: colors.borderLight }]}>
           {email ? (
-            <Text variant="bodySmall" color="secondary" numberOfLines={1}>
-              {email}
-            </Text>
+            <View style={styles.accountRow}>
+              <Avatar name={email} size={24} />
+              <Text variant="bodySmall" color="secondary" numberOfLines={1} style={{ flex: 1 }}>
+                {email}
+              </Text>
+            </View>
           ) : null}
           <Button
             variant="quiet"
@@ -186,30 +194,46 @@ const styles = StyleSheet.create({
   sidebar: {
     width: 248,
     borderRightWidth: 1,
-    paddingTop: spacing.l,
-    paddingHorizontal: spacing.m,
-    paddingBottom: spacing.m,
+    paddingTop: spacing.m,
+    paddingHorizontal: spacing.s,
+    paddingBottom: spacing.s,
   },
   brand: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.s,
+    gap: spacing.xs,
     paddingHorizontal: spacing.xs,
   },
-  brandIcon: { width: 40, height: 40, borderRadius: borderRadius.m },
-  nav: { marginTop: spacing.l, gap: spacing.xxs, flex: 1 },
+  brandIcon: { width: 28, height: 28, borderRadius: borderRadius.s },
+  brandName: { fontSize: 16 },
+  nav: { marginTop: spacing.m, gap: 2, flex: 1 },
   navItem: {
-    minHeight: 44,
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.s,
-    paddingHorizontal: spacing.s,
-    borderRadius: borderRadius.m,
+    paddingHorizontal: spacing.xs,
+    borderRadius: borderRadius.s,
   },
-  courseLabel: { paddingHorizontal: spacing.s, paddingTop: spacing.m, paddingBottom: spacing.xxs },
+  courseLabel: { paddingHorizontal: spacing.xs, paddingTop: spacing.m, paddingBottom: spacing.xxs },
+  courseLabelText: { fontWeight: '600' },
+  courseIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: borderRadius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dot: { width: 8, height: 8, borderRadius: borderRadius.full },
   account: { borderTopWidth: 1, paddingTop: spacing.s, gap: spacing.xxs, alignItems: 'flex-start' },
+  accountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    alignSelf: 'stretch',
+    paddingHorizontal: spacing.xs,
+  },
   main: { flex: 1 },
-  mainContent: { alignItems: 'center', padding: spacing.xl },
+  mainContent: { alignItems: 'center', paddingHorizontal: 40, paddingVertical: spacing.xl },
   content: { width: '100%', maxWidth: 1200 },
 });
