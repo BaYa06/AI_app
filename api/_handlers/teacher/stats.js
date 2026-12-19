@@ -284,6 +284,86 @@ export async function courseSetStudents(req, res, sql, userId) {
   });
 }
 
+// ─── Прогресс курса таблицей (plan/new/web_redesign.md, WebUI 10) ──────────
+
+/**
+ * GET course-progress-matrix ?courseId= — «ученики × наборы» одним запросом вместо N ×
+ * course-set-students. Наборы — те же, что видят ученики и course-set-stats (свои не скрытые +
+ * открытые хоть раз юниты учебника); ячейки — только где ученик видел хоть одну карточку.
+ * Статус ячейки считает клиент тем же правилом, что setStudentStatus.
+ */
+export async function courseProgressMatrix(req, res, sql, userId) {
+  const { courseId } = req.query;
+  if (!courseId) return res.status(400).json({ error: 'courseId required' });
+  const course = await sql`
+    SELECT id FROM courses WHERE id = ${courseId}::uuid AND user_id = ${userId}::uuid
+  `;
+  if (course.length === 0) return res.status(403).json({ error: 'Not the owner' });
+
+  const sets = await sql`
+    WITH course_sets AS (
+      SELECT cs.id, cs.title, 0 AS kind, cs.created_at,
+             NULL::text AS book_title, NULL::int AS unit_number, NULL::int AS unit_sort,
+             NULL::boolean AS unit_open
+      FROM card_sets cs
+      WHERE cs.course_id = ${courseId}::uuid AND cs.is_hidden_from_students = false
+      UNION ALL
+      SELECT ocs.id, ocs.title, 1 AS kind, cb.created_at, b.title, u.number, u.sort_order, cu.is_open
+      FROM course_units cu
+      JOIN book_units u ON u.id = cu.unit_id
+      JOIN books b ON b.id = u.book_id
+      JOIN course_books cb ON cb.course_id = cu.course_id AND cb.book_id = b.id
+      JOIN card_sets ocs ON ocs.unit_id = u.id AND ocs.is_official = true
+      WHERE cu.course_id = ${courseId}::uuid AND cu.opened_at IS NOT NULL
+    )
+    SELECT cs.*, (SELECT COUNT(*)::int FROM cards WHERE set_id = cs.id) AS total
+    FROM course_sets cs
+    ORDER BY cs.kind, cs.created_at, cs.unit_sort, cs.unit_number
+  `;
+  const students = await sql`
+    SELECT cm.user_id AS id, COALESCE(u.display_name, u.user_name, 'Ученик') AS name, u.avatar_key
+    FROM course_members cm
+    JOIN users u ON u.id = cm.user_id
+    WHERE cm.course_id = ${courseId}::uuid AND cm.role = 'student'
+    ORDER BY name
+  `;
+  const setIds = sets.map((s) => s.id);
+  const cells =
+    setIds.length === 0 || students.length === 0
+      ? []
+      : await sql`
+          SELECT cp.user_id, c.set_id, COUNT(DISTINCT cp.card_id)::int AS seen
+          FROM card_progress cp
+          JOIN cards c ON c.id = cp.card_id
+          WHERE c.set_id = ANY(${setIds}::uuid[])
+            AND cp.user_id IN (
+              SELECT user_id FROM course_members
+              WHERE course_id = ${courseId}::uuid AND role = 'student'
+            )
+          GROUP BY cp.user_id, c.set_id
+        `;
+  return res.status(200).json({ ok: true, ...progressMatrixBody(sets, students, cells) });
+}
+
+/** Форма ответа course-progress-matrix (чистая — для тестов) */
+export function progressMatrixBody(sets, students, cells) {
+  return {
+    sets: sets.map((r) => ({
+      setId: r.id,
+      title: r.title,
+      totalCards: Number(r.total) || 0,
+      isOfficial: r.kind === 1,
+      bookTitle: r.book_title || null,
+      unitNumber: r.unit_number ?? null,
+      unitOpen: r.unit_open ?? null,
+    })),
+    students: students.map((r) => ({ id: r.id, name: r.name, avatarKey: r.avatar_key || null })),
+    cells: cells
+      .map((r) => ({ studentId: r.user_id, setId: r.set_id, seen: Number(r.seen) || 0 }))
+      .filter((c) => c.seen > 0),
+  };
+}
+
 export function setStudentStatus({ seen, total }) {
   if (total > 0 && seen >= total) return 'completed';
   return seen > 0 ? 'started' : 'not_opened';

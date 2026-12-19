@@ -31,6 +31,7 @@ import {
   courseHardCards,
   courseSetStudents,
   courseSetsByMembership,
+  courseProgressMatrix,
 } from './_handlers/teacher/stats.js';
 import {
   homeworkCreate,
@@ -94,6 +95,7 @@ import {
  * GET  /api/teacher?action=set-hard-cards        ?setId=&courseId=
  * GET  /api/teacher?action=course-hard-cards     ?courseId=&days=14&limit=20 — трудные слова группы
  * GET  /api/teacher?action=course-set-students    ?courseId=&setId= — кто прошёл / начал / не открывал
+ * GET  /api/teacher?action=course-progress-matrix ?courseId= — «ученики × наборы» одним запросом (WebUI 10)
  * GET  /api/teacher?action=course-sets-by-membership ?courseId= (ученик — курс, в котором состоит)
  * POST /api/teacher?action=remind-review       { courseId, studentId?, studentIds? } — пуш «повтори
  *                                               слова» (всему классу — не чаще раза в сутки;
@@ -176,6 +178,9 @@ export default async function handler(req, res) {
     if (action === 'set-hard-cards') return await setHardCards(req, res, sql, userId);
     if (action === 'course-hard-cards') return await courseHardCards(req, res, sql, userId);
     if (action === 'course-set-students') return await courseSetStudents(req, res, sql, userId);
+    if (action === 'course-progress-matrix') {
+      return await courseProgressMatrix(req, res, sql, userId);
+    }
     if (action === 'course-sets-by-membership') {
       return await courseSetsByMembership(req, res, sql, userId);
     }

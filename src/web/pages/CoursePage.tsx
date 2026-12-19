@@ -21,6 +21,7 @@ import { CourseIcon, PageHeader, TabBar, type TabItem } from '../ui/kit';
 import { StudentsTab } from '../courses/StudentsTab';
 import { HomeworkTab } from '../courses/HomeworkTab';
 import { MaterialsTab } from '../courses/MaterialsTab';
+import { ProgressTab } from '../courses/ProgressTab';
 import { ExamData } from '../data/exam';
 import { ExamList } from '../exam/ExamList';
 import { NewExamButton } from './ExamsPage';
@@ -37,9 +38,17 @@ import {
   RenameCourseDialog,
 } from '../courses/CourseDialogs';
 
-type TabKey = 'materials' | 'students' | 'homework' | 'worksheets' | 'exams' | 'report';
+type TabKey =
+  | 'materials'
+  | 'progress'
+  | 'students'
+  | 'homework'
+  | 'worksheets'
+  | 'exams'
+  | 'report';
 const TABS: TabItem<TabKey>[] = [
   { key: 'materials', label: 'Материалы' },
+  { key: 'progress', label: 'Прогресс' },
   { key: 'students', label: 'Ученики' },
   { key: 'homework', label: 'Задания' },
   { key: 'worksheets', label: 'Тесты' },
@@ -48,7 +57,7 @@ const TABS: TabItem<TabKey>[] = [
 ];
 
 const STUBS: Record<
-  Exclude<TabKey, 'materials' | 'students' | 'exams' | 'homework' | 'worksheets'>,
+  Exclude<TabKey, 'materials' | 'progress' | 'students' | 'exams' | 'homework' | 'worksheets'>,
   { icon: typeof FileText; title: string }
 > = {
   report: { icon: FileText, title: 'Отчёт родителям скоро будет в кабинете' },
@@ -152,6 +161,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
           courseTitle={course.title}
           studentsTotal={members.data ? members.data.length : null}
         />
+      ) : tab === 'progress' ? (
+        <ProgressTab courseId={courseId} />
       ) : tab === 'students' ? (
         <StudentsTab course={course} members={members} />
       ) : tab === 'exams' ? (
