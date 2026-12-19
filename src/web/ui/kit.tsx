@@ -5,7 +5,7 @@
  */
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ChevronLeft, Minus, Plus, Users } from 'lucide-react-native';
+import { Check, ChevronLeft, Minus, Plus, Users } from 'lucide-react-native';
 import type { IconComponent } from '@/components/ui/types';
 import { useThemeColors } from '@/store';
 import { borderRadius, spacing } from '@/constants';
@@ -102,6 +102,70 @@ export function CourseIcon({ color, size = 24 }: { color: string; size?: number 
     >
       <Users size={Math.round(size * 0.54)} color={colors.onPrimary} strokeWidth={2.4} />
     </View>
+  );
+}
+
+/**
+ * Строка выбора: галочка (несколько) или кружок (один) + подпись. Нажимается вся строка, работает
+ * с клавиатуры; disabled — уже выбрано раньше («уже подключён»).
+ */
+export function CheckRow({
+  checked,
+  onToggle,
+  title,
+  subtitle,
+  leading,
+  radio,
+  disabled,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  title: string;
+  subtitle?: string | null;
+  leading?: React.ReactNode;
+  radio?: boolean;
+  disabled?: boolean;
+}) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole={radio ? 'radio' : 'checkbox'}
+      accessibilityState={{ checked, disabled: !!disabled }}
+      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+      disabled={disabled}
+      onPress={onToggle}
+      style={(state) => [
+        styles.checkRow,
+        (state as { hovered?: boolean }).hovered &&
+          !disabled && {
+            backgroundColor: colors.surfaceVariant,
+          },
+        disabled && styles.checkDisabled,
+      ]}
+    >
+      <View
+        style={[
+          styles.checkBox,
+          radio && styles.checkRadio,
+          checked
+            ? { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }
+            : { borderColor: colors.border },
+        ]}
+      >
+        {checked ? <Check size={14} color={colors.onPrimary} strokeWidth={3} /> : null}
+      </View>
+      {leading}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="body" numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text variant="bodySmall" color="secondary" numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -313,6 +377,24 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.s,
   },
   tabHover: { opacity: 0.8 },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    minHeight: 48,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.xs,
+  },
+  checkDisabled: { opacity: 0.6 },
+  checkBox: {
+    width: 22,
+    height: 22,
+    borderRadius: borderRadius.s,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkRadio: { borderRadius: borderRadius.full },
   courseIcon: { borderRadius: borderRadius.full, alignItems: 'center', justifyContent: 'center' },
   square: { borderRadius: borderRadius.s, alignItems: 'center', justifyContent: 'center' },
   squareLarge: { borderRadius: borderRadius.m },

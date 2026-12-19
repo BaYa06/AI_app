@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ClipboardCheck, Home, Laptop, LogOut, Timer } from 'lucide-react-native';
+import { ClipboardCheck, Home, Laptop, Library, LogOut, Timer } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { borderRadius, breakpoints, spacing, teachAccents } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -26,6 +26,7 @@ type NavItem = { path: string; label: string; icon: IconComponent; color: string
 // Пункты добавляются по мере готовности экранов (курсы — Web 6, экзамены — Web 12, тесты — Tests 8)
 const NAV: NavItem[] = [
   { path: '/', label: 'Обзор', icon: Home, color: teachAccents.nav.today },
+  { path: '/library', label: 'Библиотека', icon: Library, color: teachAccents.nav.library },
   { path: '/worksheets', label: 'Тесты', icon: ClipboardCheck, color: teachAccents.nav.tests },
   { path: '/exams', label: 'Экзамены', icon: Timer, color: teachAccents.nav.exams },
 ];

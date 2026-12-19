@@ -35,7 +35,7 @@ type CallOpts = {
 };
 
 /** api/books.js: ошибка с reason (например other_org) — в WebApiError.message */
-async function booksCall<T>(action: string, opts: CallOpts = {}): Promise<T> {
+export async function booksCall<T>(action: string, opts: CallOpts = {}): Promise<T> {
   const method = opts.method ?? 'GET';
   const res = await apiFetch<T>('books', {
     method,
@@ -45,7 +45,9 @@ async function booksCall<T>(action: string, opts: CallOpts = {}): Promise<T> {
   if (res.ok) return res.json;
   if (!res.response) throw new WebApiError('network');
   const reason = (res.json && (res.json.reason || res.json.error)) || undefined;
-  throw new WebApiError(classifyStatus(res.status), res.status, reason);
+  const err = new WebApiError(classifyStatus(res.status), res.status, reason);
+  if (res.json && typeof res.json === 'object') err.details = res.json;
+  throw err;
 }
 
 async function teacherCall<T>(action: string, opts: CallOpts = {}): Promise<T> {

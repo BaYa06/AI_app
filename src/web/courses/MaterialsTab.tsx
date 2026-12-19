@@ -6,7 +6,7 @@
  */
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { BookOpen, FolderOpen, Layers } from 'lucide-react-native';
+import { BookOpen, FolderOpen, Layers, Library } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { borderRadius, spacing, teachAccents } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -18,6 +18,7 @@ import { toast } from '@/components/ui/Toast';
 import type { CoursePlanBook, CoursePlanUnit } from '@/types/books';
 import { MaterialsData, type OwnSet, type SetStat } from '../data/materials';
 import { useLoad } from '../useLoad';
+import { navigate } from '../router';
 import { describeApiError } from '../api';
 import { ErrorPage, LoadingPage, Centered } from '../ui/states';
 import { ConfirmDialog } from '../ui/dialogs';
@@ -103,13 +104,16 @@ export function MaterialsTab({ courseId, courseTitle, studentsTotal }: Props) {
     }
   };
 
+  const openLibrary = () => navigate(`/library?course=${encodeURIComponent(courseId)}`);
+
   if (books.length === 0 && sets.length === 0) {
     return (
       <Centered>
         <EmptyState
           icon={FolderOpen}
           title="В курсе пока нет материалов"
-          description="Подключите учебник или создайте свой набор в приложении Flashly — они появятся здесь. На сайте это добавим следующими шагами."
+          description="Подключите учебник или добавьте готовые наборы из библиотеки. Свои наборы, созданные в приложении Flashly, тоже появятся здесь."
+          action={{ label: 'Открыть библиотеку', icon: Library, onPress: openLibrary }}
         />
       </Centered>
     );
@@ -181,7 +185,16 @@ export function MaterialsTab({ courseId, courseTitle, studentsTotal }: Props) {
       })}
 
       <View style={styles.section}>
-        <SectionLabel>Свои наборы</SectionLabel>
+        <View style={styles.sectionHead}>
+          <SectionLabel>Свои наборы</SectionLabel>
+          <Button
+            variant="quiet"
+            size="s"
+            icon={Library}
+            title="Из библиотеки"
+            onPress={openLibrary}
+          />
+        </View>
         {sets.length === 0 ? (
           <Card>
             <Text variant="bodySmall" color="secondary">
@@ -296,6 +309,11 @@ function MaterialRow({
 }
 
 const styles = StyleSheet.create({
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   root: { gap: spacing.l },
   section: { gap: spacing.xs },
   bookHead: {

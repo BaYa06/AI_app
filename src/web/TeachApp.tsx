@@ -6,6 +6,9 @@ import React, { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastHost } from '@/components/ui/Toast';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+import { LibraryPage } from './pages/LibraryPage';
+import { LibraryCollectionPage } from './pages/LibraryCollectionPage';
+import { LibraryBookPage } from './pages/LibraryBookPage';
 import { navigate, useRoute, usePath, type RouteDef } from './router';
 import { Shell } from './Shell';
 import { useTeacherSession } from './auth/useTeacherSession';
@@ -45,6 +48,9 @@ const ROUTES: RouteDef[] = [
   { name: 'homeworkNew', pattern: '/courses/:courseId/homework/new' },
   { name: 'homework', pattern: '/courses/:courseId/homework/:homeworkId' },
   { name: 'exams', pattern: '/exams' },
+  { name: 'library', pattern: '/library' },
+  { name: 'libraryCollection', pattern: '/library/collections/:collectionId' },
+  { name: 'libraryBook', pattern: '/library/books/:bookId' },
   { name: 'quickNew', pattern: '/courses/:courseId/tests/new' },
   { name: 'quick', pattern: '/tests/:sessionId' },
   { name: 'examNew', pattern: '/courses/:courseId/exams/new' },
@@ -80,6 +86,16 @@ function Routes() {
       />
     );
   if (route.name === 'exams') return <ExamsPage />;
+  if (route.name === 'library') return <LibraryPage />;
+  if (route.name === 'libraryCollection')
+    return (
+      <LibraryCollectionPage
+        key={route.params.collectionId}
+        collectionId={route.params.collectionId}
+      />
+    );
+  if (route.name === 'libraryBook')
+    return <LibraryBookPage key={route.params.bookId} bookId={route.params.bookId} />;
   if (route.name === 'worksheets') return <WorksheetsPage />;
   if (route.name === 'worksheetNew') return <WorksheetNewPage />;
   if (route.name === 'worksheetLive')
