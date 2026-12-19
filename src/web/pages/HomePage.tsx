@@ -27,6 +27,7 @@ import {
   type Member,
 } from '../teacherLogic';
 import { Centered, ErrorPage, LoadingPage } from '../ui/states';
+import { HomeNews } from '../notifications/HomeNews';
 import { Avatar, CourseDot, CourseIcon, PageHeader, SectionLabel, toneColor } from '../ui/kit';
 import { NewCourseDialog } from '../courses/CourseDialogs';
 import type { ScheduleItem } from '@/utils/nextLesson';
@@ -168,6 +169,8 @@ export function HomePage() {
           ))}
         </View>
       ) : null}
+
+      <HomeNews />
 
       <View style={[styles.columns, styles.section]}>
         <View style={styles.column}>

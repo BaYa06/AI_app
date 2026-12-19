@@ -8,6 +8,8 @@ import { ToastHost } from '@/components/ui/Toast';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { LibraryPage } from './pages/LibraryPage';
 import { SetPage } from './pages/SetPage';
+import { LessonPrepPage } from './pages/LessonPrepPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { LibraryCollectionPage } from './pages/LibraryCollectionPage';
 import { LibraryBookPage } from './pages/LibraryBookPage';
 import { navigate, useRoute, usePath, type RouteDef } from './router';
@@ -47,6 +49,8 @@ const ROUTES: RouteDef[] = [
   { name: 'course', pattern: '/courses/:courseId' },
   { name: 'student', pattern: '/courses/:courseId/students/:studentId' },
   { name: 'set', pattern: '/courses/:courseId/sets/:setId' },
+  { name: 'prep', pattern: '/courses/:courseId/prep' },
+  { name: 'notifications', pattern: '/notifications' },
   { name: 'homeworkNew', pattern: '/courses/:courseId/homework/new' },
   { name: 'homework', pattern: '/courses/:courseId/homework/:homeworkId' },
   { name: 'exams', pattern: '/exams' },
@@ -88,6 +92,9 @@ function Routes() {
       />
     );
   if (route.name === 'exams') return <ExamsPage />;
+  if (route.name === 'notifications') return <NotificationsPage />;
+  if (route.name === 'prep')
+    return <LessonPrepPage key={route.params.courseId} courseId={route.params.courseId} />;
   if (route.name === 'set')
     return (
       <SetPage

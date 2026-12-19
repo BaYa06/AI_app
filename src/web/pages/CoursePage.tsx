@@ -142,6 +142,13 @@ export function CoursePage({ courseId }: { courseId: string }) {
               accessibilityLabel="Ещё"
               onPress={() => setMenu(true)}
             />
+            <Button
+              variant="secondary"
+              title="Подготовка к уроку"
+              icon={Zap}
+              size="s"
+              onPress={() => navigate(`/courses/${courseId}/prep`)}
+            />
             <Button title="Пригласить" icon={UserPlus} size="s" onPress={() => setInviting(true)} />
           </>
         }

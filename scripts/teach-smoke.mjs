@@ -46,6 +46,11 @@ const ROUTES = [
     ['Кто учит', 'Трудные слова', 'fire extinguisher', 'Напомнить'],
   ],
   ['/teach/courses/c1/sets/own3?preview=teacher', ['Показать ученикам']],
+  ['/teach/notifications?preview=teacher', ['Уведомления', 'Урок через 2 часа']],
+  [
+    '/teach/courses/c1/prep?preview=teacher',
+    ['Подготовка к уроку', 'Разминка уже собрана', 'Готовность группы'],
+  ],
   ['/teach/library?preview=teacher', ['Библиотека', 'Учебники', 'Подборки наборов']],
   ['/teach/library?course=c1&preview=teacher', ['Добавляйте в курс']],
   ['/teach/library/collections/k1?preview=teacher', ['Добавить всю подборку']],

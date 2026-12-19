@@ -4,9 +4,9 @@
  * по порядку (как списки в Напоминаниях), выбранный пункт — серая подложка; аккаунт внизу.
  * Содержимое — на сером фоне, блоки белые. Минимальная ширина 1024: ниже — «Открой на ноутбуке».
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ClipboardCheck, Home, Laptop, Library, LogOut, Timer } from 'lucide-react-native';
+import { Bell, ClipboardCheck, Home, Laptop, Library, LogOut, Timer } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { borderRadius, breakpoints, spacing, teachAccents } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -20,6 +20,8 @@ import { useOnline } from './ui/useOnline';
 import { Banner } from './ui/states';
 import { Avatar, CourseIcon, IconSquare } from './ui/kit';
 import { courseColor } from './theme';
+import { NotificationsData, onNotificationsChanged } from './data/notifications';
+import { badgeText } from './notifications/notificationsLogic';
 
 type NavItem = { path: string; label: string; icon: IconComponent; color: string };
 
@@ -29,7 +31,34 @@ const NAV: NavItem[] = [
   { path: '/library', label: 'Библиотека', icon: Library, color: teachAccents.nav.library },
   { path: '/worksheets', label: 'Тесты', icon: ClipboardCheck, color: teachAccents.nav.tests },
   { path: '/exams', label: 'Экзамены', icon: Timer, color: teachAccents.nav.exams },
+  {
+    path: '/notifications',
+    label: 'Уведомления',
+    icon: Bell,
+    color: teachAccents.nav.notifications,
+  },
 ];
+
+/** Непросмотренные уведомления для значка: при входе, раз в 5 минут и после «просмотрено» */
+function useUnseen(): number {
+  const [unseen, setUnseen] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      NotificationsData.list()
+        .then((r) => alive && setUnseen(r.unseen))
+        .catch(() => undefined);
+    load();
+    const timer = setInterval(load, 5 * 60_000);
+    const off = onNotificationsChanged(() => setUnseen(0));
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      off();
+    };
+  }, []);
+  return unseen;
+}
 
 function isActive(current: string, item: NavItem): boolean {
   const path = current.split('?')[0];
@@ -42,6 +71,7 @@ export function Shell({ email, children }: { email: string | null; children: Rea
   const { width } = useWindowDimensions();
   const online = useOnline();
   const { courses, activeTests } = useCourses();
+  const unseen = useUnseen();
 
   if (width < breakpoints.desktop) {
     return (
@@ -103,6 +133,16 @@ export function Shell({ email, children }: { email: string | null; children: Rea
                 >
                   {item.label}
                 </Text>
+                {item.path === '/notifications' && badgeText(unseen) ? (
+                  <View
+                    accessibilityLabel={`Новых: ${unseen}`}
+                    style={[styles.badge, { backgroundColor: teachAccents.nav.notifications }]}
+                  >
+                    <Text variant="caption" style={{ color: colors.onPrimary }}>
+                      {badgeText(unseen)}
+                    </Text>
+                  </View>
+                ) : null}
               </Pressable>
             );
           })}
@@ -188,6 +228,15 @@ export function Shell({ email, children }: { email: string | null; children: Rea
 }
 
 const styles = StyleSheet.create({
+  badge: {
+    marginLeft: 'auto',
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: spacing.xs,
+    borderRadius: borderRadius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   root: { flex: 1, flexDirection: 'row' },
   narrow: { flex: 1, justifyContent: 'center' },
   sidebar: {

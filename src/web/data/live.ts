@@ -107,7 +107,11 @@ export const QuickData = {
   /** Создать тест по набору курса. Код и id нужны сразу — лобби показывает код */
   async create(input: {
     courseId: string;
-    setId: string;
+    /** Набор курса; у разминки вместо него список слов (cardIds) */
+    setId?: string;
+    cardIds?: string[];
+    /** 'warmup' — разминка перед уроком: в истории с пометкой, в оценки не идёт */
+    purpose?: 'warmup';
     questionCount: number;
     timePerQuestion: number;
     exitControl: boolean;
