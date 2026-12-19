@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CalendarClock, Gem, ShieldAlert } from 'lucide-react-native';
+import { CalendarClock, Gem, ShieldAlert, X } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useThemeColors } from '@/store';
 import { useHomeworkStore } from '@/store/homeworkStore';
@@ -368,9 +368,8 @@ function ReviewOrder({ item }: { item: ReviewOrderItem }) {
       ? { fg: colors.successText, bg: alpha(colors.success, 10) }
       : item.verdict === 'partial'
         ? { fg: colors.warningText, bg: alpha(colors.warning, 10) }
-        : item.verdict === 'wrong'
-          ? { fg: colors.errorText, bg: alpha(colors.error, 10) }
-          : { fg: colors.textSecondary, bg: colors.surfaceMuted };
+        : // Неверно и без ответа — одинаково красным: пустое не должно выглядеть как верное
+          { fg: colors.errorText, bg: alpha(colors.error, 10) };
   return (
     <View style={st.order} accessible accessibilityLabel={orderReviewLabel(item)}>
       <View style={st.orderHead}>
@@ -409,9 +408,12 @@ function ReviewOrder({ item }: { item: ReviewOrderItem }) {
           ))}
         </View>
       ) : (
-        <Text variant="body" color="secondary">
-          Не собрано
-        </Text>
+        <View style={st.noAnswer}>
+          <X size={18} color={colors.errorText} strokeWidth={2.5} />
+          <Text variant="body" style={[st.pillText, { color: colors.errorText }]}>
+            Не собрано
+          </Text>
+        </View>
       )}
       {item.verdict !== 'correct' ? (
         <Text variant="bodySmall" style={[st.pillText, { color: colors.successText }]}>
@@ -442,7 +444,7 @@ function ReviewTf({ item }: { item: ReviewItem }) {
     .join('')
     .trim();
   const ok = gap.verdict === 'correct';
-  const fg = ok ? colors.successText : gap.given ? colors.errorText : colors.textSecondary;
+  const fg = ok ? colors.successText : colors.errorText;
   return (
     <View
       style={st.tf}
@@ -459,9 +461,18 @@ function ReviewTf({ item }: { item: ReviewItem }) {
             { backgroundColor: ok ? alpha(colors.success, 10) : alpha(colors.error, 10) },
           ]}
         >
-          <Text variant="bodySmall" style={[st.pillText, { color: fg }]}>
-            {`Твой ответ: ${gap.given ?? '—'}`}
-          </Text>
+          {gap.given ? (
+            <Text variant="bodySmall" style={[st.pillText, { color: fg }]}>
+              {`Твой ответ: ${gap.given}`}
+            </Text>
+          ) : (
+            <View style={st.noAnswer}>
+              <X size={14} color={colors.errorText} strokeWidth={2.5} />
+              <Text variant="bodySmall" style={[st.pillText, { color: colors.errorText }]}>
+                Нет ответа
+              </Text>
+            </View>
+          )}
         </View>
         {ok ? null : (
           <View style={[st.badge, { backgroundColor: alpha(colors.success, 10) }]}>
@@ -501,7 +512,8 @@ function ReviewPill({ gap }: { gap: ReviewGap }) {
         ? { fg: colors.warningText, bg: alpha(colors.warning, 10), label: 'опечатка, полбалла' }
         : gap.verdict === 'wrong'
           ? { fg: colors.errorText, bg: alpha(colors.error, 10), label: 'неверно' }
-          : { fg: colors.textSecondary, bg: colors.surfaceMuted, label: 'без ответа' };
+          : // Без ответа — красным с крестиком, иначе пустой пропуск выглядит как верный
+            { fg: colors.errorText, bg: alpha(colors.error, 10), label: 'без ответа' };
   const showAnswer = gap.verdict !== 'correct';
   return (
     <View
@@ -510,16 +522,16 @@ function ReviewPill({ gap }: { gap: ReviewGap }) {
       }`}
       style={[st.pill, { backgroundColor: tone.bg }]}
     >
-      <Text
-        variant="bodyLarge"
-        style={[
-          st.pillText,
-          { color: tone.fg },
-          gap.verdict === 'wrong' && gap.given ? st.struck : null,
-        ]}
-      >
-        {gap.given ?? '—'}
-      </Text>
+      {gap.given ? (
+        <Text
+          variant="bodyLarge"
+          style={[st.pillText, { color: tone.fg }, gap.verdict === 'wrong' ? st.struck : null]}
+        >
+          {gap.given}
+        </Text>
+      ) : (
+        <X size={18} color={colors.errorText} strokeWidth={2.5} />
+      )}
       {showAnswer ? (
         <Text variant="bodyLarge" style={[st.pillText, { color: colors.successText }]}>
           {gap.answer}
@@ -532,6 +544,7 @@ function ReviewPill({ gap }: { gap: ReviewGap }) {
 const st = StyleSheet.create({
   imageRow: { flexDirection: 'row', gap: spacing.s, alignItems: 'flex-start' },
   reviewThumb: { width: 88 },
+  noAnswer: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
   speaker: { fontWeight: '700' },
   pair: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   contextLine: { opacity: 0.75 },
