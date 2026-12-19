@@ -1,6 +1,7 @@
 /**
  * Картинка вопроса в тесте (plan/new/test_builder.md, Tests 69, макеты I1–I3): над вопросом
- * на всю ширину (4:3) или плиткой (1:1). Нажатие — крупно на весь экран: увеличение пальцами
+ * на всю ширину в своих пропорциях (широкая — низкой полосой, высокая — не выше 3:4 с полями) или
+ * плиткой (1:1, целиком с полями). Картинку никогда не обрезаем — на ней может быть ответ. Нажатие — крупно на весь экран: увеличение пальцами
  * (iOS), свайп вниз или «Закрыть» — назад, «Пожаловаться» — обращение в поддержку (App Review 1.2).
  * Файл уже скачан до таймера (worksheet-prepare); нет файла — серый блок «Картинка не загрузилась».
  */
@@ -35,7 +36,9 @@ export function QuestionImage({
   const [failed, setFailed] = useState(false);
   const uri = localImageUri(src);
   const label = imageA11yLabel(image, number);
-  const shape = tile ? st.tile : st.above;
+  // Пропорции файла узнаём при загрузке; до неё — 4:3
+  const [ratio, setRatio] = useState(DEFAULT_RATIO);
+  const shape = tile ? st.tile : [st.above, { aspectRatio: Math.max(ratio, MIN_RATIO) }];
 
   if (!uri || failed) {
     return (
@@ -61,7 +64,12 @@ export function QuestionImage({
       >
         <Image
           source={{ uri }}
-          resizeMode="cover"
+          resizeMode="contain"
+          onLoad={(e) => {
+            // В вебе source может не прийти — тогда остаётся 4:3, но без обрезки
+            const size = e.nativeEvent?.source;
+            if (size && size.width > 0 && size.height > 0) setRatio(size.width / size.height);
+          }}
           onError={() => setFailed(true)}
           style={[shape, { backgroundColor: colors.surfaceMuted }]}
         />
@@ -86,6 +94,11 @@ export function QuestionImage({
     </>
   );
 }
+
+/** Пропорции до загрузки файла */
+const DEFAULT_RATIO = 4 / 3;
+/** Высокая картинка — не выше рамки 3:4, по бокам поля */
+const MIN_RATIO = 3 / 4;
 
 type ReportImage = { (): Promise<void> };
 
@@ -157,7 +170,7 @@ function ImageViewer({
 
 const st = StyleSheet.create({
   flex: { flex: 1 },
-  above: { width: '100%', aspectRatio: 4 / 3, borderRadius: borderRadius.m },
+  above: { width: '100%', borderRadius: borderRadius.m },
   tile: { width: '100%', aspectRatio: 1, borderRadius: borderRadius.m },
   missing: { alignItems: 'center', justifyContent: 'center', padding: spacing.s },
   viewer: { flex: 1 },
