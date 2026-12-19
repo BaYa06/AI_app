@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastHost } from '@/components/ui/Toast';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { LibraryPage } from './pages/LibraryPage';
+import { SetPage } from './pages/SetPage';
 import { LibraryCollectionPage } from './pages/LibraryCollectionPage';
 import { LibraryBookPage } from './pages/LibraryBookPage';
 import { navigate, useRoute, usePath, type RouteDef } from './router';
@@ -45,6 +46,7 @@ const ROUTES: RouteDef[] = [
   { name: 'home', pattern: '/' },
   { name: 'course', pattern: '/courses/:courseId' },
   { name: 'student', pattern: '/courses/:courseId/students/:studentId' },
+  { name: 'set', pattern: '/courses/:courseId/sets/:setId' },
   { name: 'homeworkNew', pattern: '/courses/:courseId/homework/new' },
   { name: 'homework', pattern: '/courses/:courseId/homework/:homeworkId' },
   { name: 'exams', pattern: '/exams' },
@@ -86,6 +88,14 @@ function Routes() {
       />
     );
   if (route.name === 'exams') return <ExamsPage />;
+  if (route.name === 'set')
+    return (
+      <SetPage
+        key={route.params.setId}
+        courseId={route.params.courseId}
+        setId={route.params.setId}
+      />
+    );
   if (route.name === 'library') return <LibraryPage />;
   if (route.name === 'libraryCollection')
     return (

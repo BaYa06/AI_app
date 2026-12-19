@@ -5,7 +5,7 @@
  * Изменения сразу на экране, при ошибке возвращаются назад с понятным сообщением.
  */
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { BookOpen, FolderOpen, Layers, Library } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { borderRadius, spacing, teachAccents } from '@/constants';
@@ -221,6 +221,7 @@ export function MaterialsTab({ courseId, courseTitle, studentsTotal }: Props) {
                   switchLabel={`Ученики видят набор «${set.title}»`}
                   busy={!!pending[set.id]}
                   onToggle={(next) => toggleSet(set, !next)}
+                  onOpen={() => navigate(`/courses/${courseId}/sets/${set.id}`)}
                 />
               );
             })}
@@ -259,6 +260,7 @@ function MaterialRow({
   switchLabel,
   busy,
   onToggle,
+  onOpen,
 }: {
   number?: number;
   icon?: boolean;
@@ -271,6 +273,8 @@ function MaterialRow({
   switchLabel: string;
   busy: boolean;
   onToggle: (next: boolean) => void;
+  /** Набор открывается своей страницей (WebUI 9); модуль учебника — нет */
+  onOpen?: () => void;
 }) {
   const colors = useThemeColors();
   return (
@@ -286,15 +290,34 @@ function MaterialRow({
           </Text>
         )}
       </View>
-      <View style={styles.rowBody}>
-        <Text variant="body" numberOfLines={1} style={!on && { color: colors.textSecondary }}>
-          {title}
-        </Text>
-        <Text variant="bodySmall" color="secondary" numberOfLines={1}>
-          {meta.filter(Boolean).join(' · ')}
-        </Text>
-        {pct !== null ? <ProgressBar progress={pct} animated={false} style={styles.bar} /> : null}
-      </View>
+      <Pressable
+        disabled={!onOpen}
+        accessibilityRole={onOpen ? 'link' : undefined}
+        accessibilityLabel={onOpen ? `Открыть набор «${title}»` : undefined}
+        onPress={onOpen}
+        style={styles.rowBody}
+      >
+        {(state) => (
+          <>
+            <Text
+              variant="body"
+              numberOfLines={1}
+              style={[
+                !on && { color: colors.textSecondary },
+                onOpen && (state as { hovered?: boolean }).hovered && { color: colors.primary },
+              ]}
+            >
+              {title}
+            </Text>
+            <Text variant="bodySmall" color="secondary" numberOfLines={1}>
+              {meta.filter(Boolean).join(' · ')}
+            </Text>
+            {pct !== null ? (
+              <ProgressBar progress={pct} animated={false} style={styles.bar} />
+            ) : null}
+          </>
+        )}
+      </Pressable>
       <Text variant="bodySmall" color="secondary" style={styles.state}>
         {on ? onLabel : offLabel}
       </Text>
