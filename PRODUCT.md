@@ -35,6 +35,7 @@ Flashly knows every student's repetition history word by word (`review_log`, `ca
 - Graded exam («Живой экзамен», engine 2): five formats (choice, written answer, build the word, match pairs, fill the gap), 100-point scale, the server owns the deadline. The exam engine itself uses no AI; AI may only prepare draft content that the teacher reviews and edits.
 - Team of two, no budget beyond existing subscriptions; free tiers matter (Supabase Free, Gemini free quota). Vercel Pro since 16.11.2026; part of the API may move to a VPS.
 - Paid plan launches 01.09.2027; what is paid is still undecided.
+- The language centers already working with Flashly were promised a free pilot until the end of the school year, 01.06.2027. Do not charge them, show them paywalls or limit their features before that date.
 - Old app versions stay in use: server changes must stay compatible (plan/new/release_safety.md).
 - Terminology follows the brandbook dictionary (plan/done/brandbook.md, 9.1): «курс» (not «класс», «группа»), «набор», «карточка», «тест», «серия», «учитель / ученик». The web cabinet mockup still says «группа» and must be aligned.
 - Open: web teacher cabinet (mockup at https://claude.ai/artifact/7evuFGKLMztxoJAfDSAa9R), in-class game, AI materials and printable sheets, AI «smart options» in exams.
@@ -50,8 +51,15 @@ Flashly knows every student's repetition history word by word (`review_log`, `ca
 
 - Live product: iOS app (App Store id 6808731151), web app, landing site flashlycards.app with a teachers page (`public/site/p/teachers.html`).
 - Real content: official books imported from Excel (`books/`, `scripts/import-book.ts`), the community library.
-- One teacher actively uses Flashly and asked for graded exams (17.11.2026); the same teacher also uses Edcafe and Kahoot.
-- No testimonials, customer logos, usage numbers or pricing exist for publication. Do not invent them. Names and figures in mockups are fictional.
+- Internal usage snapshot (production database, 19.12.2026; internal only, not for publication):
+  - 685 accounts; active learners (studied ≥1 card): 73 a day, 176 a week, 294 a month. Weekly actives grew from 110 to 176 over the last 8 weeks.
+  - Growth comes through teachers: 78% of monthly actives are students in a teacher's course. About 11 teachers have 10+ active students each (up to 43); 34 courses have 3+ students.
+  - Retention of October–November sign-ups, active in the last 14 days: 58% of students in a teacher's course versus 9% of learners on their own.
+  - Class tools are used: 45 live tests/exams a month from 10 teachers (November–December), and graded exams took over all sessions in December; 117 homework assignments from 7 teachers in December. 2 organizations (centers) exist.
+  - No paying customers yet.
+  - Risks seen in the data: activity collapsed over summer 2026 when classes ended (76 monthly actives in April, 2 in August), and cards studied per weekly active fell from about 1,700 to about 220 between late October and December.
+- The first teacher asked for graded exams (17.11.2026) and also uses Edcafe and Kahoot.
+- No testimonials, customer logos, public usage numbers or pricing exist for publication. Do not invent them or publish the internal snapshot above. Names and figures in mockups are fictional.
 
 ## Product Principles
 
