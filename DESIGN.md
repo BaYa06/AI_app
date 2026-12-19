@@ -348,3 +348,22 @@ The default overlay: Paper White, 24 px top corners, a 36×4 grab handle, the sc
 - **Don't** write `isDark ? '#…' : '#…'` in a screen; theme differences live in tokens.
 - **Don't** show invented numbers, names or dates to real users.
 - **Don't** use system alerts except for destructive confirmations; success is a 2-second toast.
+
+## Teacher Cabinet (web): Apple Skin
+
+Applies only to `src/web` (entry `teach`, plan `plan/new/web_redesign.md`). For the cabinet this section
+overrides the rules above; the mobile app keeps its own palette and the purple brand.
+
+- **Tokens:** `teachColors` in `src/constants/colors.ts`, set before the first render by `src/web/theme.ts`
+  (`applyPalette` + `setSkin({ kind: 'desktop' })`). Code keeps using `useThemeColors()` and roles, never hex.
+- **Accent:** one blue — `#0071E3` fills primary buttons and selection, `#0066CC`-like `primary` for links.
+  Neutrals are Apple greys: text `#1D1D1F` / `#6E6E73` / `#86868B`, page `#F5F5F7`, blocks white.
+- **Colour with meaning only:** coloured rounded squares for sidebar sections (`teachAccents.nav`), a colour per
+  course by its order (`courseColor(index)`, no picker), a colour per question type (`teachAccents.question`).
+  Buttons, backgrounds and text stay calm.
+- **Shapes:** buttons are capsules (36 / 32 px), the secondary button is a grey fill with accent text, cards and
+  grouped lists have no border — white on the grey page with a soft shadow, radius 12. Filters are grey
+  capsules; the selected one is dark. Tabs inside a page are a segmented control.
+- **Type:** system font, weights 600–700 for headings, no ALL-CAPS section labels (sentence case, secondary).
+- **Avatars:** grey initials, not tinted.
+- **Don't:** Tailwind indigo/grey, weight 800, tinted tags on every row, decorative gradients on working screens.

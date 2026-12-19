@@ -229,3 +229,103 @@ export const SPLASH_COLORS = {
   hat: '#E11D48', // новогодняя шапка на логотипе (до январского релиза)
   hatEdge: '#E0E1FD', // контур белого отворота шапки
 } as const;
+
+/**
+ * Веб-кабинет учителя: палитра в духе Apple (plan/new/web_redesign.md, WebUI 1).
+ * Только для entry `teach` — приложение остаётся на своей палитре. Ставится до первой отрисовки
+ * через applyPalette (src/web/theme.ts). Остальные токены (карточки SRS, игры) — общие.
+ */
+export const teachColors: Record<ThemeMode, Partial<ColorScheme>> = {
+  light: {
+    primary: '#0071E3', // кнопки, выбранное, ссылки-кнопки (белый на нём 4,7:1)
+    primaryPressed: '#0062C4',
+    primaryFill: '#0071E3',
+    onPrimary: '#FFFFFF',
+    primaryLight: '#409CFF',
+    primaryDark: '#0062C4',
+    secondary: '#5856D6',
+    success: '#34C759',
+    warning: '#FF9F0A',
+    error: '#FF3B30',
+    info: '#007AFF',
+    successText: '#1F7A35',
+    warningText: '#C93400',
+    errorText: '#D70015',
+    homework: '#FF9F0A',
+    homeworkText: '#C93400',
+    homeworkFill: '#C93400',
+    background: '#F5F5F7', // фон страницы; блоки на нём — белые
+    surface: '#FFFFFF',
+    surfaceMuted: '#EEEEF0', // вторичная кнопка, фильтры, поиск, сегменты
+    surfaceVariant: '#F5F5F7',
+    textPrimary: '#1D1D1F',
+    textSecondary: '#6E6E73',
+    textTertiary: '#86868B',
+    border: '#D2D2D7',
+    borderLight: '#E5E5EA',
+    statusMature: '#5856D6',
+    shadow: 'rgba(0, 0, 0, 0.06)',
+  },
+  dark: {
+    primary: '#409CFF', // на тёмном фоне текст-ссылка светлее; заливка кнопки — primaryFill
+    primaryPressed: '#0062C4',
+    primaryFill: '#0071E3',
+    onPrimary: '#FFFFFF',
+    primaryLight: '#64B0FF',
+    primaryDark: '#0071E3',
+    secondary: '#5E5CE6',
+    success: '#30D158',
+    warning: '#FF9F0A',
+    error: '#FF453A',
+    info: '#0A84FF',
+    successText: '#30D158',
+    warningText: '#FFB340',
+    errorText: '#FF6961',
+    homework: '#FF9F0A',
+    homeworkText: '#FFB340',
+    homeworkFill: '#C93400',
+    background: '#000000',
+    surface: '#1C1C1E',
+    surfaceMuted: '#2C2C2E',
+    surfaceVariant: '#2C2C2E',
+    textPrimary: '#F5F5F7',
+    textSecondary: '#A1A1A6',
+    textTertiary: '#8E8E93',
+    textInverse: '#1D1D1F',
+    border: '#38383A',
+    borderLight: '#2C2C2E',
+    statusMature: '#5E5CE6',
+    shadow: 'rgba(0, 0, 0, 0.4)',
+  },
+};
+
+/**
+ * Цвет со смыслом в кабинете: квадраты разделов меню (как в Настройках), цвет курса по порядку
+ * (как списки в Напоминаниях), иконка типа вопросов у теста. Под белую иконку, в обеих темах.
+ */
+export const teachAccents = {
+  nav: {
+    today: '#007AFF',
+    library: '#FF9500',
+    tests: '#34C759',
+    exams: '#FF3B30',
+    notifications: '#FF2D55',
+  },
+  course: ['#5856D6', '#FF9500', '#30B0C7', '#FF2D55', '#34C759', '#AF52DE', '#007AFF'],
+  question: {
+    choice: '#007AFF',
+    gaps: '#5856D6',
+    audio: '#FF2D55',
+    text: '#FF9500',
+    match: '#30B0C7',
+    dialog: '#AF52DE',
+    image: '#34C759',
+    order: '#FF9F0A',
+    tf: '#8E8E93',
+  },
+} as const;
+
+/** Заменить значения токенов темы до первой отрисовки (только отдельный entry, см. teachColors) */
+export function applyPalette(mode: ThemeMode, values: Partial<ColorScheme>): void {
+  Object.assign(colors[mode] as Record<string, string>, values);
+}

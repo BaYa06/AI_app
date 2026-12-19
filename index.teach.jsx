@@ -1,3 +1,5 @@
+// Тема кабинета ставится до всего остального (plan/new/web_redesign.md, WebUI 1)
+import './src/web/theme';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { TeachApp } from './src/web/TeachApp';
