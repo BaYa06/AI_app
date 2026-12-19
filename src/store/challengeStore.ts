@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { readCache } from '@/services/localCache';
+import { Analytics } from '@/services/analytics';
 
 export type ChallengeStatus = 'pending' | 'completed' | 'claimed';
 /** Совпадает с ключами CHALLENGE_REWARDS в api/push.js */
@@ -44,6 +45,7 @@ export const useChallengeStore = create<ChallengeState>((set, get) => ({
   statuses: initialStatuses(),
   completeChallenge: (id) => {
     const { statuses } = get();
+    if (statuses[id] === 'pending') Analytics.challengeCompleted(id);
     if (statuses[id] !== 'claimed') set({ statuses: { ...statuses, [id]: 'completed' } });
   },
   claimChallenge: (id) => set({ statuses: { ...get().statuses, [id]: 'claimed' } }),

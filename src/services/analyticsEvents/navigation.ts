@@ -107,4 +107,56 @@ export const navigationEvents = {
    * Нажатие на главной. Доля 'daily_review' среди всех действий — главная метрика редизайна.
    */
   homeAction: (action: HomeAction) => log('home_action', { action }),
+
+  /**
+   * Какие блоки главная показала ученику (через 1,5 с после захода, когда всё загрузилось).
+   * Вместе с home_action даёт «нажали из тех, кто видел» — чтобы решить, что убрать с главной.
+   */
+  homeBlocks: (blocks: HomeBlocks) =>
+    log('home_blocks', {
+      in_course: blocks.inCourse,
+      homework: blocks.homework,
+      lesson: blocks.lesson,
+      push_nudge: blocks.pushNudge,
+      known_words: blocks.knownWords,
+      new_feature: blocks.newFeature,
+      extra_language: blocks.extraLanguage,
+      join_teacher: blocks.joinTeacher,
+      start_tasks: blocks.startTasks,
+      challenges: blocks.challenges,
+      games_done_today: blocks.gamesDoneToday,
+      sets_count: blocks.setsCount,
+    }),
+
+  /**
+   * Уход с главной: сколько пробыл и докрутил ли до разминки и до наборов.
+   * max_scroll_pct — самая нижняя видимая точка, % от высоты всего содержимого.
+   */
+  homeLeft: (params: {
+    seconds: number;
+    maxScrollPct: number;
+    sawChallenges: boolean;
+    sawSets: boolean;
+  }) =>
+    log('home_left', {
+      seconds: params.seconds,
+      max_scroll_pct: params.maxScrollPct,
+      saw_challenges: params.sawChallenges,
+      saw_sets: params.sawSets,
+    }),
+};
+
+export type HomeBlocks = {
+  inCourse: boolean;
+  homework: boolean;
+  lesson: boolean;
+  pushNudge: boolean;
+  knownWords: boolean;
+  newFeature: boolean;
+  extraLanguage: boolean;
+  joinTeacher: boolean;
+  startTasks: boolean;
+  challenges: boolean;
+  gamesDoneToday: number;
+  setsCount: number;
 };

@@ -6,6 +6,8 @@ import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import {
   AppState,
   Clipboard,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   RefreshControl,
@@ -31,6 +33,9 @@ import {
   useCatalogStore,
 } from '@/store';
 import type { ChallengeId } from '@/store';
+import { CHALLENGE_IDS } from '@/store/challengeStore';
+import { isStartTasksVisible } from '@/store/startTasksStore';
+import type { HomeBlocks } from '@/services/analyticsEvents/navigation';
 import { selectSetStats } from '@/store/cardsStore';
 import { Text, DiamondReward, StreakCelebration } from '@/components/common';
 import { Portal } from '@/components/common/Portal';
@@ -2017,6 +2022,62 @@ export function HomeScreen({ navigation, route }: any) {
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     return Math.max(1, Math.ceil((midnight.getTime() - now.getTime()) / 3_600_000));
   })();
+  // Замеры главной (19.12.2026, разбор «что убрать»): какие блоки ученик видел и докуда листал.
+  // Значения — в ref, чтобы событие через 1,5 с после захода взяло уже загруженное.
+  const studentHomeShown = isTeacher === false && (filteredSets.length > 0 || bookClosed);
+  const homeBlocksRef = useRef<HomeBlocks | null>(null);
+  homeBlocksRef.current = studentHomeShown
+    ? {
+        inCourse: courses.some((c) => c.isStudentCourse),
+        homework: !!activeHomework,
+        lesson: !activeHomework && !!lessonContent && !bookClosed,
+        pushNudge: !!pushNudgePermission && !pushNudgeClosed,
+        knownWords: knownWords > 0,
+        newFeature: !!daily.highlight,
+        extraLanguage: !!daily.extraLanguage,
+        joinTeacher: showJoinTeacher,
+        startTasks: isStartTasksVisible(useStartTasksStore.getState()),
+        challenges: true,
+        gamesDoneToday: CHALLENGE_IDS.filter((id) => challengeStatuses[id] !== 'pending').length,
+        setsCount: filteredSets.length,
+      }
+    : null;
+  useEffect(() => {
+    if (focusTick === 0) return;
+    const timer = setTimeout(() => {
+      if (homeBlocksRef.current) Analytics.homeBlocks(homeBlocksRef.current);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [focusTick]);
+  const scrollDepth = useRef({ viewport: 0, content: 0, maxBottom: 0, challengesY: -1, setsY: -1 });
+  const trackScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+    const d = scrollDepth.current;
+    d.viewport = layoutMeasurement.height;
+    d.content = contentSize.height;
+    d.maxBottom = Math.max(d.maxBottom, contentOffset.y + layoutMeasurement.height);
+  }, []);
+  const studentHomeRef = useRef(false);
+  studentHomeRef.current = studentHomeShown;
+  useFocusEffect(
+    useCallback(() => {
+      const startedAt = Date.now();
+      scrollDepth.current.maxBottom = scrollDepth.current.viewport;
+      return () => {
+        if (!studentHomeRef.current) return;
+        const d = scrollDepth.current;
+        const bottom = Math.max(d.maxBottom, d.viewport);
+        Analytics.homeLeft({
+          seconds: Math.round((Date.now() - startedAt) / 1000),
+          maxScrollPct: d.content > 0 ? Math.min(100, Math.round((bottom / d.content) * 100)) : 100,
+          // «Увидел» — показалась хотя бы верхняя часть блока (40 px)
+          sawChallenges: d.challengesY >= 0 && d.challengesY + 40 <= bottom,
+          sawSets: d.setsY >= 0 && d.setsY + 40 <= bottom,
+        });
+      };
+    }, [])
+  );
+
   // Мини-игры «Разминка» (plan/done/home_redesign.md, 3.1): плитки — ChallengeTiles
   const challengeTiles: ChallengeTile[] = [
     {
@@ -2110,6 +2171,18 @@ export function HomeScreen({ navigation, route }: any) {
             ]}
             showsVerticalScrollIndicator={false}
             bounces
+            onScroll={trackScroll}
+            scrollEventThrottle={250}
+            onLayout={(e) => {
+              scrollDepth.current.viewport = e.nativeEvent.layout.height;
+              scrollDepth.current.maxBottom = Math.max(
+                scrollDepth.current.maxBottom,
+                e.nativeEvent.layout.height
+              );
+            }}
+            onContentSizeChange={(_w, h) => {
+              scrollDepth.current.content = h;
+            }}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -2165,16 +2238,20 @@ export function HomeScreen({ navigation, route }: any) {
                     {activeHomework ? (
                       <StudentHomeworkCard
                         homework={activeHomework}
-                        onOpen={() =>
-                          navigation.navigate('StudentHomework', { homeworkId: activeHomework.id })
-                        }
-                        onContinue={() =>
-                          isWorksheet(activeHomework)
-                            ? navigation.navigate('StudentHomework', {
-                                homeworkId: activeHomework.id,
-                              })
-                            : startHomeworkSession(navigation, activeHomework)
-                        }
+                        onOpen={() => {
+                          Analytics.homeAction('homework_open');
+                          navigation.navigate('StudentHomework', { homeworkId: activeHomework.id });
+                        }}
+                        onContinue={() => {
+                          Analytics.homeAction('homework_continue');
+                          if (isWorksheet(activeHomework)) {
+                            navigation.navigate('StudentHomework', {
+                              homeworkId: activeHomework.id,
+                            });
+                          } else {
+                            startHomeworkSession(navigation, activeHomework);
+                          }
+                        }}
                         style={styles.lessonCard}
                       />
                     ) : null}
@@ -2182,9 +2259,10 @@ export function HomeScreen({ navigation, route }: any) {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={moreHomeworkLine}
-                        onPress={() =>
-                          navigation.navigate('StudentHomework', { homeworkId: moreHomework.id })
-                        }
+                        onPress={() => {
+                          Analytics.homeAction('homework_more');
+                          navigation.navigate('StudentHomework', { homeworkId: moreHomework.id });
+                        }}
                         style={({ pressed }) => [styles.moreHomework, pressed && { opacity: 0.6 }]}
                       >
                         <Text
@@ -2221,7 +2299,10 @@ export function HomeScreen({ navigation, route }: any) {
                       <View style={styles.pushNudge}>
                         <PushStreakNudge
                           permission={pushNudgePermission}
-                          onClose={() => setPushNudgeClosed(true)}
+                          onClose={() => {
+                            Analytics.homeAction('push_nudge_close');
+                            setPushNudgeClosed(true);
+                          }}
                         />
                       </View>
                     )}
@@ -2275,8 +2356,12 @@ export function HomeScreen({ navigation, route }: any) {
                     {showJoinTeacher && (
                       <View style={styles.startTasks}>
                         <JoinTeacherCard
-                          onJoin={() => setJoinByCodeVisible(true)}
+                          onJoin={() => {
+                            Analytics.homeAction('join_teacher_card');
+                            setJoinByCodeVisible(true);
+                          }}
                           onClose={() => {
+                            Analytics.homeAction('join_teacher_close');
                             closeJoinTeacherCard();
                             setJoinCardClosed(true);
                           }}
@@ -2292,7 +2377,12 @@ export function HomeScreen({ navigation, route }: any) {
                       </View>
                     )}
                     {/* Challenges Section */}
-                    <View style={styles.challengesSection}>
+                    <View
+                      style={styles.challengesSection}
+                      onLayout={(e) => {
+                        scrollDepth.current.challengesY = e.nativeEvent.layout.y;
+                      }}
+                    >
                       <ChallengeTiles
                         tiles={challengeTiles}
                         statuses={challengeStatuses}
@@ -2334,7 +2424,12 @@ export function HomeScreen({ navigation, route }: any) {
                   </View>
                 )}
 
-                <View style={styles.setsList}>
+                <View
+                  style={styles.setsList}
+                  onLayout={(e) => {
+                    scrollDepth.current.setsY = e.nativeEvent.layout.y;
+                  }}
+                >
                   {visibleSets.length === 0 && (
                     <Text
                       variant="bodySmall"

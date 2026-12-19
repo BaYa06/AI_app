@@ -2,6 +2,12 @@
 import { log } from './core';
 
 export const engagementEvents = {
+  /**
+   * Мини-игра пройдена (цель выполнена, до «забрать алмазы»). Начало — home_action challenge_*.
+   * Вместе дают «начали → доиграли» по каждой игре.
+   */
+  challengeCompleted: (challenge: string) => log('challenge_completed', { challenge }),
+
   // ═══════════════════════════════════════════════════════════════════════════
   // STREAK (СЕРИИ)
   // Зачем: streak — главный retention-механизм. Видим где юзеры теряют серию

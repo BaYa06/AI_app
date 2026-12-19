@@ -12,6 +12,7 @@ import { Text } from '@/components/common';
 import ReanimatedAnimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { iconSize } from '@/constants';
 import { Button } from '@/components/ui';
+import { Analytics } from '@/services/analytics';
 import { Bell, Menu, Flame, Gem, Trophy } from 'lucide-react-native';
 import { styles } from '../styles';
 
@@ -69,12 +70,18 @@ export function HomeHeader({
           icon={Menu}
           background="none"
           accessibilityLabel="Курсы"
-          onPress={() => setDrawerOpen(true)}
+          onPress={() => {
+            Analytics.homeAction('open_courses');
+            setDrawerOpen(true);
+          }}
         />
         <View style={styles.headerCenter}>
           <Pressable
             style={styles.headerStat}
-            onPress={() => setDrawerOpen(true)}
+            onPress={() => {
+              Analytics.homeAction('open_courses');
+              setDrawerOpen(true);
+            }}
             accessibilityRole="button"
             accessibilityLabel={`Курс ${teacherCourseTitle}. Открыть список курсов`}
           >
@@ -126,13 +133,19 @@ export function HomeHeader({
         icon={Menu}
         background="none"
         accessibilityLabel="Курсы"
-        onPress={() => setDrawerOpen(true)}
+        onPress={() => {
+          Analytics.homeAction('open_courses');
+          setDrawerOpen(true);
+        }}
       />
 
       <View style={styles.headerCenter}>
         <Pressable
           style={styles.headerStat}
-          onPress={() => setStreakModalVisible(true)}
+          onPress={() => {
+            Analytics.homeAction('streak');
+            setStreakModalVisible(true);
+          }}
           accessibilityRole="button"
           accessibilityLabel={`Серия: ${formatDays(streakValue)}`}
         >

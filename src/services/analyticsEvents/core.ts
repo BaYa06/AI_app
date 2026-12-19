@@ -30,7 +30,15 @@ export type HomeAction =
   | 'search'
   | 'sort'
   | 'sets_menu'
-  | 'open_courses';
+  | 'open_courses'
+  // plan/new/home_simplify.md, Home 1 (замеры 19.12.2026): что из шапки и карточек главной нажимают
+  | 'streak'
+  | 'homework_open'
+  | 'homework_continue'
+  | 'homework_more'
+  | 'push_nudge_close'
+  | 'join_teacher_card'
+  | 'join_teacher_close';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Внутренний helper
