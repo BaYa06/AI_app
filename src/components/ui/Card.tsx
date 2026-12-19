@@ -10,7 +10,7 @@ import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'rea
 import { ChevronRight } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common/Text';
-import { alpha, borderRadius, heights, iconSize, spacing } from '@/constants';
+import { alpha, borderRadius, heights, iconSize, isDesktopSkin, spacing } from '@/constants';
 import type { IconComponent } from './types';
 
 // ==================== Card ====================
@@ -47,7 +47,23 @@ export const Card = memo(function Card({
         ? { backgroundColor: alpha(colors.primary, 10), borderColor: alpha(colors.primary, 40) }
         : { backgroundColor: colors.surface, borderColor: colors.border };
 
-  const cardStyle = [styles.card, toneStyle, paddingStyles[padding], disabled && styles.disabled];
+  // Веб-кабинет: белый блок без рамки на сером фоне, мягкая тень, радиус 12 (WebUI 2)
+  const deskStyle: ViewStyle | null = isDesktopSkin()
+    ? ({
+        borderRadius: borderRadius.m,
+        ...(tone === 'default'
+          ? { borderColor: colors.borderLight, boxShadow: `0 1px 3px ${colors.shadow}` }
+          : null),
+      } as ViewStyle)
+    : null;
+
+  const cardStyle = [
+    styles.card,
+    toneStyle,
+    deskStyle,
+    paddingStyles[padding],
+    disabled && styles.disabled,
+  ];
 
   if (!onPress && !onLongPress) {
     return <View style={[cardStyle, style]}>{children}</View>;
@@ -180,19 +196,28 @@ export const ListGroup = memo(function ListGroup({
 }: ListGroupProps) {
   const colors = useThemeColors();
   const rows = Children.toArray(children).filter(isValidElement);
+  const desk = isDesktopSkin();
 
   return (
     <View style={style}>
       {title ? (
-        <Text variant="overline" style={[styles.groupTitle, { color: colors.textSecondary }]}>
-          {title}
+        <Text
+          variant={desk ? 'label' : 'overline'}
+          style={[styles.groupTitle, { color: colors.textSecondary }]}
+        >
+          {desk ? sentenceCase(title) : title}
         </Text>
       ) : null}
       <Card padding="none" style={styles.groupCard}>
         {rows.map((row, index) => (
           <Fragment key={row.key ?? index}>
             {index > 0 ? (
-              <View style={[styles.separator, { backgroundColor: colors.border }]} />
+              <View
+                style={[
+                  styles.separator,
+                  { backgroundColor: desk ? colors.borderLight : colors.border },
+                ]}
+              />
             ) : null}
             {row}
           </Fragment>
@@ -206,6 +231,12 @@ export const ListGroup = memo(function ListGroup({
     </View>
   );
 });
+
+/** «АККАУНТ» → «Аккаунт»: в кабинете подписи без заглавных (DESIGN.md, Apple Skin) */
+export function sentenceCase(text: string): string {
+  const lower = text.toLocaleLowerCase('ru');
+  return lower.charAt(0).toLocaleUpperCase('ru') + lower.slice(1);
+}
 
 const paddingStyles = StyleSheet.create({
   none: { padding: 0 },

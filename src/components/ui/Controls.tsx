@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common/Text';
-import { alpha, animation, borderRadius, iconSize, spacing } from '@/constants';
+import { alpha, animation, borderRadius, iconSize, isDesktopSkin, spacing } from '@/constants';
 import { triggerHaptic } from '@/utils/haptic';
 import type { IconComponent } from './types';
 
@@ -45,7 +45,15 @@ export const Chip = memo(function Chip({
   style,
 }: ChipProps) {
   const colors = useThemeColors();
-  const textColor = selected ? colors.primary : colors.textPrimary;
+  // Веб-кабинет: фильтр-капсула, выбранная — тёмная (как в Музыке и App Store), WebUI 2
+  const desk = isDesktopSkin();
+  const textColor = desk
+    ? selected
+      ? colors.surface
+      : colors.textPrimary
+    : selected
+      ? colors.primary
+      : colors.textPrimary;
 
   return (
     <Pressable
@@ -59,6 +67,9 @@ export const Chip = memo(function Chip({
         selected
           ? { backgroundColor: alpha(colors.primary, 10), borderColor: alpha(colors.primary, 40) }
           : { backgroundColor: colors.surfaceMuted, borderColor: colors.surfaceMuted },
+        desk && styles.deskChip,
+        desk &&
+          selected && { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
         pressed && styles.pressed,
         disabled && styles.disabled,
         style,
@@ -262,7 +273,13 @@ export const Switch = memo(function Switch({
       }}
       style={[
         styles.switchTrack,
-        { backgroundColor: value ? colors.primary : alpha(colors.textTertiary, 40) },
+        {
+          backgroundColor: value
+            ? isDesktopSkin()
+              ? colors.success
+              : colors.primary
+            : alpha(colors.textTertiary, 40),
+        },
         disabled && styles.disabled,
         style,
       ]}
@@ -283,6 +300,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.s,
     borderRadius: borderRadius.full,
     borderWidth: 1,
+  },
+  deskChip: {
+    minHeight: 32,
   },
   badge: {
     alignSelf: 'flex-start',

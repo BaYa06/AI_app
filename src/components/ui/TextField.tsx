@@ -20,7 +20,7 @@ import {
 import { Search } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common/Text';
-import { borderRadius, heights, iconSize, spacing, typography } from '@/constants';
+import { borderRadius, heights, iconSize, isDesktopSkin, spacing, typography } from '@/constants';
 import type { IconComponent } from './types';
 
 export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'placeholderTextColor'> {
@@ -90,6 +90,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
         style={[
           styles.field,
           multiline && styles.multiline,
+          isDesktopSkin() && (multiline ? styles.deskMultiline : styles.deskField),
           {
             backgroundColor: isSearch ? colors.surfaceMuted : colors.surface,
             borderColor,
@@ -159,6 +160,15 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingVertical: spacing.s,
     minHeight: heights.input * 2,
+  },
+  // Веб-кабинет: поле ниже и мягче, как в macOS (WebUI 2)
+  deskField: {
+    minHeight: 36,
+    borderRadius: borderRadius.s,
+  },
+  deskMultiline: {
+    minHeight: 72,
+    borderRadius: borderRadius.s,
   },
   input: {
     flex: 1,

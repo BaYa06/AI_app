@@ -28,7 +28,7 @@ import {
 } from 'react-native';
 import { useThemeColors } from '@/store';
 import { Text } from '@/components/common/Text';
-import { borderRadius, heights, iconSize, spacing, typography } from '@/constants';
+import { borderRadius, heights, iconSize, isDesktopSkin, spacing, typography } from '@/constants';
 import { GlassView, isGlassSupported } from './GlassView';
 import { GlassControlsContext } from './glassContext';
 import type { IconComponent } from './types';
@@ -193,6 +193,8 @@ export const Button = memo(function Button(props: ButtonProps) {
     );
   }
 
+  // Веб-кабинет: капсулы ниже ростом, вторичная — серая заливка (plan/new/web_redesign.md, WebUI 2)
+  const desk = isDesktopSkin();
   const filledDanger = variant === 'danger' && filled;
   const labelColor =
     variant === 'primary' || filledDanger
@@ -213,11 +215,15 @@ export const Button = memo(function Button(props: ButtonProps) {
       style={({ pressed }) => [
         styles.base,
         size === 's' ? styles.small : styles.large,
+        desk && (size === 's' ? styles.deskSmall : styles.deskLarge),
         fullWidth && styles.fullWidth,
         variant === 'primary' && {
           backgroundColor: pressed ? colors.primaryPressed : colors.primaryFill,
         },
-        variant === 'secondary' && [styles.outlined, { borderColor: colors.primary }],
+        variant === 'secondary' &&
+          (desk
+            ? { backgroundColor: colors.surfaceMuted }
+            : [styles.outlined, { borderColor: colors.primary }]),
         filledDanger && { backgroundColor: colors.error },
         (variant === 'quiet' || (variant === 'danger' && !filled)) && styles.bare,
         pressed && variant !== 'primary' && styles.pressed,
@@ -233,7 +239,7 @@ export const Button = memo(function Button(props: ButtonProps) {
         <Text
           numberOfLines={1}
           style={[
-            size === 's' ? typography.label : typography.button,
+            size === 's' || desk ? typography.label : typography.button,
             styles.label,
             { color: labelColor },
           ]}
@@ -264,6 +270,16 @@ const styles = StyleSheet.create({
   small: {
     minHeight: heights.buttonSmall,
     paddingHorizontal: spacing.m,
+  },
+  deskLarge: {
+    minHeight: 36,
+    paddingHorizontal: spacing.m,
+    borderRadius: borderRadius.full,
+  },
+  deskSmall: {
+    minHeight: 32,
+    paddingHorizontal: spacing.s,
+    borderRadius: borderRadius.full,
   },
   fullWidth: {
     alignSelf: 'stretch',

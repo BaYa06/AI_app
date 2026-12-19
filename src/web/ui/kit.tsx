@@ -1,14 +1,16 @@
 /**
- * Мелкие блоки кабинета поверх компонентов брендбука (DESIGN.md): аватар-инициалы, шапка страницы,
- * вкладки, плитка с числом, подпись раздела. Только токены из src/constants, один фиолетовый.
+ * Мелкие блоки кабинета поверх общих компонентов: аватар-инициалы, шапка страницы, вкладки-сегменты,
+ * плитка с числом, подпись раздела, цветной квадрат и точка курса. Вид — DESIGN.md, «Apple Skin»
+ * (plan/new/web_redesign.md, WebUI 2): только токены темы, цвет — только со смыслом.
  */
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ChevronLeft, Minus, Plus } from 'lucide-react-native';
+import type { IconComponent } from '@/components/ui/types';
 import { useThemeColors } from '@/store';
-import { alpha, borderRadius, spacing } from '@/constants';
+import { borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
-import { Card } from '@/components/ui/Card';
+import { Card, sentenceCase } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { initials, type ActivityTone } from '../teacherLogic';
@@ -40,14 +42,15 @@ export function Avatar({
         width: size,
         height: size,
         borderRadius: borderRadius.full,
-        backgroundColor: alpha(colors.primary, 10),
+        // Серые инициалы, как в Контактах: цвет в кабинете — только со смыслом
+        backgroundColor: colors.textSecondary,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
       <Text
         variant={size >= 56 ? 'h3' : 'label'}
-        style={{ color: colors.primary, fontSize: Math.round(size * 0.36) }}
+        style={{ color: colors.onPrimary, fontSize: Math.round(size * 0.36) }}
       >
         {initials(name)}
       </Text>
@@ -55,12 +58,47 @@ export function Avatar({
   );
 }
 
-/** Подпись раздела: Overline, единственный вид заглавных букв */
+/** Подпись раздела: «Ученики», без заглавных — как подписи групп в Настройках */
 export function SectionLabel({ children }: { children: string }) {
   return (
-    <Text variant="overline" color="secondary" accessibilityRole="header">
-      {children.toUpperCase()}
+    <Text variant="label" color="secondary" accessibilityRole="header">
+      {sentenceCase(children)}
     </Text>
+  );
+}
+
+/** Цветной квадрат с белой иконкой — раздел меню, тип вопросов (как иконки в Настройках) */
+export function IconSquare({
+  icon: Icon,
+  color,
+  size = 24,
+}: {
+  icon: IconComponent;
+  color: string;
+  size?: number;
+}) {
+  const colors = useThemeColors();
+  return (
+    <View
+      style={[
+        styles.square,
+        { width: size, height: size, backgroundColor: color },
+        size >= 32 && styles.squareLarge,
+      ]}
+    >
+      <Icon size={Math.round(size * 0.6)} color={colors.onPrimary} strokeWidth={2.2} />
+    </View>
+  );
+}
+
+/** Точка цвета курса (courseColor) — в меню, в окне запуска и в истории */
+export function CourseDot({ color, size = 10 }: { color: string; size?: number }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+      style={{ width: size, height: size, borderRadius: borderRadius.full, backgroundColor: color }}
+    />
   );
 }
 
@@ -101,7 +139,7 @@ export function PageHeader({
       <View style={styles.headerRow}>
         {leading}
         <View style={styles.headerText}>
-          <Text variant="h2" numberOfLines={2} accessibilityRole="header">
+          <Text variant="h1" numberOfLines={2} accessibilityRole="header" style={styles.title}>
             {title}
           </Text>
           {subtitle ? (
@@ -118,7 +156,7 @@ export function PageHeader({
 
 export type TabItem<K extends string> = { key: K; label: string };
 
-/** Вкладки страницы: подчёркнутая активная, управляются стрелками и Tab */
+/** Вкладки страницы — сегментный переключатель, как в macOS; стрелки и Tab работают */
 export function TabBar<K extends string>({
   tabs,
   active,
@@ -130,7 +168,7 @@ export function TabBar<K extends string>({
 }) {
   const colors = useThemeColors();
   return (
-    <View role="tablist" style={[styles.tabs, { borderBottomColor: colors.border }]}>
+    <View role="tablist" style={[styles.tabs, { backgroundColor: colors.surfaceMuted }]}>
       {tabs.map((tab) => {
         const selected = tab.key === active;
         return (
@@ -147,11 +185,18 @@ export function TabBar<K extends string>({
                 if (e.key === 'ArrowLeft') onChange(tabs[(i - 1 + tabs.length) % tabs.length].key);
               },
             } as object)}
-            style={[styles.tab, { borderBottomColor: selected ? colors.primary : 'transparent' }]}
+            style={(state) => [
+              styles.tab,
+              selected && {
+                backgroundColor: colors.surface,
+                boxShadow: `0 1px 3px ${colors.shadow}, 0 0 0 0.5px ${colors.shadow}`,
+              },
+              !selected && (state as { hovered?: boolean }).hovered && styles.tabHover,
+            ]}
           >
             <Text
               variant="label"
-              style={{ color: selected ? colors.primary : colors.textSecondary }}
+              style={{ color: selected ? colors.textPrimary : colors.textSecondary }}
             >
               {tab.label}
             </Text>
@@ -236,8 +281,26 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
   headerText: { flex: 1, gap: spacing.xxs },
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
-  tabs: { flexDirection: 'row', gap: spacing.l, borderBottomWidth: 1, marginBottom: spacing.l },
-  tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 2, marginBottom: -1 },
+  title: { letterSpacing: -0.6 },
+  tabs: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    flexWrap: 'wrap',
+    padding: 2,
+    borderRadius: borderRadius.s,
+    marginBottom: spacing.l,
+  },
+  tab: {
+    minHeight: 30,
+    minWidth: 96,
+    paddingHorizontal: spacing.s,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.s,
+  },
+  tabHover: { opacity: 0.8 },
+  square: { borderRadius: borderRadius.s, alignItems: 'center', justifyContent: 'center' },
+  squareLarge: { borderRadius: borderRadius.m },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   stepValue: { minWidth: 40 },
   tile: { flex: 1, minWidth: 160, gap: spacing.xxs },

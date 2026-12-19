@@ -1,3 +1,4 @@
+import { describe, expect, it } from '@jest/globals';
 import { colors, teachColors } from '@/constants/colors';
 import { skin } from '@/constants/skin';
 import { courseColor } from '../theme';
