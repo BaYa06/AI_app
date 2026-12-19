@@ -32,8 +32,10 @@ if (!CHROME) {
 // [адрес, что должно быть на странице]
 const ROUTES = [
   ['/teach?preview=teacher', ['Обзор', 'Кому нужна помощь']],
-  ['/teach/courses/c1?preview=teacher', ['A2 · вечерняя группа', 'Занятия за неделю']],
-  ['/teach/courses/c3?preview=teacher', ['В курсе пока никого нет']],
+  ['/teach/courses/c1?preview=teacher', ['A2 · вечерняя группа', 'Учебник курса', 'Свои наборы']],
+  ['/teach/courses/c1?tab=students&preview=teacher', ['Занятия за неделю']],
+  ['/teach/courses/c3?preview=teacher', ['В курсе пока нет материалов']],
+  ['/teach/courses/c3?tab=students&preview=teacher', ['В курсе пока никого нет']],
   ['/teach/courses/c1/students/s0-0?preview=teacher', ['Занятия за 4 недели', 'Юниты']],
   ['/teach/exams?preview=teacher', ['Идут сейчас', 'Черновики', 'Прошедшие']],
   ['/teach/courses/c1/exams/new?preview=teacher', ['Новый экзамен', 'Что получится']],

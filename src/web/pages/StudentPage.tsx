@@ -91,7 +91,7 @@ export function StudentPage({ courseId, studentId }: { courseId: string; student
     try {
       await TeacherData.removeStudent(courseId, studentId);
       toast.success('Ученик убран из курса');
-      navigate(`/courses/${courseId}`, { replace: true });
+      navigate(`/courses/${courseId}?tab=students`, { replace: true });
     } catch (e) {
       toast.error(describeApiError(e));
       setBusy(false);
@@ -110,7 +110,7 @@ export function StudentPage({ courseId, studentId }: { courseId: string; student
       <PageHeader
         title={name}
         subtitle={`${course.title}${data.joinedAt ? ` · с ${longDate(dayKey(new Date(data.joinedAt)))}` : ''}`}
-        back={{ label: course.title, path: `/courses/${courseId}` }}
+        back={{ label: course.title, path: `/courses/${courseId}?tab=students` }}
         leading={<Avatar name={name} avatarKey={data.avatarKey} size={56} />}
         actions={
           <>

@@ -20,6 +20,7 @@ import { Centered, ErrorPage, LoadingPage, NotFoundPage } from '../ui/states';
 import { CourseIcon, PageHeader, TabBar, type TabItem } from '../ui/kit';
 import { StudentsTab } from '../courses/StudentsTab';
 import { HomeworkTab } from '../courses/HomeworkTab';
+import { MaterialsTab } from '../courses/MaterialsTab';
 import { ExamData } from '../data/exam';
 import { ExamList } from '../exam/ExamList';
 import { NewExamButton } from './ExamsPage';
@@ -36,8 +37,9 @@ import {
   RenameCourseDialog,
 } from '../courses/CourseDialogs';
 
-type TabKey = 'students' | 'homework' | 'worksheets' | 'exams' | 'report';
+type TabKey = 'materials' | 'students' | 'homework' | 'worksheets' | 'exams' | 'report';
 const TABS: TabItem<TabKey>[] = [
+  { key: 'materials', label: 'Материалы' },
   { key: 'students', label: 'Ученики' },
   { key: 'homework', label: 'Задания' },
   { key: 'worksheets', label: 'Тесты' },
@@ -46,7 +48,7 @@ const TABS: TabItem<TabKey>[] = [
 ];
 
 const STUBS: Record<
-  Exclude<TabKey, 'students' | 'exams' | 'homework' | 'worksheets'>,
+  Exclude<TabKey, 'materials' | 'students' | 'exams' | 'homework' | 'worksheets'>,
   { icon: typeof FileText; title: string }
 > = {
   report: { icon: FileText, title: 'Отчёт родителям скоро будет в кабинете' },
@@ -91,7 +93,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const { courses, coursesError, reloadCourses } = useCourses();
   const color = useCourseColor(courseId);
   const query = useQuery();
-  const tab = (TABS.find((t) => t.key === query.get('tab'))?.key ?? 'students') as TabKey;
+  const tab = (TABS.find((t) => t.key === query.get('tab'))?.key ?? 'materials') as TabKey;
 
   const [inviting, setInviting] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -139,12 +141,18 @@ export function CoursePage({ courseId }: { courseId: string }) {
         tabs={TABS}
         active={tab}
         onChange={(key) =>
-          navigate(`/courses/${courseId}${key === 'students' ? '' : `?tab=${key}`}`, {
+          navigate(`/courses/${courseId}${key === 'materials' ? '' : `?tab=${key}`}`, {
             replace: true,
           })
         }
       />
-      {tab === 'students' ? (
+      {tab === 'materials' ? (
+        <MaterialsTab
+          courseId={courseId}
+          courseTitle={course.title}
+          studentsTotal={members.data ? members.data.length : null}
+        />
+      ) : tab === 'students' ? (
         <StudentsTab course={course} members={members} />
       ) : tab === 'exams' ? (
         <CourseExams courseId={courseId} />
