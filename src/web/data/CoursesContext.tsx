@@ -3,6 +3,7 @@
  * не грузили их каждый по-своему. После создания, переименования и удаления курса — reload().
  */
 import React, { createContext, useContext, useMemo } from 'react';
+import { courseColor } from '../theme';
 import type { ActiveTest } from '@/services/activeTest';
 import { useLoad } from '../useLoad';
 import { TeacherData, type WebCourse } from './teacher';
@@ -35,6 +36,13 @@ export function CoursesProvider({ children }: { children: React.ReactNode }) {
     [courses.data, courses.error, courses.loading, courses.reload, tests.data]
   );
   return <CoursesContext.Provider value={value}>{children}</CoursesContext.Provider>;
+}
+
+/** Цвет курса по его месту в меню (plan/new/web_redesign.md, WebUI 3–4) */
+export function useCourseColor(courseId: string | null | undefined): string {
+  const { courses } = useCourses();
+  const index = courses?.findIndex((c) => c.id === courseId) ?? -1;
+  return courseColor(index >= 0 ? index : 0);
 }
 
 export function useCourses(): Ctx {

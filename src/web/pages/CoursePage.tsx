@@ -12,12 +12,12 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
 import { formatScheduleLabel } from '@/screens/teacherCourseStats/courseOverview';
 import { navigate, useQuery } from '../router';
-import { useCourses } from '../data/CoursesContext';
+import { useCourseColor, useCourses } from '../data/CoursesContext';
 import { TeacherData } from '../data/teacher';
 import { useLoad } from '../useLoad';
 import { studentsCountLabel } from '../teacherLogic';
 import { Centered, ErrorPage, LoadingPage, NotFoundPage } from '../ui/states';
-import { PageHeader, TabBar, type TabItem } from '../ui/kit';
+import { CourseIcon, PageHeader, TabBar, type TabItem } from '../ui/kit';
 import { StudentsTab } from '../courses/StudentsTab';
 import { HomeworkTab } from '../courses/HomeworkTab';
 import { ExamData } from '../data/exam';
@@ -89,6 +89,7 @@ function CourseExams({ courseId }: { courseId: string }) {
 
 export function CoursePage({ courseId }: { courseId: string }) {
   const { courses, coursesError, reloadCourses } = useCourses();
+  const color = useCourseColor(courseId);
   const query = useQuery();
   const tab = (TABS.find((t) => t.key === query.get('tab'))?.key ?? 'students') as TabKey;
 
@@ -121,6 +122,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         title={course.title}
         subtitle={subtitle || null}
         back={{ label: 'Обзор', path: '/' }}
+        leading={<CourseIcon color={color} size={40} />}
         actions={
           <>
             <Button

@@ -16,6 +16,7 @@ import { describeApiError, WebApiError } from '../api';
 import { ExamData } from '../data/exam';
 import { describeEditError } from './smartLogic';
 import { itemTitle, splitGap } from './itemView';
+import { SectionLabel } from '../ui/kit';
 
 export function ItemEditDialog({
   sessionId,
@@ -116,9 +117,7 @@ export function ItemEditDialog({
         ))}
 
         <View style={[styles.preview, { backgroundColor: colors.surfaceMuted }]}>
-          <Text variant="overline" color="secondary" accessibilityRole="header">
-            КАК УВИДИТ УЧЕНИК
-          </Text>
+          <SectionLabel>Как увидит ученик</SectionLabel>
           <Text variant="bodyLarge" style={{ color: colors.textPrimary }}>
             {isGap && parts ? (
               <>

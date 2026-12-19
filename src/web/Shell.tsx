@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ClipboardCheck, Home, Laptop, LogOut, Timer, Users } from 'lucide-react-native';
+import { ClipboardCheck, Home, Laptop, LogOut, Timer } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
 import { borderRadius, breakpoints, spacing, teachAccents } from '@/constants';
 import { Text } from '@/components/common/Text';
@@ -18,7 +18,7 @@ import { useCourses } from './data/CoursesContext';
 import { signOut } from './auth/AuthPages';
 import { useOnline } from './ui/useOnline';
 import { Banner } from './ui/states';
-import { Avatar, IconSquare } from './ui/kit';
+import { Avatar, CourseIcon, IconSquare } from './ui/kit';
 import { courseColor } from './theme';
 
 type NavItem = { path: string; label: string; icon: IconComponent; color: string };
@@ -135,9 +135,7 @@ export function Shell({ email, children }: { email: string | null; children: Rea
                     },
                 ]}
               >
-                <View style={[styles.courseIcon, { backgroundColor: courseColor(index) }]}>
-                  <Users size={13} color={colors.onPrimary} strokeWidth={2.4} />
-                </View>
+                <CourseIcon color={courseColor(index)} />
                 <Text
                   variant={active ? 'label' : 'bodySmall'}
                   numberOfLines={1}
@@ -217,13 +215,6 @@ const styles = StyleSheet.create({
   },
   courseLabel: { paddingHorizontal: spacing.xs, paddingTop: spacing.m, paddingBottom: spacing.xxs },
   courseLabelText: { fontWeight: '600' },
-  courseIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: borderRadius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   dot: { width: 8, height: 8, borderRadius: borderRadius.full },
   account: { borderTopWidth: 1, paddingTop: spacing.s, gap: spacing.xxs, alignItems: 'flex-start' },
   accountRow: {

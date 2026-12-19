@@ -5,7 +5,7 @@
  */
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ChevronLeft, Minus, Plus } from 'lucide-react-native';
+import { ChevronLeft, Minus, Plus, Users } from 'lucide-react-native';
 import type { IconComponent } from '@/components/ui/types';
 import { useThemeColors } from '@/store';
 import { borderRadius, spacing } from '@/constants';
@@ -87,6 +87,20 @@ export function IconSquare({
       ]}
     >
       <Icon size={Math.round(size * 0.6)} color={colors.onPrimary} strokeWidth={2.2} />
+    </View>
+  );
+}
+
+/** Круг цвета курса с белой иконкой — как списки в Напоминаниях */
+export function CourseIcon({ color, size = 24 }: { color: string; size?: number }) {
+  const colors = useThemeColors();
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+      style={[styles.courseIcon, { width: size, height: size, backgroundColor: color }]}
+    >
+      <Users size={Math.round(size * 0.54)} color={colors.onPrimary} strokeWidth={2.4} />
     </View>
   );
 }
@@ -299,6 +313,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.s,
   },
   tabHover: { opacity: 0.8 },
+  courseIcon: { borderRadius: borderRadius.full, alignItems: 'center', justifyContent: 'center' },
   square: { borderRadius: borderRadius.s, alignItems: 'center', justifyContent: 'center' },
   squareLarge: { borderRadius: borderRadius.m },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

@@ -239,9 +239,9 @@ export function ExamQuestionPage({ sessionId, itemId }: { sessionId: string; ite
             <Card>
               <View style={{ gap: spacing.xs }}>
                 <View style={styles.groupTop}>
-                  <Text variant="overline" color="secondary" style={{ flex: 1 }}>
-                    КАК ИЗМЕНЯТСЯ БАЛЛЫ
-                  </Text>
+                  <View style={{ flex: 1 }}>
+                    <SectionLabel>Как изменятся баллы</SectionLabel>
+                  </View>
                   <Text variant="caption" color="secondary">
                     средний {sim.avgFrom} → {sim.avgTo}
                   </Text>

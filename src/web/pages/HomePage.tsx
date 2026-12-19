@@ -4,9 +4,9 @@
  */
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { GraduationCap, Plus, Radio } from 'lucide-react-native';
+import { GraduationCap, Plus } from 'lucide-react-native';
 import { useThemeColors } from '@/store';
-import { borderRadius, spacing } from '@/constants';
+import { alpha, borderRadius, spacing } from '@/constants';
 import { Text } from '@/components/common/Text';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -16,7 +16,7 @@ import { toast } from '@/components/ui/Toast';
 import { getNextLesson } from '@/utils/nextLesson';
 import { formatScheduleLabel } from '@/screens/teacherCourseStats/courseOverview';
 import { navigate } from '../router';
-import { useCourses } from '../data/CoursesContext';
+import { useCourseColor, useCourses } from '../data/CoursesContext';
 import { TeacherData, type WebCourse } from '../data/teacher';
 import { useLoad } from '../useLoad';
 import {
@@ -27,7 +27,7 @@ import {
   type Member,
 } from '../teacherLogic';
 import { Centered, ErrorPage, LoadingPage } from '../ui/states';
-import { Avatar, PageHeader, SectionLabel, toneColor } from '../ui/kit';
+import { Avatar, CourseDot, CourseIcon, PageHeader, SectionLabel, toneColor } from '../ui/kit';
 import { NewCourseDialog } from '../courses/CourseDialogs';
 import type { ScheduleItem } from '@/utils/nextLesson';
 
@@ -140,9 +140,11 @@ export function HomePage() {
       {activeTests.length > 0 ? (
         <View style={styles.section}>
           {activeTests.map((t) => (
-            <Card key={t.sessionId} tone="selected">
+            <Card key={t.sessionId}>
               <View style={styles.rowCenter}>
-                <Radio size={24} color={colors.primary} />
+                <View style={[styles.live, { backgroundColor: alpha(colors.success, 20) }]}>
+                  <CourseDot color={colors.success} />
+                </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="label">
                     {t.status === 'waiting' ? 'Тест ждёт учеников' : 'Идёт тест'}
@@ -154,9 +156,7 @@ export function HomePage() {
                       .join(' · ')}
                   </Text>
                 </View>
-                <Badge label={t.status === 'waiting' ? 'Ожидание' : 'Идёт'} tone="primary" />
                 <Button
-                  variant="secondary"
                   size="s"
                   title="Вернуться"
                   onPress={() =>
@@ -316,6 +316,7 @@ function CourseCard({
   const members = overview?.members ?? null;
   const summary = members ? courseSummary(members, now) : null;
   const schedule = overview ? formatScheduleLabel(overview.schedule) : null;
+  const color = useCourseColor(course.id);
   return (
     <View style={styles.gridItem}>
       <Card
@@ -323,9 +324,12 @@ function CourseCard({
         accessibilityLabel={`Курс ${course.title}`}
       >
         <View style={{ gap: spacing.xs }}>
-          <Text variant="h3" numberOfLines={2}>
-            {course.title}
-          </Text>
+          <View style={styles.courseTitle}>
+            <CourseIcon color={color} size={28} />
+            <Text variant="h3" numberOfLines={2} style={{ flex: 1 }}>
+              {course.title}
+            </Text>
+          </View>
           <Text variant="bodySmall" color="secondary">
             {summary
               ? summary.total === 0
@@ -354,6 +358,14 @@ function CourseCard({
 const styles = StyleSheet.create({
   section: { gap: spacing.s, marginBottom: spacing.l },
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
+  live: {
+    width: 22,
+    height: 22,
+    borderRadius: borderRadius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  courseTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   columns: { flexDirection: 'row', gap: spacing.l, alignItems: 'flex-start' },
   column: { flex: 1, gap: spacing.s },
   pad: { padding: spacing.m },
