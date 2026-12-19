@@ -1,6 +1,7 @@
 /**
- * Кружки заданий теста (plan/new/test_builder.md, Tests 38): «Задание 2 из 4» и номер каждого
- * задания. Текущее — рамкой, заполненное целиком — закрашено, начатое — светлым фоном.
+ * Кружки заданий теста (plan/new/test_builder.md, Tests 38): номер каждого задания. Подписи
+ * «Задание 2 из 4» нет — номер и так виден; диктору её озвучивает WorksheetScreen при переходе.
+ * Текущее — рамкой, заполненное целиком — закрашено, начатое — светлым фоном.
  * Нажатие — перейти к заданию. Заданий много — кружки прокручиваются вбок.
  */
 import React, { useEffect, useRef } from 'react';
@@ -29,9 +30,6 @@ export function ExerciseSteps({ page, progress, onPage }: Props) {
 
   return (
     <View style={st.row}>
-      <Text variant="caption" color="secondary" accessibilityRole="header">
-        {`Задание ${page + 1} из ${progress.length}`}
-      </Text>
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -82,8 +80,8 @@ export function ExerciseSteps({ page, progress, onPage }: Props) {
 
 const st = StyleSheet.create({
   flex: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, paddingTop: spacing.xxs },
-  dots: { gap: GAP, paddingVertical: 2, flexGrow: 1, justifyContent: 'flex-end' },
+  row: { flexDirection: 'row', alignItems: 'center', paddingTop: spacing.xxs },
+  dots: { gap: GAP, paddingVertical: 2 },
   dot: {
     width: SIZE,
     height: SIZE,
